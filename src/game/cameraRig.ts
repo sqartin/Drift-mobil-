@@ -4,7 +4,8 @@ import type { CameraMode } from '../settings';
 import type { Vehicle } from '../sim/vehicle';
 
 const _fwd = new THREE.Vector3(), _vel = new THREE.Vector3(), _target = new THREE.Vector3(), _look = new THREE.Vector3(), _up = new THREE.Vector3();
-const _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
+const _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _local = new THREE.Vector3();
+const _O = new THREE.Vector3(), _LOOK = new THREE.Vector3(0, -0.05, 1), _UP = new THREE.Vector3(0, 1, 0);
 
 export const CAMERA_MODES: CameraMode[] = ['chase', 'close', 'hood', 'cockpit'];
 
@@ -60,10 +61,10 @@ export class CameraRig {
       if (!this.initialized) { this.lagQuat.copy(carQuat); this.initialized = true; }
       this.lagQuat.slerp(carQuat, 1 - Math.exp(-dt * 18));
       const local = this.mode === 'hood'
-        ? new THREE.Vector3(0, size.y * 0.86, size.z * 0.12)
-        : new THREE.Vector3(driverSide * 0.36, size.y * 0.78, -0.12);
+        ? _local.set(0, size.y * 0.86, size.z * 0.12)
+        : _local.set(driverSide * 0.36, size.y * 0.78, -0.12);
       cam.position.copy(local.applyQuaternion(carQuat)).add(carPos);
-      _m.lookAt(new THREE.Vector3(), new THREE.Vector3(0, -0.05, 1), new THREE.Vector3(0, 1, 0));
+      _m.lookAt(_O, _LOOK, _UP);
       _q.setFromRotationMatrix(_m);
       cam.quaternion.copy(this.lagQuat).multiply(_q);
       // look into the slide a little

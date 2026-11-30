@@ -85,6 +85,7 @@ export class SmokeSystem {
   setLight(c: THREE.Color) { (this.material.uniforms.uLight.value as THREE.Color).copy(c); }
 
   emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, alpha: number, r: number, g: number, b: number) {
+    this.emitted = true;
     const i = this.head; this.head = (this.head + 1) % this.n;
     this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
     this.vel[i * 3] = vx; this.vel[i * 3 + 1] = vy; this.vel[i * 3 + 2] = vz;
@@ -93,10 +94,16 @@ export class SmokeSystem {
     this.color[i * 3] = r; this.color[i * 3 + 1] = g; this.color[i * 3 + 2] = b;
   }
 
+  private alive = 0;
   update(dt: number) {
+    // nothing alive and nothing newly dead: skip simulation and GPU uploads entirely
+    if (this.alive === 0 && !this.emitted) return;
+    this.emitted = false;
     const drag = Math.exp(-dt * 1.6);
+    let alive = 0;
     for (let i = 0; i < this.n; i++) {
       if (this.life[i] >= this.maxLife[i]) { this.alpha[i] = 0; continue; }
+      alive++;
       this.life[i] += dt;
       const t = this.life[i] / this.maxLife[i];
       this.vel[i * 3] *= drag; this.vel[i * 3 + 2] *= drag; this.vel[i * 3 + 1] = this.vel[i * 3 + 1] * drag + 0.45 * dt;
@@ -105,8 +112,13 @@ export class SmokeSystem {
       this.rot[i] += this.rotV[i] * dt;
       this.alpha[i] = this.baseAlpha[i] * Math.min(1, t * 8) * (1 - t) * (1 - t);
     }
-    for (const n of ['position', 'aSize', 'aAlpha', 'aRot', 'aColor']) (this.geo.getAttribute(n) as THREE.BufferAttribute).needsUpdate = true;
+    const wasAlive = this.alive; this.alive = alive;
+    if (alive === 0 && wasAlive === 0) return;
+    for (let k = 0; k < this.attrs.length; k++) this.attrs[k].needsUpdate = true;
   }
+  private emitted = false;
+  private get attrs() { return this._attrs ??= ['position', 'aSize', 'aAlpha', 'aRot', 'aColor'].map((n) => this.geo.getAttribute(n) as THREE.BufferAttribute); }
+  private _attrs: THREE.BufferAttribute[] | undefined;
 
-  clear() { this.life.fill(1e9); this.alpha.fill(0); }
+  clear() { this.life.fill(1e9); this.alpha.fill(0); this.alive = 0; this.emitted = true; }
 }

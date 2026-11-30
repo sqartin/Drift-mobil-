@@ -136,14 +136,23 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && mod
 
 // ---------------- main loop ----------------
 let last = performance.now();
-let acc = 0;
+let nextDue = 0;
+let pausedRendered = false;
 function loop(now: number) {
   requestAnimationFrame(loop);
-  const cap = settings().fpsCap;
-  const elapsed = (now - last) / 1000;
-  acc += elapsed; last = now;
-  if (cap < 120 && acc < 1 / cap - 0.002) return;
-  const dt = Math.min(acc, 0.1); acc = 0;
+  // frame pacing: schedule against timestamps (even cadence on 90/120 Hz screens), menus at 30 fps
+  const cap = mode === 'menu' ? Math.min(30, settings().fpsCap) : settings().fpsCap;
+  if (cap < 120) {
+    const interval = 1000 / cap;
+    if (now < nextDue - 1.5) return;
+    nextDue = Math.max(nextDue + interval, now - interval * 0.5);
+  }
+  // a paused game is rendered once (behind the pause menu), not every frame
+  if (mode === 'paused') { if (pausedRendered) { last = now; return; } pausedRendered = true; } else pausedRendered = false;
+  const dt = Math.min((now - last) / 1000, 0.1); last = now;
+  const benchHook = (window as any).__bench;
+  if (benchHook) benchHook.beforeFrame?.(dt);
+  const tf0 = performance.now();
   if ((mode === 'game' || mode === 'paused') && game) {
     if (input.pause && mode === 'game') { setPaused(true); }
     game.frame(dt);
@@ -165,6 +174,7 @@ function loop(now: number) {
       audio.update(dt, { rpm: Math.max(spec.idleRpm, revRpm), throttle: revving ? 1 : 0, load: revving ? 0.6 : 0, boost: revving ? Math.min(1, revRpm / spec.redline) : 0, limiter: false, speed: 0, slip: 0, surface: 'asphalt', shift: 0, bov: false, handbrake: false, impact: 0 });
     }
   }
+  if (benchHook) benchHook.afterFrame?.(now, performance.now() - tf0);
 }
 requestAnimationFrame(loop);
 
@@ -191,7 +201,7 @@ requestAnimationFrame(loop);
 })();
 
 // expose for automated tests
-(window as any).__app = { get game() { return game; }, menus, input, startGame, settings, updateSettings, audio };
+(window as any).__app = { get game() { return game; }, get mode() { return mode; }, menus, input, startGame, settings, updateSettings, audio, renderer, studio, endRun: () => endRun() };
 
 if ('serviceWorker' in navigator && import.meta.env.PROD && !(window as any).Capacitor) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));

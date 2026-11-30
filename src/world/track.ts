@@ -31,7 +31,7 @@ export interface LampSpot { pos: THREE.Vector3; color: number; intensity: number
 
 export enum Surface { Asphalt = 0, Concrete = 1, Gravel = 2, Grass = 3 }
 
-interface Ground { bvh: MeshBVH; grip: number; surface: Surface }
+interface Ground { geometry: THREE.BufferGeometry; grip: number; surface: Surface }
 
 interface Seg { ax: number; az: number; bx: number; bz: number; nx: number; nz: number; len: number; thick: number; top: number }
 
@@ -56,13 +56,66 @@ export class Track implements PhysicsWorld {
   bounds = new THREE.Box3();
 
   addGround(geometry: THREE.BufferGeometry, grip: number, surface: Surface) {
-    // geometry must be in world space; BVH built once
-    const g = geometry.index ? geometry : geometry;
-    const bvh = new MeshBVH(g, { maxLeafTris: 8 });
-    this.grounds.push({ bvh, grip, surface });
-    g.computeBoundingBox();
-    this.bounds.union(g.boundingBox!);
+    // geometry must be in world space; all grounds are merged into ONE BVH on finalize()
+    this.grounds.push({ geometry, grip, surface });
+    geometry.computeBoundingBox();
+    this.bounds.union(geometry.boundingBox!);
+    this.groundBVH = null;
   }
+
+  private groundBVH: MeshBVH | null = null;
+  private groundSurface: Uint8Array = new Uint8Array(0);   // per merged vertex -> ground index
+  private groundGrip: Float32Array = new Float32Array(0);
+  private groundKind: Uint8Array = new Uint8Array(0);
+
+  /** Merge every ground into one position-only geometry + BVH (one raycast per wheel instead of one per ground). */
+  private buildGroundBVH() {
+    let nv = 0, ni = 0;
+    for (const g of this.grounds) { nv += g.geometry.getAttribute('position').count; ni += g.geometry.index ? g.geometry.index.count : g.geometry.getAttribute('position').count; }
+    const pos = new Float32Array(nv * 3), idx = new Uint32Array(ni), surf = new Uint8Array(nv);
+    let vo = 0, io = 0;
+    this.grounds.forEach((g, gi) => {
+      const p = g.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) { pos[(vo + i) * 3] = p.getX(i); pos[(vo + i) * 3 + 1] = p.getY(i); pos[(vo + i) * 3 + 2] = p.getZ(i); surf[vo + i] = gi; }
+      if (g.geometry.index) { const a = g.geometry.index.array; for (let i = 0; i < a.length; i++) idx[io + i] = a[i] + vo; io += a.length; }
+      else { for (let i = 0; i < p.count; i++) idx[io + i] = vo + i; io += p.count; }
+      vo += p.count;
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    this.groundBVH = new MeshBVH(geo, { maxLeafTris: 8 });
+    this.groundSurface = surf;
+    this.groundGrip = Float32Array.from(this.grounds.map((g) => g.grip));
+    this.groundKind = Uint8Array.from(this.grounds.map((g) => g.surface));
+  }
+
+  /**
+   * Call once after the map is built: merges ground collision, freezes static transforms (no per-frame
+   * matrix updates for thousands of objects) and gives instanced shadow casters their own depth
+   * materials. three.js renders all casters with one shared depth material; mixing instanced and
+   * non-instanced casters flips its program state on every draw (measured: ~13 MB/8 s of allocations
+   * from program-parameter re-evaluation).
+   */
+  finalize() {
+    this.buildGroundBVH();
+    this.group.updateMatrixWorld(true);
+    this.group.traverse((o) => { o.matrixAutoUpdate = false; });
+    this.group.matrixWorldAutoUpdate = false;
+    // see CarView: avoid the two-pass transparent path that re-evaluates shader programs every frame
+    this.group.traverse((o: any) => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) if (m.transparent && m.side === THREE.DoubleSide) m.forceSinglePass = true; });
+    const depthInst = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    const depthInstColor = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    this.group.traverse((o: any) => {
+      if (!o.isInstancedMesh || !o.castShadow) return;
+      const m = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (m && m.map && m.alphaTest > 0) return; // alpha-tested (foliage): three caches a per-material depth variant
+      o.customDepthMaterial = o.instanceColor ? depthInstColor : depthInst;
+    });
+    this.ownedMaterials.push(depthInst, depthInstColor);
+  }
+  readonly ownedMaterials: THREE.Material[] = [];
+  readonly ownedTargets: { dispose(): void }[] = [];
 
   /**
    * One-sided wall from a to b. The free (drivable) side is to the RIGHT of a->b for a driver
@@ -106,17 +159,14 @@ export class Track implements PhysicsWorld {
   }
 
   raycast(origin: THREE.Vector3, dir: THREE.Vector3, maxDist: number, hit: RayHit): boolean {
+    if (!this.groundBVH) this.buildGroundBVH();
     _ray.origin.copy(origin); _ray.direction.copy(dir);
-    let best = maxDist; let found = false;
-    for (const g of this.grounds) {
-      const h = g.bvh.raycastFirst(_ray, THREE.DoubleSide, 0, best);
-      if (h && h.distance < best) {
-        best = h.distance; found = true;
-        hit.dist = h.distance; hit.grip = g.grip; hit.surface = g.surface;
-        if (h.face) { hit.normal.copy(h.face.normal); if (hit.normal.dot(dir) > 0) hit.normal.negate(); }
-      }
-    }
-    return found;
+    const h = this.groundBVH!.raycastFirst(_ray, THREE.DoubleSide, 0, maxDist);
+    if (!h || h.distance > maxDist || !h.face) return false;
+    const gi = this.groundSurface[h.face.a];
+    hit.dist = h.distance; hit.grip = this.groundGrip[gi]; hit.surface = this.groundKind[gi];
+    hit.normal.copy(h.face.normal); if (hit.normal.dot(dir) > 0) hit.normal.negate();
+    return true;
   }
 
   wallPenetration(x: number, z: number, y: number, radius: number, outN: THREE.Vector3): number {
@@ -154,7 +204,12 @@ export class Track implements PhysicsWorld {
   }
 
   dispose() {
+    for (const m of this.ownedMaterials) m.dispose();
+    for (const t of this.ownedTargets) t.dispose();
+    for (const g of this.grounds) g.geometry.dispose();
+    this.groundBVH?.geometry.dispose();
     this.group.traverse((o: any) => {
+      if (o.isInstancedMesh) o.dispose();
       if (o.geometry) o.geometry.dispose();
       if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
     });

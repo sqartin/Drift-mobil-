@@ -41,6 +41,9 @@ export class Renderer {
   private lightPool: THREE.PointLight[] = [];
   private lampTimer = 0;
   private track: Track | null = null;
+  private activeLamps: Track['lamps'] = [];
+  private pickIdx = new Int32Array(8);
+  private pickDist = new Float64Array(8);
   private env: TrackEnv | null = null;
   readonly canvas: HTMLCanvasElement;
   contextLost = false;
@@ -153,6 +156,7 @@ export class Renderer {
   async setTrack(track: Track | null) {
     if (this.track) { this.scene.remove(this.track.group); }
     this.track = track;
+    this.activeLamps = track ? track.lamps.filter((l) => l.intensity > 0) : [];
     if (!track) return;
     this.scene.add(track.group);
     await this.setEnv(track.env);
@@ -194,13 +198,21 @@ export class Renderer {
     this.lampTimer -= dt;
     if (this.track && this.lampTimer <= 0) {
       this.lampTimer = 0.2;
-      const lamps = this.track.lamps.filter((l) => l.intensity > 0);
-      lamps.sort((a, b) => a.pos.distanceToSquared(focus) - b.pos.distanceToSquared(focus));
-      this.lightPool.forEach((l, i) => {
-        const lamp = lamps[i];
-        if (lamp && lamp.pos.distanceTo(focus) < 120) { l.position.copy(lamp.pos); l.color.set(lamp.color); l.intensity = lamp.intensity; l.distance = lamp.distance; }
+      // allocation-free k-nearest selection over the (pre-filtered) lit lamps
+      const lamps = this.activeLamps, k = this.lightPool.length;
+      const pick = this.pickIdx, pd = this.pickDist;
+      for (let j = 0; j < k; j++) { pick[j] = -1; pd[j] = 120 * 120; }
+      for (let i = 0; i < lamps.length; i++) {
+        const d = lamps[i].pos.distanceToSquared(focus);
+        if (d >= pd[k - 1]) continue;
+        let j = k - 1; while (j > 0 && pd[j - 1] > d) { pd[j] = pd[j - 1]; pick[j] = pick[j - 1]; j--; }
+        pd[j] = d; pick[j] = i;
+      }
+      for (let j = 0; j < k; j++) {
+        const l = this.lightPool[j], lamp = pick[j] >= 0 ? lamps[pick[j]] : null;
+        if (lamp) { l.position.copy(lamp.pos); l.color.setHex(lamp.color); l.intensity = lamp.intensity; l.distance = lamp.distance; }
         else l.intensity = 0;
-      });
+      }
     }
     if (this.speedBlur) this.speedBlur.strength = Math.max(0, (speed - 25) / 60) * 0.035;
   }

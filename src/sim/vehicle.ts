@@ -66,7 +66,7 @@ export class Wheel {
   /** Wheel center distance below mount along car -Y. */
   get centerOffset() { return this.restLength - this.compression; }
   /** Sliding intensity 0..1+ for smoke/skids/audio. */
-  get slideAmount() { return this.contact ? Math.hypot(this.longSlipVel, this.latSlipVel) : 0; }
+  get slideAmount() { return this.contact ? Math.sqrt(this.longSlipVel * this.longSlipVel + this.latSlipVel * this.latSlipVel) : 0; }
 }
 
 const GRAV = 9.81;
@@ -210,7 +210,7 @@ export class Vehicle {
     const cgW = _org.copy(cg); // stable copy for this step
 
     // ---- speed & steering ----
-    this.speed = this.velocity.dot(_carFwd);
+    this.speed = this.velocity.x * _carFwd.x + this.velocity.y * _carFwd.y + this.velocity.z * _carFwd.z;
     const steerLock = spec.maxSteer * Math.PI / 180;
     this.steerAngle = input.steer * steerLock;
     // Ackermann: inner wheel steers more. wheelbase & track from geometry
@@ -262,7 +262,8 @@ export class Vehicle {
       f = Math.max(0, f);
       w.suspForce = f;
       // Load along contact normal component of car up
-      w.load = f * Math.max(0, _up.dot(w.contactNormal));
+      const cn = w.contactNormal;
+      w.load = f * Math.max(0, _up.x * cn.x + _up.y * cn.y + _up.z * cn.z);
       _f.copy(_up).multiplyScalar(f);
       this.applyForceAt(_f, w.contactPoint, cgW);
     }
@@ -283,10 +284,11 @@ export class Vehicle {
         continue;
       }
       // project wheel axes onto contact plane
-      _fwd.addScaledVector(w.contactNormal, -_fwd.dot(w.contactNormal)).normalize();
+      const cn = w.contactNormal;
+      _fwd.addScaledVector(cn, -(_fwd.x * cn.x + _fwd.y * cn.y + _fwd.z * cn.z)).normalize();
       _side.crossVectors(w.contactNormal, _fwd).normalize(); // points to car left
       this.pointVelocity(w.contactPoint, cgW, _vp);
-      const vx = _vp.dot(_fwd), vy = _vp.dot(_side);
+      const vx = _vp.x * _fwd.x + _vp.y * _fwd.y + _vp.z * _fwd.z, vy = _vp.x * _side.x + _vp.y * _side.y + _vp.z * _side.z;
       const absVx = Math.abs(vx);
       const wheelV = w.omega * w.radius;
       // relaxation-length transient slip (stable at standstill)
@@ -302,7 +304,7 @@ export class Vehicle {
       const kPeak = 0.11;
       const sx = w.slipRatio / kPeak;
       const sy = w.tanSlip / w.peakTanAlpha;
-      const s = Math.hypot(sx, sy);
+      const s = Math.sqrt(sx * sx + sy * sy);
       // arcade: grippy rear normally; inside a handbrake-opened drift window the rear behaves like drift tyres
       const drifting = this.driftLatch > 0;
       const rearMul = drifting ? 1 - 0.08 * this.arcade : 1 + 0.16 * this.arcade;
@@ -355,7 +357,7 @@ export class Vehicle {
 
     // move CG, then rotate about CG so that position (model origin) follows
     cgW.addScaledVector(this.velocity, dt);
-    const wl = this.angVel.length();
+    const av = this.angVel, wl = Math.sqrt(av.x * av.x + av.y * av.y + av.z * av.z);
     if (wl > 1e-8) {
       _q.setFromAxisAngle(_v1.copy(this.angVel).divideScalar(wl), wl * dt);
       this.quaternion.premultiply(_q).normalize();
@@ -633,7 +635,12 @@ export class Vehicle {
       this.angVel.addScaledVector(_v1, yawPart * (1 - 0.65 * this.arcade));
       if (-vn > this.lastImpact) this.lastImpact = -vn;
     }
-    // chassis vs ground (rollover / bottoming): check body corners
+    // chassis vs ground (rollover / bottoming): only needed when the car isn't sitting normally on four
+    // planted wheels within suspension travel (saves 8 raycasts per substep almost all the time)
+    _up.set(0, 1, 0).applyQuaternion(this.quaternion);
+    let planted = this.groundedWheels === 4 && _up.y > 0.8;
+    if (planted) for (let i = 0; i < 4; i++) if (this.wheels[i].compression > this.wheels[i].travel * 1.05) planted = false;
+    if (planted) return;
     _dir.set(0, -1, 0);
     for (let i = 0; i < 8; i++) {
       _v1.set(i & 1 ? hx : -hx, i & 4 ? this.bodyHalf.y * 2 * 0.9 : 0.12, i & 2 ? hz : -hz);
@@ -662,7 +669,7 @@ export class Vehicle {
     _v1.copy(this.velocity).applyQuaternion(_q.copy(this.quaternion).invert());
     this.localVel.copy(_v1);
     this.speed = _v1.z;
-    const planar = Math.hypot(_v1.x, _v1.z);
+    const planar = Math.sqrt(_v1.x * _v1.x + _v1.z * _v1.z);
     this.slipAngle = planar > 1.5 ? Math.atan2(_v1.x, Math.abs(_v1.z)) * Math.sign(_v1.z || 1) : 0;
     _v2.set(0, 1, 0).applyQuaternion(this.quaternion);
     this.yawRate = this.angVel.dot(_v2);

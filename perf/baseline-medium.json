@@ -1,0 +1,416 @@
+{
+  "preset": "medium",
+  "env": "headless Chromium + SwiftShader (CPU WebGL), Pixel 7 landscape viewport @1x",
+  "scenarios": {
+    "menu": {
+      "frameMs": {
+        "avg": 112.72,
+        "p50": 116.6,
+        "p99": 133.3,
+        "max": 133.3,
+        "n": 38
+      },
+      "fpsAvg": 8.9,
+      "fps1Low": 7.5,
+      "cpuFrameMs": {
+        "avg": 1.93,
+        "p50": 1.5,
+        "p99": 5,
+        "max": 5,
+        "n": 39
+      },
+      "drawCalls": 79.21,
+      "triangles": 64916,
+      "gc": {
+        "minor": 0,
+        "major": 0,
+        "totalMs": 0,
+        "perSecond": 0
+      },
+      "breakdown": null,
+      "heapMB": 16.7,
+      "endKmh": 0,
+      "score": 0
+    },
+    "carSelect": {
+      "frameMs": {
+        "avg": 107.74,
+        "p50": 100,
+        "p99": 150,
+        "max": 150,
+        "n": 28
+      },
+      "fpsAvg": 9.3,
+      "fps1Low": 6.7,
+      "cpuFrameMs": {
+        "avg": 1.87,
+        "p50": 1.9,
+        "p99": 6.5,
+        "max": 6.5,
+        "n": 29
+      },
+      "drawCalls": 79,
+      "triangles": 64914,
+      "gc": {
+        "minor": 0,
+        "major": 3,
+        "totalMs": 10.1,
+        "perSecond": 1
+      },
+      "breakdown": null,
+      "heapMB": 18.7,
+      "endKmh": 0,
+      "score": 0
+    },
+    "touge:drive": {
+      "frameMs": {
+        "avg": 553.54,
+        "p50": 550,
+        "p99": 600,
+        "max": 600,
+        "n": 14
+      },
+      "fpsAvg": 1.8,
+      "fps1Low": 1.7,
+      "cpuFrameMs": {
+        "avg": 7.59,
+        "p50": 6.9,
+        "p99": 17.2,
+        "max": 17.2,
+        "n": 15
+      },
+      "drawCalls": 144.53,
+      "triangles": 567885,
+      "gc": {
+        "minor": 3,
+        "major": 3,
+        "totalMs": 18.8,
+        "perSecond": 0.75
+      },
+      "breakdown": {
+        "physicsMs": 1.913,
+        "logicMs": 0.78,
+        "renderSubmitMs": 4.7,
+        "substepsPerFrame": 24
+      },
+      "heapMB": 54.2,
+      "endKmh": 39,
+      "score": 0
+    },
+    "touge:drift": {
+      "frameMs": {
+        "avg": 576.16,
+        "p50": 566.7,
+        "p99": 816.7,
+        "max": 816.7,
+        "n": 14
+      },
+      "fpsAvg": 1.7,
+      "fps1Low": 1.2,
+      "cpuFrameMs": {
+        "avg": 6.76,
+        "p50": 5.5,
+        "p99": 19.2,
+        "max": 19.2,
+        "n": 15
+      },
+      "drawCalls": 145.2,
+      "triangles": 572998,
+      "gc": {
+        "minor": 36,
+        "major": 0,
+        "totalMs": 7.3,
+        "perSecond": 4.5
+      },
+      "breakdown": {
+        "physicsMs": 1.753,
+        "logicMs": 0.407,
+        "renderSubmitMs": 4.48,
+        "substepsPerFrame": 24
+      },
+      "heapMB": 54.3,
+      "endKmh": 75,
+      "score": 0
+    },
+    "night:drive": {
+      "frameMs": {
+        "avg": 588.44,
+        "p50": 583.4,
+        "p99": 650,
+        "max": 650,
+        "n": 13
+      },
+      "fpsAvg": 1.7,
+      "fps1Low": 1.5,
+      "cpuFrameMs": {
+        "avg": 6.06,
+        "p50": 5.2,
+        "p99": 13.8,
+        "max": 13.8,
+        "n": 14
+      },
+      "drawCalls": 121.64,
+      "triangles": 519416,
+      "gc": {
+        "minor": 0,
+        "major": 0,
+        "totalMs": 0,
+        "perSecond": 0
+      },
+      "breakdown": {
+        "physicsMs": 1.279,
+        "logicMs": 1.093,
+        "renderSubmitMs": 3.564,
+        "substepsPerFrame": 24
+      },
+      "heapMB": 64.5,
+      "endKmh": 34,
+      "score": 0
+    },
+    "night:drift": {
+      "frameMs": {
+        "avg": 592.28,
+        "p50": 583.4,
+        "p99": 666.6,
+        "max": 666.6,
+        "n": 13
+      },
+      "fpsAvg": 1.7,
+      "fps1Low": 1.5,
+      "cpuFrameMs": {
+        "avg": 5.09,
+        "p50": 5.3,
+        "p99": 7.4,
+        "max": 7.4,
+        "n": 14
+      },
+      "drawCalls": 126.21,
+      "triangles": 574156,
+      "gc": {
+        "minor": 0,
+        "major": 0,
+        "totalMs": 0,
+        "perSecond": 0
+      },
+      "breakdown": {
+        "physicsMs": 1.457,
+        "logicMs": 0.621,
+        "renderSubmitMs": 2.85,
+        "substepsPerFrame": 24
+      },
+      "heapMB": 56.7,
+      "endKmh": 55,
+      "score": 0
+    },
+    "industrial:drive": {
+      "frameMs": {
+        "avg": 716.64,
+        "p50": 716.7,
+        "p99": 766.7,
+        "max": 766.7,
+        "n": 11
+      },
+      "fpsAvg": 1.4,
+      "fps1Low": 1.3,
+      "cpuFrameMs": {
+        "avg": 6.68,
+        "p50": 5,
+        "p99": 13.8,
+        "max": 13.8,
+        "n": 12
+      },
+      "drawCalls": 219.75,
+      "triangles": 673600,
+      "gc": {
+        "minor": 36,
+        "major": 0,
+        "totalMs": 15.1,
+        "perSecond": 4.5
+      },
+      "breakdown": {
+        "physicsMs": 1.4,
+        "logicMs": 0.65,
+        "renderSubmitMs": 4.475,
+        "substepsPerFrame": 24
+      },
+      "heapMB": 59.5,
+      "endKmh": 25,
+      "score": 0
+    },
+    "industrial:drift": {
+      "frameMs": {
+        "avg": 701.49,
+        "p50": 700,
+        "p99": 733.4,
+        "max": 733.4,
+        "n": 11
+      },
+      "fpsAvg": 1.4,
+      "fps1Low": 1.4,
+      "cpuFrameMs": {
+        "avg": 6.21,
+        "p50": 6.9,
+        "p99": 9.3,
+        "max": 9.3,
+        "n": 12
+      },
+      "drawCalls": 209.67,
+      "triangles": 673559,
+      "gc": {
+        "minor": 0,
+        "major": 0,
+        "totalMs": 0,
+        "perSecond": 0
+      },
+      "breakdown": {
+        "physicsMs": 1.542,
+        "logicMs": 0.783,
+        "renderSubmitMs": 3.692,
+        "substepsPerFrame": 24
+      },
+      "heapMB": 49.2,
+      "endKmh": 43,
+      "score": 0
+    },
+    "parking:drive": {
+      "frameMs": {
+        "avg": 641.64,
+        "p50": 650,
+        "p99": 683.3,
+        "max": 683.3,
+        "n": 12
+      },
+      "fpsAvg": 1.6,
+      "fps1Low": 1.5,
+      "cpuFrameMs": {
+        "avg": 6.18,
+        "p50": 5.7,
+        "p99": 10.8,
+        "max": 10.8,
+        "n": 13
+      },
+      "drawCalls": 253.08,
+      "triangles": 299663,
+      "gc": {
+        "minor": 24,
+        "major": 0,
+        "totalMs": 16.5,
+        "perSecond": 3
+      },
+      "breakdown": {
+        "physicsMs": 1.208,
+        "logicMs": 0.346,
+        "renderSubmitMs": 4.477,
+        "substepsPerFrame": 24
+      },
+      "heapMB": 55,
+      "endKmh": 25,
+      "score": 0
+    },
+    "parking:drift": {
+      "frameMs": {
+        "avg": 610.22,
+        "p50": 600,
+        "p99": 666.6,
+        "max": 666.6,
+        "n": 13
+      },
+      "fpsAvg": 1.6,
+      "fps1Low": 1.5,
+      "cpuFrameMs": {
+        "avg": 5.59,
+        "p50": 5.6,
+        "p99": 7.3,
+        "max": 7.3,
+        "n": 14
+      },
+      "drawCalls": 244.07,
+      "triangles": 297296,
+      "gc": {
+        "minor": 21,
+        "major": 0,
+        "totalMs": 18.7,
+        "perSecond": 2.63
+      },
+      "breakdown": {
+        "physicsMs": 1.257,
+        "logicMs": 0.229,
+        "renderSubmitMs": 3.993,
+        "substepsPerFrame": 24
+      },
+      "heapMB": 55,
+      "endKmh": 45,
+      "score": 0
+    }
+  },
+  "bootMs": 3396,
+  "bootHeapMB": 16.7,
+  "carSwitchMs": [
+    6681,
+    7045,
+    4830,
+    1775,
+    1217
+  ],
+  "menuMem": {
+    "heapMB": 18.7,
+    "texturesMB": 20,
+    "uniqueTextures": 12,
+    "glTextures": 33,
+    "glGeometries": 153
+  },
+  "maps": {
+    "touge": {
+      "loadMs": 13073,
+      "longestFreezeMs": 9771,
+      "freezesOver200ms": 7,
+      "heapMB": 54.2,
+      "texturesMB": 138,
+      "uniqueTextures": 70,
+      "glTextures": 116,
+      "glGeometries": 210,
+      "exitMs": 577
+    },
+    "night": {
+      "loadMs": 9977,
+      "longestFreezeMs": 7217,
+      "freezesOver200ms": 12,
+      "heapMB": 56.7,
+      "texturesMB": 154,
+      "uniqueTextures": 73,
+      "glTextures": 128,
+      "glGeometries": 194,
+      "exitMs": 687
+    },
+    "industrial": {
+      "loadMs": 11538,
+      "longestFreezeMs": 8899,
+      "freezesOver200ms": 15,
+      "heapMB": 49.2,
+      "texturesMB": 155,
+      "uniqueTextures": 52,
+      "glTextures": 167,
+      "glGeometries": 201,
+      "exitMs": 718
+    },
+    "parking": {
+      "loadMs": 12553,
+      "longestFreezeMs": 9619,
+      "freezesOver200ms": 24,
+      "heapMB": 55,
+      "texturesMB": 219,
+      "uniqueTextures": 73,
+      "glTextures": 207,
+      "glGeometries": 213,
+      "exitMs": 645
+    }
+  },
+  "afterAllMapsHeapMB": 54.1,
+  "afterAllMapsMem": {
+    "texturesMB": 25,
+    "uniqueTextures": 8,
+    "glTextures": 207,
+    "glGeometries": 174
+  },
+  "errors": []
+}

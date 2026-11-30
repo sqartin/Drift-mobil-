@@ -36,6 +36,7 @@ export class SkidMarks {
     for (let q = 0; q < maxQuads; q++) { const b = q * 4; idx.set([b, b + 1, b + 2, b + 1, b + 3, b + 2], q * 6); }
     this.geo = new THREE.BufferGeometry();
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    for (let q = 0; q < maxQuads; q++) this.uv.set([0, 0, 1, 0, 0, 1, 1, 1], q * 8); // static: never re-uploaded
     this.geo.setAttribute('uv', new THREE.BufferAttribute(this.uv, 2));
     this.geo.setAttribute('aAlpha', new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage));
     this.geo.setIndex(new THREE.BufferAttribute(idx, 1));
@@ -64,8 +65,11 @@ export class SkidMarks {
     if (dx * dx + dz * dz < 0.09) return; // segment every ~30 cm
     const q = this.head; this.head = (this.head + 1) % this.max;
     const b = q * 4;
-    this.pos.set([tr.lastL.x, tr.lastL.y, tr.lastL.z, tr.lastR.x, tr.lastR.y, tr.lastR.z, lx, ly, lz, rx, ry, rz], b * 3);
-    this.uv.set([0, 0, 1, 0, 0, 1, 1, 1], b * 2);
+    const P = this.pos, o = b * 3;
+    P[o] = tr.lastL.x; P[o + 1] = tr.lastL.y; P[o + 2] = tr.lastL.z; P[o + 3] = tr.lastR.x; P[o + 4] = tr.lastR.y; P[o + 5] = tr.lastR.z;
+    P[o + 6] = lx; P[o + 7] = ly; P[o + 8] = lz; P[o + 9] = rx; P[o + 10] = ry; P[o + 11] = rz;
+    if (this.minQ < 0 || q < this.minQ) this.minQ = q;
+    if (q > this.maxQ) this.maxQ = q;
     const a = Math.min(0.85, intensity);
     this.alpha[b] = this.alpha[b + 1] = this.alpha[b + 2] = this.alpha[b + 3] = a;
     tr.lastL.set(lx, ly, lz); tr.lastR.set(rx, ry, rz);
@@ -74,13 +78,20 @@ export class SkidMarks {
 
   break() { for (const t of this.trails) t.active = false; }
 
+  private minQ = -1; private maxQ = -1; private fullUpload = false;
+  /** uploads only the quads written since the last frame (partial bufferSubData) */
   update() {
     if (!this.dirty) return;
     this.dirty = false;
-    (this.geo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-    (this.geo.getAttribute('uv') as THREE.BufferAttribute).needsUpdate = true;
-    (this.geo.getAttribute('aAlpha') as THREE.BufferAttribute).needsUpdate = true;
+    const pa = this.geo.getAttribute('position') as THREE.BufferAttribute, aa = this.geo.getAttribute('aAlpha') as THREE.BufferAttribute;
+    pa.clearUpdateRanges(); aa.clearUpdateRanges();
+    if (!this.fullUpload && this.minQ >= 0) {
+      const n = this.maxQ - this.minQ + 1;
+      pa.addUpdateRange(this.minQ * 12, n * 12); aa.addUpdateRange(this.minQ * 4, n * 4);
+    }
+    pa.needsUpdate = true; aa.needsUpdate = true;
+    this.minQ = -1; this.maxQ = -1; this.fullUpload = false;
   }
 
-  clear() { this.alpha.fill(0); this.pos.fill(0); this.dirty = true; this.break(); this.update(); }
+  clear() { this.alpha.fill(0); this.pos.fill(0); this.dirty = true; this.fullUpload = true; this.break(); this.update(); }
 }

@@ -86,30 +86,39 @@ export class Hud {
 
   show(on: boolean) { this.el.classList.toggle('active', on); this.q.fps.style.display = settings().showFps ? '' : 'none'; }
 
+  // last written values: DOM/SVG writes trigger style recalculation, so only write on change
+  private w = { tach: -1, red: false, redl: false, spd: -1, boost: -1, comboOn: false, timer: -1, angOn: false, ang: 999, deg: -1 };
   update(s: HudState, dt: number) {
-    const q = this.q;
-    // tach
-    const f = Math.min(1, s.rpm / this.tachMax);
-    q.tachFill.setAttribute('stroke-dasharray', `${(f * this.tachLen).toFixed(1)} 9999`);
-    q.tachFill.setAttribute('stroke', s.rpm > this.redline ? '#ff2238' : '#ecebe6');
-    q.tach.classList.toggle('redline', s.rpm > this.redline * 0.97);
+    const q = this.q, w = this.w;
+    // tach (quantised to ~0.4 % of the sweep)
+    const f = Math.round(Math.min(1, s.rpm / this.tachMax) * 250);
+    if (f !== w.tach) { w.tach = f; q.tachFill.setAttribute('stroke-dasharray', `${(f / 250 * this.tachLen).toFixed(1)} 9999`); }
+    const red = s.rpm > this.redline;
+    if (red !== w.red) { w.red = red; q.tachFill.setAttribute('stroke', red ? '#ff2238' : '#ecebe6'); }
+    const redl = s.rpm > this.redline * 0.97;
+    if (redl !== w.redl) { w.redl = redl; q.tach.classList.toggle('redline', redl); }
     const g = s.gear === 0 ? 'N' : s.gear < 0 ? 'R' : String(s.gear);
     if (g !== this.lastGear) { q.gear.textContent = g; this.lastGear = g; }
-    const spd = settings().units === 'mph' ? s.kmh * 0.6214 : s.kmh;
-    q.spd.textContent = String(Math.round(spd));
-    (q.boost as HTMLElement).style.transform = `scaleX(${s.boost.toFixed(3)})`;
+    const spd = Math.round(settings().units === 'mph' ? s.kmh * 0.6214 : s.kmh);
+    if (spd !== w.spd) { w.spd = spd; q.spd.textContent = String(spd); }
+    const boost = Math.round(s.boost * 50);
+    if (boost !== w.boost) { w.boost = boost; (q.boost as HTMLElement).style.transform = `scaleX(${(boost / 50).toFixed(2)})`; }
     // score / combo
     if (s.score !== this.lastScore) { q.score.textContent = s.score.toLocaleString(); this.lastScore = s.score; }
     const comboOn = s.combo > 0;
-    q.combo.classList.toggle('on', comboOn);
+    if (comboOn !== w.comboOn) { w.comboOn = comboOn; q.combo.classList.toggle('on', comboOn); (q.timer.parentElement as HTMLElement).style.opacity = comboOn ? '1' : '0'; }
     if (comboOn && s.combo !== this.lastCombo) { q.comboVal.textContent = s.combo.toLocaleString(); q.mult.textContent = '×' + s.multiplier.toFixed(1); this.lastCombo = s.combo; }
-    q.timer.style.transform = `scaleX(${s.comboTimer.toFixed(3)})`;
-    (q.timer.parentElement as HTMLElement).style.opacity = comboOn ? '1' : '0';
+    const timer = Math.round(s.comboTimer * 100);
+    if (timer !== w.timer) { w.timer = timer; q.timer.style.transform = `scaleX(${(timer / 100).toFixed(2)})`; }
     // drift angle gauge (needle rotates around arc centre; 0 deg = up)
-    const ang = Math.max(-90, Math.min(90, s.angle));
-    q.angleWrap.classList.toggle('on', Math.abs(s.angle) > 6 && s.kmh > 15);
-    q.angleNeedle.setAttribute('transform', `rotate(${(-ang * 0.66).toFixed(1)} 110 110)`);
-    q.deg.textContent = Math.round(Math.abs(s.angle)) + '°';
+    const angOn = Math.abs(s.angle) > 6 && s.kmh > 15;
+    if (angOn !== w.angOn) { w.angOn = angOn; q.angleWrap.classList.toggle('on', angOn); }
+    if (angOn) {
+      const ang = Math.round(Math.max(-90, Math.min(90, s.angle)));
+      if (ang !== w.ang) { w.ang = ang; q.angleNeedle.setAttribute('transform', `rotate(${(-ang * 0.66).toFixed(1)} 110 110)`); }
+      const deg = Math.abs(ang);
+      if (deg !== w.deg) { w.deg = deg; q.deg.textContent = deg + '°'; }
+    }
     // fps
     this.frames++; this.fpsT += dt;
     if (this.fpsT > 0.5) { q.fps.textContent = Math.round(this.frames / this.fpsT) + ' FPS'; this.frames = 0; this.fpsT = 0; }

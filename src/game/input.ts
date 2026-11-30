@@ -29,6 +29,8 @@ export class InputManager {
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
     window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('gamepadconnected', () => this.padCount++);
+    window.addEventListener('gamepaddisconnected', () => (this.padCount = Math.max(0, this.padCount - 1)));
     window.addEventListener('deviceorientation', (e) => {
       if (e.gamma == null || e.beta == null) return;
       // landscape: beta tilts left/right
@@ -49,8 +51,7 @@ export class InputManager {
   update(dt: number, slipAngle: number, speed: number, lockRad: number): VehicleInput {
     const s = settings();
     const k = this.keys;
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    const gp = pads && Array.from(pads).find((p) => p && p.connected);
+    const gp = this.gamepad();
     // throttle / brake / handbrake
     let thr = Math.max(this.touch.throttle, k.has('w') || k.has('arrowup') ? 1 : 0);
     let brk = Math.max(this.touch.brake, k.has('s') || k.has('arrowdown') ? 1 : 0);
@@ -122,9 +123,16 @@ export class InputManager {
   }
 
   private gpPrev = new Map<number, boolean>();
+  /** connected gamepad, without per-frame allocation when none was ever connected */
+  private padCount = 0;
+  private gamepad(): Gamepad | null {
+    if (this.padCount === 0 || !navigator.getGamepads) return null;
+    const pads = navigator.getGamepads();
+    for (let i = 0; i < pads.length; i++) { const p = pads[i]; if (p && p.connected) return p; }
+    return null;
+  }
   private edgeGp(i: number) {
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    const gp = pads && Array.from(pads).find((p) => p && p.connected);
+    const gp = this.gamepad();
     const now = !!gp?.buttons[i]?.pressed; const was = this.gpPrev.get(i) ?? false; this.gpPrev.set(i, now);
     return now && !was;
   }

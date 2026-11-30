@@ -59,6 +59,9 @@ export class CarView {
           c = p;
         }
         if (role === 'glass') { c.transparent = true; c.opacity = Math.min(c.opacity, 0.55); c.color.multiplyScalar(0.35); c.roughness = 0.05; c.metalness = 0.2; c.depthWrite = false; }
+        // transparent double-sided materials are drawn in two passes by three.js, which flips material.side
+        // and forces 2 shader-program re-evaluations per frame each; thin glass looks the same in one pass
+        if (c.transparent && c.side === THREE.DoubleSide) c.forceSinglePass = true;
         c.userData = { ...m.userData };
         matMap.set(m, c);
       }

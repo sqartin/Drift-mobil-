@@ -12,7 +12,9 @@ import { SmokeSystem } from '../fx/smoke';
 import { SkidMarks } from '../fx/skids';
 import { Track, Surface } from '../world/track';
 import { mapById } from '../world/maps';
-import { LodManager } from '../world/scatter';
+import { LodManager, impostorTargets } from '../world/scatter';
+
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 import { settings, updateSettings } from '../settings';
 import type { GameAudio, AudioFrame } from '../audio/GameAudio';
 
@@ -50,6 +52,8 @@ export class Game {
   private audioFrame: AudioFrame = { rpm: 0, throttle: 0, load: 0, boost: 0, limiter: false, speed: 0, slip: 0, surface: 'asphalt', shift: 0, bov: false, handbrake: false, impact: 0 };
   private lightsOn = false;
   sessionTime = 0;
+  /** per-frame timing (ms) accumulated since last read: physics substeps, game logic, render submit */
+  readonly perf = { physics: 0, logic: 0, render: 0, frames: 0, steps: 0 };
   /** tests: run gameplay without rendering */
   simOnly = false;
 
@@ -62,7 +66,11 @@ export class Game {
     const map = mapById(mapId);
     this.lod = new LodManager();
     // the env map is needed for impostor baking and mirrors: load env first
+    impostorTargets.length = 0;
     const track = await map.build({ renderer: this.r.renderer, lod: this.lod, envMap: this.r.envMap, quality: settings().quality });
+    track.ownedTargets.push(...impostorTargets.splice(0));
+    await nextFrame();
+    track.finalize();
     await this.r.setTrack(track);
     this.track = track;
     await this.setCar(carId);
@@ -120,6 +128,8 @@ export class Game {
   }
 
   frame(dtReal: number) {
+    const tFrame0 = performance.now();
+    let tPhys = 0, tRender = 0;
     // up to 0.1 s per frame is simulated in full (no slow motion at low frame rates)
     const dt = Math.min(dtReal, 0.1);
     const v = this.vehicle;
@@ -142,6 +152,7 @@ export class Game {
       this.acc += dt;
       let steps = 0;
       let shift: -1 | 0 | 1 = 0;
+      const tp0 = performance.now();
       while (this.acc >= DT && steps < 26) {
         v.step(DT, inp, this.track);
         if (v.justShifted) shift = v.justShifted as -1 | 1;
@@ -149,6 +160,7 @@ export class Game {
         this.acc -= DT; steps++;
       }
       if (steps === 26) this.acc = 0;
+      tPhys = performance.now() - tp0; this.perf.steps += steps;
       this.sessionTime += dt;
       // auto-recover
       if (v.upsideDown && v.velocity.length() < 3) { this.flipTimer += dt; if (this.flipTimer > 1.8) { this.respawn(); this.flipTimer = 0; } } else this.flipTimer = 0;
@@ -196,13 +208,16 @@ export class Game {
       this.lod.update(this.r.camera.position);
       this.r.update(v.position, dt, Math.abs(v.speed));
       for (const u of this.track.updaters) u(this.sessionTime);
+      const tr0 = performance.now();
       this.r.render();
+      tRender = performance.now() - tr0;
     }
 
     const h = this.hud, sc = this.scorer;
     h.kmh = Math.abs(v.speed) * 3.6; h.rpm = v.rpm; h.gear = v.shiftTimer > 0 ? v.pendingGear : v.gear; h.boost = v.boost;
     h.angle = sc.angle; h.score = sc.total; h.combo = sc.comboValue; h.multiplier = sc.multiplier; h.comboTimer = sc.comboTimer;
     h.drifting = sc.active; h.bestCombo = sc.bestCombo; h.driftQuality = sc.quality; h.autoShift = v.autoShift; h.camera = this.rig.mode;
+    const pf = this.perf; pf.frames++; pf.physics += tPhys; pf.render += tRender; pf.logic += performance.now() - tFrame0 - tPhys - tRender;
   }
 
   private curv: Float32Array | null = null;

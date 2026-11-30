@@ -21,6 +21,7 @@ function makeImpostor(renderer: THREE.WebGLRenderer, model: THREE.Object3D, env:
   const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
   const W = 256, H = 256;
   const rt = new THREE.WebGLRenderTarget(W * 2, H, { colorSpace: THREE.SRGBColorSpace, samples: 0 });
+  impostorTargets.push(rt);
   const scene = new THREE.Scene();
   scene.environment = env;
   scene.add(new THREE.HemisphereLight(0xdde8ff, 0x3a4a2a, 1.4));
@@ -73,6 +74,9 @@ function mergeTwo(a: THREE.BufferGeometry, b: THREE.BufferGeometry) {
   return out;
 }
 
+/** render targets created for impostors; the map build moves them into Track.ownedTargets */
+export const impostorTargets: THREE.WebGLRenderTarget[] = [];
+
 export interface LodChunk { center: THREE.Vector3; near: THREE.Object3D[]; far: THREE.Object3D[] }
 
 /** Impostor material: instances closer than uNear to the camera are collapsed (the real mesh is drawn there). */
@@ -95,14 +99,24 @@ export class LodManager {
   nearDist = 50;
   chunkRadius = 45;
   readonly nearUniform = { value: 50 };
+  private last = new THREE.Vector3(1e9, 0, 0);
+  private state: boolean[] = [];
+  /** Only re-evaluates when the camera moved > 3 m, and only touches chunks whose state changed. */
   update(cam: THREE.Vector3) {
     this.nearUniform.value = this.nearDist;
+    const dx = cam.x - this.last.x, dz = cam.z - this.last.z;
+    if (dx * dx + dz * dz < 9) return;
+    this.last.copy(cam);
     const r = this.nearDist + this.chunkRadius;
     const nd2 = r * r;
-    for (const c of this.chunks) {
-      const near = c.center.distanceToSquared(cam) < nd2;
-      for (const o of c.near) o.visible = near;
-      for (const o of c.far) o.visible = !near;
+    for (let i = 0; i < this.chunks.length; i++) {
+      const c = this.chunks[i];
+      const ex = c.center.x - cam.x, ez = c.center.z - cam.z;
+      const near = ex * ex + ez * ez < nd2;
+      if (this.state[i] === near) continue;
+      this.state[i] = near;
+      for (let k = 0; k < c.near.length; k++) c.near[k].visible = near;
+      for (let k = 0; k < c.far.length; k++) c.far[k].visible = !near;
     }
   }
 }
