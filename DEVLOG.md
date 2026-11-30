@@ -241,6 +241,17 @@ cost unchanged (2.3 µs/step).
 - **Look around**: drag a finger (or mouse) on the open screen to orbit the chase camera / turn the head in
   hood and cockpit views; it swings back behind the car 1.5 s after letting go.
 
+## Playtest round 8 (player: road edges are sunken, cars get stuck - make it flat asphalt) - v1.11
+- Cause, measured with `tools/edgeprofile.cjs` (ground sampled every 10 cm from the centre line to the guardrail
+  at 60 places per course): the road crown dropped 6 cm at the edges, the gravel shoulder sat 6-14 cm lower and
+  sloped away, and the terrain between shoulder and barrier was carved 40 cm below the road; on cut slopes the
+  coarse terrain triangles also rose through the shoulder. Worst dip in the drivable band: 111 cm (Kuroyama),
+  86 cm (Hakuro); worst step 98 / 74 cm.
+- Fix: road flat across its width (banking only), paved asphalt shoulders flush with the road running on under
+  the guardrail, terrain kept just below that band (and every terrain vertex whose cell can reach it clamped).
+- After: worst dip 1.5 / 1.4 cm, worst step 0.4 / 0.7 cm. Bots: Kuroyama 2.53 → 2.54 km, 55 → 50 wall contacts;
+  Hakuro 1.94 → 2.13 km, 95 → 63 wall contacts.
+
 ## Known limitations / next steps
 - **Real-device FPS not yet measured**: the container renders with SwiftShader (CPU), so frame rates here
   are meaningless. Test on target phones and tune the presets (render scale and tree density are the

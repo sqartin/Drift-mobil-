@@ -222,7 +222,8 @@ export interface RoadMaterials {
 /** Build the road and its sides into `track`. */
 export function buildRoad(track: Track, st: Station[], opts: RoadOpts, mats: RoadMaterials, night: boolean): RoadBuild {
   const W = opts.width, hw = W / 2;
-  const roadGeo = ribbon(st, opts.closed, -hw, hw, 0, 0, 6, 5, { camber: opts.camber, roadCoord: true, lift: (_s, lat) => -Math.pow(Math.abs(lat) / hw, 2) * 0.06 });
+  // flat across the width (banked by the camber only): no crown dip at the edges for tyres to catch on
+  const roadGeo = ribbon(st, opts.closed, -hw, hw, 0, 0, 6, 5, { camber: opts.camber, roadCoord: true });
   const roadMat = makeRoadMaterial(mats.asphalt, W, opts.marking, night);
   const road = new THREE.Mesh(roadGeo, roadMat);
   road.receiveShadow = true;
@@ -230,16 +231,21 @@ export function buildRoad(track: Track, st: Station[], opts: RoadOpts, mats: Roa
   track.group.add(road);
   track.addGround(roadGeo, 1.0, Surface.Asphalt);
 
-  // shoulders (gravel), slightly lower and sloping away
+  // paved shoulders, flush with the road and running on under the guardrail (+1.2 m), so the edge of the
+  // road is a continuous flat surface up to the barrier - no step or trench for the wheels to drop into.
+  // Only the last 0.4 m (beyond the rail line) eases 4 cm down to meet the terrain.
   const sh = opts.shoulder;
   if (sh > 0) {
-    const gm = new THREE.MeshStandardMaterial({ map: mats.gravel.map, normalMap: mats.gravel.normalMap, roughnessMap: mats.gravel.roughnessMap, color: 0x9a948a });
+    const gm = new THREE.MeshStandardMaterial({ map: mats.asphalt.map, normalMap: mats.asphalt.normalMap, roughnessMap: mats.asphalt.roughnessMap, color: 0xb4b0aa });
     const camber = opts.camber;
-    const left = ribbon(st, opts.closed, hw - 0.05, hw + sh, -0.06, -0.14, 1, 3, { camber });
-    const right = ribbon(st, opts.closed, -hw - sh, -hw + 0.05, -0.14, -0.06, 1, 3, { camber });
-    const g = mergeGeometries([left, right])!;
+    const out = hw + sh + 1.2;
+    const left = ribbon(st, opts.closed, hw - 0.02, out - 0.4, -0.004, -0.004, 1, 3, { camber });
+    const leftEdge = ribbon(st, opts.closed, out - 0.4, out, -0.004, -0.04, 1, 3, { camber });
+    const right = ribbon(st, opts.closed, -out + 0.4, -hw + 0.02, -0.004, -0.004, 1, 3, { camber });
+    const rightEdge = ribbon(st, opts.closed, -out, -out + 0.4, -0.04, -0.004, 1, 3, { camber });
+    const g = mergeGeometries([left, leftEdge, right, rightEdge])!;
     const m = new THREE.Mesh(g, gm); m.receiveShadow = true; track.group.add(m);
-    track.addGround(g, 0.72, Surface.Gravel);
+    track.addGround(g, 1.0, Surface.Asphalt);
   }
 
   // sides

@@ -82,7 +82,10 @@ export function buildTerrain(track: Track, o: TerrainOpts) {
         // cut slopes are steeper than fills: if terrain is above road, blend faster
         const tt = h > ry ? Math.min(1, t * 1.6) : t;
         h = ry + (h - ry) * tt;
-        if (d < roadHalf + 0.5) h = Math.min(h, ry - 0.05);
+        // keep every vertex whose cells can reach the road band below the road: terrain triangles are large
+        // (10-20 m), and a cut-slope vertex just outside the band would make its triangle rise across the
+        // shoulder / road edge
+        if (d < roadHalf + step * 1.5) h = Math.min(h, ry - 0.05);
       }
     }
     const k = j * n + i;
