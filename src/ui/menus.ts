@@ -247,6 +247,8 @@ export class Menus {
     switch (this.settingsTab) {
       case 'controls':
         seg('drivingMode', 'Driving style', [['arcade', 'Arcade'], ['sim', 'Sim']], 'Arcade: grippy & stable, drift with the E-BRAKE. Sim: raw physics');
+        seg('drivingAid', 'Steering aid', [['off', 'Off'], ['assist', 'Assist'], ['auto', 'Auto']], 'Auto: the car follows the road and accelerates by itself — you drift with E-BRAKE. Assist: helps when you let go');
+        toggle('racingLine', 'Racing line', 'Guide line on the road: green = good speed, red = too fast for the next corner');
         toggle('brakeAssist', 'Braking assist', 'Arcade: slows the car automatically before tight corners');
         seg('steering', 'Steering', [['wheel', 'Wheel'], ['buttons', 'Buttons'], ['tilt', 'Tilt']], 'Touch steering wheel, arrow buttons or device tilt');
         slider('steerSensitivity', 'Steering sensitivity', 0.5, 1.5, 0.05);

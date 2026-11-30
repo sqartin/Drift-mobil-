@@ -256,6 +256,10 @@ export class TouchControls {
     c('steerBtns').style.display = s.steering === 'buttons' ? '' : 'none';
     c('shifter').style.display = s.autoShift ? 'none' : '';
     this.el.classList.toggle('left-handed', s.leftHanded);
+    // Auto steering aid: gas is automatic, the e-brake is the drift button
+    const auto = s.drivingAid === 'auto';
+    (c('gas').querySelector('.lbl') as HTMLElement).textContent = auto ? 'AUTO' : 'GAS';
+    (c('ebrake').querySelector('.lbl') as HTMLElement).textContent = auto ? 'DRIFT' : 'E-BRAKE';
     document.documentElement.style.setProperty('--ctl-opacity', String(s.controlsOpacity));
     document.documentElement.style.setProperty('--ctl-scale', String(s.controlScale ?? 1));
   }

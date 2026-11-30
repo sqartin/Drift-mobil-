@@ -10,6 +10,7 @@ import { InputManager } from './input';
 import { DriftScorer, DriftEvent } from './drift';
 import { SmokeSystem } from '../fx/smoke';
 import { SkidMarks } from '../fx/skids';
+import { RacingLine } from '../fx/racingLine';
 import { Track, Surface, stage, markStart, loadProfile } from '../world/track';
 import { mapById } from '../world/maps';
 import { LodManager, impostorTargets } from '../world/scatter';
@@ -81,7 +82,7 @@ export class Game {
     this.track = track;
     await this.setCar(carId);
     await stage('car');
-    this.r.scene.add(this.smoke.points, this.skids.mesh);
+    this.r.scene.add(this.smoke.points, this.skids.mesh, this.racingLine.mesh);
     this.lightsOn = track.env.headlights;
     this.audio?.setAmbience(track.env.ambience);
     trackProgress(null);
@@ -162,6 +163,9 @@ export class Game {
     const v = this.vehicle;
     if (!this.paused) {
       const inp = this.input.update(dt, v.slipAngle, v.speed, v.spec.maxSteer * Math.PI / 180);
+      // driving aid ("aim assist" for the road): auto-steer along the road, optional auto-gas
+      const aid = settings().drivingAid;
+      if (aid !== 'off' && this.track.path.length) this.drivingAid(inp, aid, dt);
       if (this.input.camera) this.cycleCamera();
       if (this.input.reset) this.respawn();
       if (this.input.lights) this.lightsOn = !this.lightsOn;
@@ -203,6 +207,9 @@ export class Game {
       this.view.sync(v, v.position, v.quaternion, dt);
       this.view.setLights(this.lightsOn, inp.brake > 0.1 && v.gear !== -1 ? 1 : 0);
       this.updateFx(dt);
+      const showLine = settings().racingLine && this.track.path.length > 0;
+      this.racingLine.mesh.visible = showLine;
+      if (showLine) { this.ensureCurv(); this.distanceToRoad(); this.racingLine.update(this.track.path, this.pathIdx, Math.abs(v.speed), this.allowedSpeed, this.sessionTime); }
       // near-wall distance for scoring
       this.scorer.wallDistance = this.wallDistance();
       this.scorer.update(dt, v);
@@ -247,10 +254,62 @@ export class Game {
     const pf = this.perf; pf.frames++; pf.physics += tPhys; pf.render += tRender; pf.logic += performance.now() - tFrame0 - tPhys - tRender;
   }
 
+  private aidSteer = 0;
+  /**
+   * Road-following steering assist. Looks ahead along the road centre line (distance grows with speed),
+   * computes the heading error and blends it with the player's input:
+   *  - 'assist': the aid steers while the player doesn't; any real input takes over
+   *  - 'auto'  : the aid always steers (player input nudges), gas is automatic; player drifts with E-BRAKE
+   * While drifting the heading error naturally produces countersteer, and the arcade drift assist holds angle.
+   */
+  private drivingAid(inp: { steer: number; throttle: number; brake: number; handbrake: number }, mode: 'assist' | 'auto', dt: number) {
+    const path = this.track.path, n = path.length, v = this.vehicle;
+    this.distanceToRoad();
+    // always follow the course direction (path order = race direction, the start faces along it); if the car
+    // got turned around the heading error is large and the aid steers it back round
+    const i0 = this.pathIdx, h = this.headingRad(), dir = 1;
+    const spd = Math.abs(v.speed);
+    const ahead = path[(i0 + dir * Math.round(5 + spd * 0.45) + n * 4) % n];
+    // heading error to the look-ahead point (+ = target is to the left)
+    let err = Math.atan2(ahead.x - v.position.x, ahead.z - v.position.z) - h;
+    while (err > Math.PI) err -= 2 * Math.PI; while (err < -Math.PI) err += 2 * Math.PI;
+    const lock = v.spec.maxSteer * Math.PI / 180;
+    const target = Math.max(-1, Math.min(1, (err * 1.5) / lock));
+    this.aidSteer += (target - this.aidSteer) * Math.min(1, dt * 10);
+    const user = inp.steer;
+    if (mode === 'auto') {
+      inp.steer = Math.max(-1, Math.min(1, this.aidSteer + user * 0.35));
+      if (inp.brake < 0.1 && v.gear !== -1) inp.throttle = Math.max(inp.throttle, 1);
+    } else {
+      const take = Math.min(1, Math.abs(user) * 2.5); // real input takes over smoothly
+      inp.steer = Math.max(-1, Math.min(1, user + this.aidSteer * (1 - take)));
+    }
+  }
+
+  private ensureCurv() {
+    const path = this.track.path, n = path.length;
+    if (this.curv || !n) return;
+    this.curv = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = path[(i - 3 + n) % n], b = path[i], c = path[(i + 3) % n];
+      const h1 = Math.atan2(b.x - a.x, b.z - a.z), h2 = Math.atan2(c.x - b.x, c.z - b.z);
+      let d = h2 - h1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+      this.curv[i] = Math.abs(d) / (a.distanceTo(b) + b.distanceTo(c)) * 2;
+    }
+  }
+  /** max speed (m/s) that still allows reaching the corner speed at path point i, `dist` metres ahead */
+  readonly allowedSpeed = (i: number, dist: number) => {
+    const kap = Math.max(1e-4, this.curv ? this.curv[i] : 1e-4);
+    const vSafe = Math.sqrt(1.05 * 9.81 / kap) * 1.1 + 2;
+    return Math.sqrt(vSafe * vSafe + 2 * 6.5 * dist);
+  };
+  readonly racingLine = new RacingLine();
+
   private curv: Float32Array | null = null;
   /** max safe speed for the road ahead from path curvature and tyre grip; trims throttle / adds brake */
   private brakeAssist(inp: { throttle: number; brake: number }) {
     const path = this.track.path, n = path.length, v = this.vehicle;
+    this.ensureCurv();
     if (!this.curv) {
       this.curv = new Float32Array(n);
       for (let i = 0; i < n; i++) {
@@ -347,7 +406,8 @@ export class Game {
   }
 
   dispose() {
-    this.r.scene.remove(this.smoke.points, this.skids.mesh);
+    this.r.scene.remove(this.smoke.points, this.skids.mesh, this.racingLine.mesh);
+    this.racingLine.dispose();
     this.smoke.points.geometry.dispose(); (this.smoke.material.uniforms.uTex.value as THREE.Texture).dispose(); this.smoke.material.dispose();
     const skidMat = this.skids.mesh.material as THREE.MeshBasicMaterial;
     this.skids.mesh.geometry.dispose(); skidMat.map?.dispose(); skidMat.dispose();

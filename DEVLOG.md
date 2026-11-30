@@ -104,6 +104,15 @@ After: 1.1–2.0 km per 90–120 s bot run on both mountain maps, 0 % off-road, 
 Measured audit + optimization of CPU, physics, rendering, memory and loading with new profiling tools;
 4 graphics presets (LOW–ULTRA) with GPU detection; leak fixed; before/after tables in PERFORMANCE.md.
 
+## Playtest round 3 (player: "controls still too hard, add something like aim assist")
+- Steering aid (default **Auto**): follows the road centre line with a speed-dependent look-ahead, always in the
+  course direction; gas is automatic; the E-BRAKE becomes a DRIFT button (arcade drift assist holds the angle,
+  the aid countersteers). **Assist** helps only while the player lets go; **Off** = manual.
+- Racing line "aim": animated chevron ribbon ~90 m ahead, green / yellow / red by whether the current speed
+  suits the upcoming corners (same corner-speed model as the braking assist).
+- Measured with the bot doing nothing at all (no steering, no gas): 1.5-2.0 km per 90 s on both mountain
+  courses, 0 % off-road, no spins, no resets; E-BRAKE-only drifting scores combos.
+
 ## Known limitations / next steps
 - **Real-device FPS not yet measured**: the container renders with SwiftShader (CPU), so frame rates here
   are meaningless. Test on target phones and tune the presets (render scale and tree density are the

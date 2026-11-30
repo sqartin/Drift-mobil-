@@ -6,7 +6,7 @@ import { Game } from '../src/game/game';
 import { InputManager } from '../src/game/input';
 import { updateSettings } from '../src/settings';
 const q = new URLSearchParams(location.search);
-updateSettings({ quality: 'low', shadows: false, postFx: false, autoShift: true, drivingMode: (q.get('drive') as any) || 'arcade' });
+updateSettings({ quality: 'low', shadows: false, postFx: false, autoShift: true, drivingMode: (q.get('drive') as any) || 'arcade', drivingAid: (q.get('aid') as any) || 'off' });
 const r = new Renderer(document.getElementById('c')!);
 const input = new InputManager();
 const game = new Game(r, input, null);
@@ -33,7 +33,13 @@ const dt = 1 / fps;
 for (let f = 0; f < secs * fps; f++) {
   const car = v();
   input.touch.throttle = 1;
-  if (mode === 'lap' && path.length) {
+  if (style === 'handsoff' || style === 'ebrake') {
+    // the player only taps E-BRAKE in corners (ebrake) or does nothing at all (handsoff)
+    input.touch.throttle = 0; input.touch.steer = 0;
+    if (path.length) { const n0 = nearest(car.position); const st = (n0.i - idx + path.length) % path.length; if (st < path.length / 2) progress += st; idx = n0.i; if (n0.d > game.track.roadHalfWidth + 1.0) offTime += dt; }
+    const kappa = (() => { const a = path[idx], b = path[(idx + 6) % path.length], c = path[(idx + 12) % path.length]; let d = Math.atan2(c.x - b.x, c.z - b.z) - Math.atan2(b.x - a.x, b.z - a.z); while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283; return Math.abs(d); })();
+    input.touch.handbrake = style === 'ebrake' && kappa > 0.35 && Math.abs(car.slipAngle) < 0.2 && Math.abs(car.speed) > 12 ? 1 : 0;
+  } else if (mode === 'lap' && path.length) {
     const n = nearest(car.position);
     const step = (n.i - idx + path.length) % path.length;
     if (step < path.length / 2) progress += step; idx = n.i;
