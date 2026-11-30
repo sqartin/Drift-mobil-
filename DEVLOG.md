@@ -100,6 +100,10 @@ After: 1.1–2.0 km per 90–120 s bot run on both mountain maps, 0 % off-road, 
 - Measured with `dev/feel.ts` (full-lock flick at 80 km/h through the touch path): peak slide 13-21° (sim)
   → 5-9° (arcade), car settles straight; deliberate handbrake drift holds ~20° average without spinning.
 
+## Performance pass (see PERFORMANCE.md)
+Measured audit + optimization of CPU, physics, rendering, memory and loading with new profiling tools;
+4 graphics presets (LOW–ULTRA) with GPU detection; leak fixed; before/after tables in PERFORMANCE.md.
+
 ## Known limitations / next steps
 - **Real-device FPS not yet measured**: the container renders with SwiftShader (CPU), so frame rates here
   are meaningless. Test on target phones and tune the presets (render scale and tree density are the

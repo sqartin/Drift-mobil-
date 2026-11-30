@@ -4,53 +4,23 @@
   "scenarios": {
     "menu": {
       "frameMs": {
-        "avg": 103.65,
-        "p50": 100,
-        "p99": 133.4,
-        "max": 133.4,
-        "n": 41
+        "avg": 120.36,
+        "p50": 116.7,
+        "p99": 150.1,
+        "max": 150.1,
+        "n": 36
       },
-      "fpsAvg": 9.6,
-      "fps1Low": 7.5,
+      "fpsAvg": 8.3,
+      "fps1Low": 6.7,
       "cpuFrameMs": {
-        "avg": 1.39,
-        "p50": 1.1,
-        "p99": 3.7,
-        "max": 3.7,
-        "n": 42
+        "avg": 1.54,
+        "p50": 1.3,
+        "p99": 4.7,
+        "max": 4.7,
+        "n": 37
       },
-      "drawCalls": 76.19,
-      "triangles": 63250,
-      "gc": {
-        "minor": 3,
-        "major": 0,
-        "totalMs": 2.6,
-        "perSecond": 0.75
-      },
-      "breakdown": null,
-      "heapMB": 12.4,
-      "endKmh": 0,
-      "score": 0
-    },
-    "carSelect": {
-      "frameMs": {
-        "avg": 101.66,
-        "p50": 100,
-        "p99": 133.4,
-        "max": 133.4,
-        "n": 30
-      },
-      "fpsAvg": 9.8,
-      "fps1Low": 7.5,
-      "cpuFrameMs": {
-        "avg": 1.15,
-        "p50": 1,
-        "p99": 4,
-        "max": 4,
-        "n": 31
-      },
-      "drawCalls": 76,
-      "triangles": 63248,
+      "drawCalls": 76.22,
+      "triangles": 63251,
       "gc": {
         "minor": 0,
         "major": 0,
@@ -58,83 +28,108 @@
         "perSecond": 0
       },
       "breakdown": null,
-      "heapMB": 16.5,
+      "heapMB": 12.5,
+      "endKmh": 0,
+      "score": 0
+    },
+    "carSelect": {
+      "frameMs": {
+        "avg": 102.22,
+        "p50": 100,
+        "p99": 116.7,
+        "max": 116.7,
+        "n": 30
+      },
+      "fpsAvg": 9.8,
+      "fps1Low": 8.6,
+      "cpuFrameMs": {
+        "avg": 1.22,
+        "p50": 1.1,
+        "p99": 3.2,
+        "max": 3.2,
+        "n": 31
+      },
+      "drawCalls": 76,
+      "triangles": 63248,
+      "gc": {
+        "minor": 0,
+        "major": 3,
+        "totalMs": 14.7,
+        "perSecond": 1
+      },
+      "breakdown": null,
+      "heapMB": 17.4,
       "endKmh": 0,
       "score": 0
     },
     "touge:drive": {
       "frameMs": {
-        "avg": 460.76,
+        "avg": 446.28,
         "p50": 450,
-        "p99": 516.7,
-        "max": 516.7,
-        "n": 17
-      },
-      "fpsAvg": 2.2,
-      "fps1Low": 1.9,
-      "cpuFrameMs": {
-        "avg": 5.67,
-        "p50": 5.2,
-        "p99": 9.5,
-        "max": 9.5,
-        "n": 18
-      },
-      "drawCalls": 225.06,
-      "triangles": 568546,
-      "gc": {
-        "minor": 3,
-        "major": 0,
-        "totalMs": 3.4,
-        "perSecond": 0.38
-      },
-      "breakdown": {
-        "physicsMs": 1.089,
-        "logicMs": 0.311,
-        "renderSubmitMs": 4.194,
-        "substepsPerFrame": 24
-      },
-      "heapMB": 52.7,
-      "endKmh": 48,
-      "score": 0
-    },
-    "touge:drift": {
-      "frameMs": {
-        "avg": 448.13,
-        "p50": 433.4,
-        "p99": 499.9,
-        "max": 499.9,
+        "p99": 500,
+        "max": 500,
         "n": 18
       },
       "fpsAvg": 2.2,
       "fps1Low": 2,
       "cpuFrameMs": {
-        "avg": 5.84,
-        "p50": 5.2,
-        "p99": 11.3,
-        "max": 11.3,
+        "avg": 5.86,
+        "p50": 5.7,
+        "p99": 9.9,
+        "max": 9.9,
         "n": 19
       },
-      "drawCalls": 223.32,
-      "triangles": 574964,
+      "drawCalls": 225.42,
+      "triangles": 348724,
       "gc": {
-        "minor": 60,
+        "minor": 12,
         "major": 0,
-        "totalMs": 33.3,
-        "perSecond": 7.5
+        "totalMs": 9.3,
+        "perSecond": 1.5
+      },
+      "breakdown": null,
+      "heapMB": 56.7,
+      "endKmh": 42,
+      "score": 0
+    },
+    "touge:drift": {
+      "frameMs": {
+        "avg": 456.85,
+        "p50": 466.7,
+        "p99": 500,
+        "max": 500,
+        "n": 17
+      },
+      "fpsAvg": 2.2,
+      "fps1Low": 2,
+      "cpuFrameMs": {
+        "avg": 5.21,
+        "p50": 5.1,
+        "p99": 7.2,
+        "max": 7.2,
+        "n": 18
+      },
+      "drawCalls": 224.72,
+      "triangles": 351398,
+      "gc": {
+        "minor": 69,
+        "major": 0,
+        "totalMs": 19.4,
+        "perSecond": 8.63
       },
       "breakdown": {
-        "physicsMs": 1.495,
-        "logicMs": 0.3,
-        "renderSubmitMs": 3.958,
+        "physicsMs": 0.8,
+        "logicMs": 0.25,
+        "renderSubmitMs": 3.95,
         "substepsPerFrame": 24
       },
-      "heapMB": 52.8,
-      "endKmh": 87,
+      "heapMB": 56.8,
+      "endKmh": 84,
       "score": 0
     },
     "night:drive": {
       "frameMs": {
-        "avg": 487.47,
+        "avg": 487.48,
         "p50": 483.4,
         "p99": 516.6,
         "max": 516.6,
@@ -143,217 +138,202 @@
       "fpsAvg": 2.1,
       "fps1Low": 1.9,
       "cpuFrameMs": {
-        "avg": 4.4,
-        "p50": 4.1,
-        "p99": 9.3,
-        "max": 9.3,
+        "avg": 4.5,
+        "p50": 3.8,
+        "p99": 8.6,
+        "max": 8.6,
         "n": 17
       },
-      "drawCalls": 148.35,
-      "triangles": 425895,
+      "drawCalls": 130.59,
+      "triangles": 322168,
       "gc": {
         "minor": 3,
         "major": 0,
-        "totalMs": 4.4,
+        "totalMs": 5,
         "perSecond": 0.38
       },
-      "breakdown": {
-        "physicsMs": 0.747,
-        "logicMs": 0.241,
-        "renderSubmitMs": 3.324,
-        "substepsPerFrame": 24
-      },
-      "heapMB": 68.9,
-      "endKmh": 28,
+      "breakdown": null,
+      "heapMB": 67,
+      "endKmh": 37,
       "score": 0
     },
     "night:drift": {
       "frameMs": {
-        "avg": 511.09,
-        "p50": 516.7,
-        "p99": 550,
-        "max": 550,
+        "avg": 535.54,
+        "p50": 533.3,
+        "p99": 566.8,
+        "max": 566.8,
         "n": 15
       },
-      "fpsAvg": 2,
+      "fpsAvg": 1.9,
       "fps1Low": 1.8,
       "cpuFrameMs": {
-        "avg": 5.56,
-        "p50": 4.9,
-        "p99": 12.3,
-        "max": 12.3,
+        "avg": 4.28,
+        "p50": 4,
+        "p99": 7.2,
+        "max": 7.2,
         "n": 16
       },
-      "drawCalls": 152.69,
-      "triangles": 467374,
+      "drawCalls": 137.81,
+      "triangles": 380391,
       "gc": {
-        "minor": 12,
+        "minor": 15,
         "major": 0,
-        "totalMs": 7.3,
-        "perSecond": 1.5
+        "totalMs": 12.8,
+        "perSecond": 1.88
       },
-      "breakdown": {
-        "physicsMs": 1.294,
-        "logicMs": 0.412,
-        "renderSubmitMs": 3.75,
-        "substepsPerFrame": 24
-      },
-      "heapMB": 39.1,
-      "endKmh": 54,
+      "breakdown": null,
+      "heapMB": 42.2,
+      "endKmh": 59,
       "score": 0
     },
     "industrial:drive": {
       "frameMs": {
-        "avg": 681.79,
-        "p50": 683.3,
-        "p99": 700,
-        "max": 700,
+        "avg": 754.96,
+        "p50": 716.6,
+        "p99": 850,
+        "max": 850,
+        "n": 10
+      },
+      "fpsAvg": 1.3,
+      "fps1Low": 1.2,
+      "cpuFrameMs": {
+        "avg": 4.66,
+        "p50": 4.5,
+        "p99": 6.5,
+        "max": 6.5,
         "n": 11
       },
-      "fpsAvg": 1.5,
-      "fps1Low": 1.4,
-      "cpuFrameMs": {
-        "avg": 4.78,
-        "p50": 3.9,
-        "p99": 9.6,
-        "max": 9.6,
-        "n": 12
-      },
-      "drawCalls": 217,
-      "triangles": 668093,
+      "drawCalls": 218,
+      "triangles": 668094,
       "gc": {
-        "minor": 15,
+        "minor": 45,
         "major": 0,
-        "totalMs": 9.2,
-        "perSecond": 1.88
+        "totalMs": 5.8,
+        "perSecond": 5.63
       },
       "breakdown": {
-        "physicsMs": 1.3,
-        "logicMs": 0.217,
-        "renderSubmitMs": 3.042,
+        "physicsMs": 0.775,
+        "logicMs": 0.175,
+        "renderSubmitMs": 3.55,
         "substepsPerFrame": 24
       },
       "heapMB": 26.8,
-      "endKmh": 20,
+      "endKmh": 24,
       "score": 0
     },
     "industrial:drift": {
       "frameMs": {
-        "avg": 631.92,
-        "p50": 616.6,
-        "p99": 700,
-        "max": 700,
+        "avg": 724.22,
+        "p50": 716.8,
+        "p99": 850,
+        "max": 850,
+        "n": 11
+      },
+      "fpsAvg": 1.4,
+      "fps1Low": 1.2,
+      "cpuFrameMs": {
+        "avg": 4,
+        "p50": 3.8,
+        "p99": 5.6,
+        "max": 5.6,
+        "n": 12
+      },
+      "drawCalls": 205,
+      "triangles": 668048,
+      "gc": {
+        "minor": 18,
+        "major": 0,
+        "totalMs": 8.8,
+        "perSecond": 2.25
+      },
+      "breakdown": null,
+      "heapMB": 26.8,
+      "endKmh": 1,
+      "score": 0
+    },
+    "parking:drive": {
+      "frameMs": {
+        "avg": 636.08,
+        "p50": 633.3,
+        "p99": 716.7,
+        "max": 716.7,
         "n": 12
       },
       "fpsAvg": 1.6,
       "fps1Low": 1.4,
       "cpuFrameMs": {
-        "avg": 4.65,
-        "p50": 4.6,
-        "p99": 8.9,
-        "max": 8.9,
+        "avg": 4.95,
+        "p50": 4.7,
+        "p99": 10.7,
+        "max": 10.7,
         "n": 13
       },
-      "drawCalls": 196.92,
-      "triangles": 668034,
+      "drawCalls": 249.15,
+      "triangles": 297804,
       "gc": {
-        "minor": 18,
+        "minor": 0,
         "major": 0,
-        "totalMs": 8.4,
-        "perSecond": 2.25
+        "totalMs": 0,
+        "perSecond": 0
       },
       "breakdown": {
-        "physicsMs": 0.808,
-        "logicMs": 0.277,
-        "renderSubmitMs": 3.485,
+        "physicsMs": 0.7,
+        "logicMs": 0.22,
+        "renderSubmitMs": 3.64,
         "substepsPerFrame": 24
       },
-      "heapMB": 26.8,
-      "endKmh": 30,
-      "score": 0
-    },
-    "parking:drive": {
-      "frameMs": {
-        "avg": 585.87,
-        "p50": 583.3,
-        "p99": 616.7,
-        "max": 616.7,
-        "n": 13
-      },
-      "fpsAvg": 1.7,
-      "fps1Low": 1.6,
-      "cpuFrameMs": {
-        "avg": 5.34,
-        "p50": 4.5,
-        "p99": 8.3,
-        "max": 8.3,
-        "n": 14
-      },
-      "drawCalls": 247.43,
-      "triangles": 297802,
-      "gc": {
-        "minor": 6,
-        "major": 0,
-        "totalMs": 5.9,
-        "perSecond": 0.75
-      },
-      "breakdown": {
-        "physicsMs": 0.579,
-        "logicMs": 0.35,
-        "renderSubmitMs": 4.329,
-        "substepsPerFrame": 24
-      },
-      "heapMB": 28.5,
-      "endKmh": 22,
+      "heapMB": 28.4,
+      "endKmh": 21,
       "score": 0
     },
     "parking:drift": {
       "frameMs": {
-        "avg": 538.87,
-        "p50": 533.3,
-        "p99": 600,
-        "max": 600,
+        "avg": 573.79,
+        "p50": 566.6,
+        "p99": 733.4,
+        "max": 733.4,
+        "n": 14
+      },
+      "fpsAvg": 1.7,
+      "fps1Low": 1.4,
+      "cpuFrameMs": {
+        "avg": 4.66,
+        "p50": 3.6,
+        "p99": 9.2,
+        "max": 9.2,
         "n": 15
       },
-      "fpsAvg": 1.9,
-      "fps1Low": 1.7,
-      "cpuFrameMs": {
-        "avg": 4.76,
-        "p50": 4,
-        "p99": 9,
-        "max": 9,
-        "n": 16
-      },
-      "drawCalls": 239.25,
-      "triangles": 290133,
+      "drawCalls": 240.47,
+      "triangles": 289624,
       "gc": {
         "minor": 12,
         "major": 0,
-        "totalMs": 11.4,
+        "totalMs": 18.5,
         "perSecond": 1.5
       },
       "breakdown": {
-        "physicsMs": 0.694,
-        "logicMs": 0.231,
-        "renderSubmitMs": 3.725,
+        "physicsMs": 0.5,
+        "logicMs": 0.125,
+        "renderSubmitMs": 5.075,
         "substepsPerFrame": 24
       },
       "heapMB": 28.5,
-      "endKmh": 40,
+      "endKmh": 39,
       "score": 0
     }
   },
-  "bootMs": 2235,
-  "bootHeapMB": 16.8,
+  "bootMs": 2720,
+  "bootHeapMB": 16.9,
   "carSwitchMs": [
-    1570,
-    6391,
-    7916,
-    4064,
-    2671
+    1715,
+    6282,
+    8106,
+    4361,
+    2979
   ],
   "menuMem": {
-    "heapMB": 16.5,
+    "heapMB": 17.4,
     "texturesMB": 20,
     "uniqueTextures": 12,
     "glTextures": 16,
@@ -361,55 +341,55 @@
   },
   "maps": {
     "touge": {
-      "loadMs": 11781,
-      "longestFreezeMs": 8808,
-      "freezesOver200ms": 6,
-      "heapMB": 52.8,
+      "loadMs": 10232,
+      "longestFreezeMs": 8704,
+      "freezesOver200ms": 2,
+      "heapMB": 56.8,
       "texturesMB": 90,
       "uniqueTextures": 70,
-      "glTextures": 99,
-      "glGeometries": 205,
-      "exitMs": 616
+      "glTextures": 100,
+      "glGeometries": 165,
+      "exitMs": 506
     },
     "night": {
-      "loadMs": 6527,
-      "longestFreezeMs": 5449,
-      "freezesOver200ms": 2,
-      "heapMB": 39.1,
+      "loadMs": 9079,
+      "longestFreezeMs": 6145,
+      "freezesOver200ms": 6,
+      "heapMB": 42.1,
       "texturesMB": 94,
       "uniqueTextures": 72,
-      "glTextures": 104,
-      "glGeometries": 157,
-      "exitMs": 623
+      "glTextures": 103,
+      "glGeometries": 137,
+      "exitMs": 655
     },
     "industrial": {
-      "loadMs": 10141,
-      "longestFreezeMs": 7763,
-      "freezesOver200ms": 9,
+      "loadMs": 11036,
+      "longestFreezeMs": 8100,
+      "freezesOver200ms": 17,
       "heapMB": 26.8,
       "texturesMB": 99,
       "uniqueTextures": 52,
-      "glTextures": 84,
-      "glGeometries": 135,
-      "exitMs": 618
+      "glTextures": 91,
+      "glGeometries": 164,
+      "exitMs": 796
     },
     "parking": {
-      "loadMs": 11783,
-      "longestFreezeMs": 9102,
-      "freezesOver200ms": 16,
+      "loadMs": 11553,
+      "longestFreezeMs": 8747,
+      "freezesOver200ms": 19,
       "heapMB": 28.5,
       "texturesMB": 183,
       "uniqueTextures": 73,
-      "glTextures": 108,
+      "glTextures": 103,
       "glGeometries": 143,
-      "exitMs": 606
+      "exitMs": 716
     }
   },
-  "afterAllMapsHeapMB": 27,
+  "afterAllMapsHeapMB": 26.7,
   "afterAllMapsMem": {
     "texturesMB": 25,
     "uniqueTextures": 8,
-    "glTextures": 44,
+    "glTextures": 37,
     "glGeometries": 71
   },
   "errors": []

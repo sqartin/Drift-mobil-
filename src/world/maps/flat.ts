@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { Track, Surface } from '../track';
 import { pbrRepeat, PBRSet } from '../../render/assets';
 import { canvasTex } from '../props';
+import { settings } from '../../settings';
+import { preset } from '../../render/presets';
 
 /** Ground slab with BVH collision. */
 export function groundSlab(track: Track, w: number, d: number, pbr: PBRSet, tile: number, color = 0xffffff, surface = Surface.Concrete, grip = 0.97, y = 0, cx = 0, cz = 0) {
@@ -16,6 +18,8 @@ export function groundSlab(track: Track, w: number, d: number, pbr: PBRSet, tile
 
 /** Transparent painted-markings decal over an area, drawn with a 2D canvas (1 px = res metres). */
 export function paintDecal(track: Track, w: number, d: number, draw: (g: CanvasRenderingContext2D, px: (m: number) => number) => void, res = 0.06, y = 0.012, cx = 0, cz = 0) {
+  // canvas markings follow the texture tier (a 3000x2080 RGBA canvas is ~33 MB of VRAM with mips)
+  if (preset(settings().quality).textureTier === 512) res *= 1.8;
   const W = Math.min(4096, Math.ceil(w / res)), H = Math.min(4096, Math.ceil(d / res));
   const sx = W / w;
   const tex = canvasTex(W, H, (g) => {
