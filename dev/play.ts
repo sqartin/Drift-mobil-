@@ -5,7 +5,6 @@ import { InputManager } from '../src/game/input';
 import { updateSettings, QUALITY_PRESETS } from '../src/settings';
 const q = new URLSearchParams(location.search);
 if (q.get('quality')) updateSettings({ quality: q.get('quality') as any, ...(QUALITY_PRESETS as any)[q.get('quality')!], adaptiveRes: false });
-if (q.get('aid')) updateSettings({ drivingAid: q.get('aid') as any });
 if (q.get('cam')) updateSettings({ camera: q.get('cam') as any });
 const r = new Renderer(document.getElementById('c')!);
 const input = new InputManager();

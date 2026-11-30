@@ -9,6 +9,7 @@ import { loadGLTF } from '../src/render/assets';
 const t = new Track();
 const g = new THREE.PlaneGeometry(4000, 4000, 8, 8); g.rotateX(-Math.PI / 2); t.addGround(g, 1, Surface.Asphalt);
 const out: any = {};
+const FULLGAS = new URLSearchParams(location.search).has('fullgas');
 for (const mode of ['sim', 'arcade'] as const) {
   updateSettings({ drivingMode: mode, steerAssist: 0.7, steerSensitivity: 0.85 });
   for (const spec of CAR_SPECS) {
@@ -44,7 +45,20 @@ for (const mode of ['sim', 'arcade'] as const) {
       if (Math.abs(v.slipAngle) > 1.4) dSpun = true;
     }
     const drift = { holdDriftDeg: Math.round(sum / n * 57.3), driftSpun: dSpun };
-    out[mode + ':' + spec.id] = { ...drift, maxSlideDeg: Math.round(maxBeta * 57.3), spun, settledYawRate: +finalYawRate.toFixed(2), kmhEnd: Math.round(v.speed * 3.6) };
+    // steady cornering: hold a firm turn at ~60 km/h; lateral grip (g) and slide angle
+    v.reset(new THREE.Vector3(0, 0.3, 0), 0); v.arcade = mode === 'arcade' ? 1 : 0;
+    const sp3 = 60 / 3.6; v.velocity.set(0, 0, sp3); for (const w of v.wheels) w.omega = sp3 / w.radius; v.axleOmega = sp3 / 0.31; v.gear = 2; v.pendingGear = 2;
+    const in3 = new InputManager(); let latG = 0, slide = 0, m3 = 0;
+    for (let i = 0; i < 240 * 5; i++) {
+      const time = i * DT;
+      in3.touch.throttle = FULLGAS ? 1 : (v.speed * 3.6 < 60 ? 0.6 : 0.15);
+      in3.touch.steer = Math.min(1, time * 0.5); // ramp to full input over 2 s, then hold
+      const inp = in3.update(DT, v.slipAngle, v.speed, spec.maxSteer * Math.PI / 180);
+      v.step(DT, inp, t);
+      if (time > 3) { latG += Math.abs(v.yawRate * v.speed) / 9.81; slide += Math.abs(v.slipAngle); m3++; }
+    }
+    const corner = { cornerG: +(latG / m3).toFixed(2), cornerSlideDeg: Math.round(slide / m3 * 57.3) };
+    out[mode + ':' + spec.id] = { ...corner, ...drift, maxSlideDeg: Math.round(maxBeta * 57.3), spun, settledYawRate: +finalYawRate.toFixed(2), kmhEnd: Math.round(v.speed * 3.6) };
   }
 }
 (window as any).result = out;

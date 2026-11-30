@@ -6,7 +6,7 @@ import { Game } from '../src/game/game';
 import { InputManager } from '../src/game/input';
 import { updateSettings } from '../src/settings';
 const q = new URLSearchParams(location.search);
-updateSettings({ quality: 'low', shadows: false, postFx: false, autoShift: true, drivingMode: (q.get('drive') as any) || 'arcade', drivingAid: (q.get('aid') as any) || 'off' });
+updateSettings({ quality: 'low', shadows: false, postFx: false, autoShift: true, drivingMode: (q.get('drive') as any) || 'arcade' });
 const r = new Renderer(document.getElementById('c')!);
 const input = new InputManager();
 const game = new Game(r, input, null);

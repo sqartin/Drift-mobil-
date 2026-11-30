@@ -171,7 +171,7 @@ export class Vehicle {
     this.quaternion.setFromAxisAngle(_v1.set(0, 1, 0), heading);
     this.velocity.set(0, 0, 0); this.angVel.set(0, 0, 0);
     this.engineOmega = this.spec.idleRpm * Math.PI / 30;
-    this.axleOmega = 0; this.gear = 1; this.pendingGear = 1; this.shiftTimer = 0; this.boost = 0;
+    this.axleOmega = 0; this.gear = 1; this.pendingGear = 1; this.shiftTimer = 0; this.boost = 0; this.driftLatch = 0;
     for (const w of this.wheels) { w.omega = 0; w.slipRatio = 0; w.tanSlip = 0; w.compression = w.prevCompression = w.staticComp; w.contact = false; }
   }
 
@@ -307,12 +307,14 @@ export class Vehicle {
       const s = Math.sqrt(sx * sx + sy * sy);
       // arcade: grippy rear normally; inside a handbrake-opened drift window the rear behaves like drift tyres
       const drifting = this.driftLatch > 0;
-      const rearMul = drifting ? 1 - 0.08 * this.arcade : 1 + 0.16 * this.arcade;
-      const mu0 = w.grip * w.surfaceGrip * (w.front ? 1 + 0.04 * this.arcade : rearMul);
+      // arcade: high-grip tyres (rear more than front = stable); inside a handbrake drift window the rear
+      // drops to normal grip so drifting is still possible on demand
+      const rearMul = drifting ? 1 + 0.02 * this.arcade : 1 + 0.4 * this.arcade;
+      const mu0 = w.grip * w.surfaceGrip * (w.front ? 1 + 0.25 * this.arcade : rearMul);
       const fz0 = spec.mass * GRAV / 4;
       const mu = mu0 * (1 - 0.1 * (w.load / fz0 - 1)); // load sensitivity
       // magic formula with peak at s=1; slide ratio sets C
-      const slideK = Math.min(0.95, w.slide + (w.front ? 0.06 : drifting ? 0.08 : 0.14) * this.arcade);
+      const slideK = Math.min(0.95, w.slide + (w.front ? 0.12 : drifting ? 0.08 : 0.2) * this.arcade);
       const C = 2 - (2 / Math.PI) * Math.asin(slideK); // sin(C*pi/2) = slide
       const B = Math.tan(Math.PI / (2 * C));
       const fNorm = s < 1e-6 ? 0 : Math.sin(C * Math.atan(B * s));
@@ -393,7 +395,7 @@ export class Vehicle {
     }
     if (Math.abs(this.speed) < 2 || this.groundedWheels < 3) return;
     _up.set(0, 1, 0).applyQuaternion(this.quaternion);
-    const betaMax = this.driftLatch > 0 ? 0.8 : 0.22;
+    const betaMax = this.driftLatch > 0 ? 0.8 : 0.12;
     const excess = ab - betaMax;
     // positive yaw turns the nose left; beta > 0 means the nose points right of travel -> correct with +sign(beta)
     if (excess > 0) this.angVel.addScaledVector(_up, Math.sign(beta) * Math.min(excess, 0.6) * 9 * a * dt);
@@ -471,8 +473,12 @@ export class Vehicle {
     // In reverse the brake pedal acts as throttle (arcade convention on mobile)
     let throttle = input.throttle;
     if (this.arcade > 0 && this.driftLatch <= 0 && Math.abs(this.speed) > 4 && this.gear > 0) {
+      // traction control: keep rear slip near the grip peak instead of spinning the tyres
       const sr = Math.max(this.wheels[2].slipRatio, this.wheels[3].slipRatio);
-      if (sr > 0.2) throttle *= Math.max(0.3, 1 - (sr - 0.2) * 2 * this.arcade);
+      if (sr > 0.1) throttle *= Math.max(0.12, 1 - (sr - 0.1) * 4 * this.arcade);
+      // stability control: cut power when the rear starts to step out
+      const ab = Math.abs(this.slipAngle);
+      if (ab > 0.06) throttle *= Math.max(0.1, 1 - (ab - 0.06) * 8 * this.arcade);
     }
     if (this.gear === -1 && this.autoShift) throttle = input.brake;
 

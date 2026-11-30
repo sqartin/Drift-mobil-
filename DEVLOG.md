@@ -113,6 +113,15 @@ Measured audit + optimization of CPU, physics, rendering, memory and loading wit
 - Measured with the bot doing nothing at all (no steering, no gas): 1.5-2.0 km per 90 s on both mountain
   courses, 0 % off-road, no spins, no resets; E-BRAKE-only drifting scores combos.
 
+## Playtest round 4 (player: "remove the assist, it's bad; give the car much more grip, it slides too much")
+- Removed the road-following steering aid / auto-gas entirely. Guide line kept as an option, off by default.
+- Root cause of "slides a lot" measured with `dev/feel.ts?fullgas`: holding full gas through a corner, the turbo
+  cars spun the rear tyres and slid 16-18° with only 0.3-0.5 g of lateral grip.
+- Arcade grip: front ×1.25, rear ×1.40, sliding tyres keep more grip; traction control holds rear slip near the
+  grip peak; stability control cuts power when the rear steps out (> ~3.5°); stability window 0.22 → 0.12 rad.
+  The E-BRAKE drift window still drops the rear to normal grip, so drifting on demand works (≈19° held).
+- After: full-gas cornering 1.33-1.36 g with 3-4° slide; normal cornering 1.15 → 1.39 g; flick peak slide 4-6°.
+
 ## Known limitations / next steps
 - **Real-device FPS not yet measured**: the container renders with SwiftShader (CPU), so frame rates here
   are meaningless. Test on target phones and tune the presets (render scale and tree density are the
