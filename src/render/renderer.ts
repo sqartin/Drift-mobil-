@@ -158,17 +158,18 @@ export class Renderer {
         composer.addPass(ao); this.ao = ao;
       } catch (e) { console.warn('AO unavailable', e); }
     }
-    this.bloom = new BloomEffect({ intensity: this.env?.bloom ?? 0.5, luminanceThreshold: 0.85, luminanceSmoothing: 0.25, mipmapBlur: true, radius: 0.65, resolutionScale: P.bloomRes });
+    this.bloom = new BloomEffect({ intensity: this.env?.bloom ?? 0.5, luminanceThreshold: 1.0, luminanceSmoothing: 0.1, mipmapBlur: true, radius: 0.65, resolutionScale: P.bloomRes });
     const effects: Effect[] = [this.bloom];
     if (s.motionBlur) { this.speedBlur = new SpeedBlurEffect(); effects.push(this.speedBlur); }
     effects.push(new VignetteEffect({ darkness: 0.42, offset: 0.32 }));
     effects.push(new ToneMappingEffect({ mode: ToneMappingMode.AGX }));
     // AA last: FXAA (cheapest) on medium, SMAA on high/ultra (+MSAA on ultra via composer multisampling)
-    // upscaling: sharpen when rendering below native resolution
-    if (s.resolutionScale < 0.99 || P.pixelRatioCap < (window.devicePixelRatio || 1)) effects.push(new SharpenEffect());
     if (P.aa === 'fxaa') effects.push(new FXAAEffect());
     else if (P.aa !== 'none') effects.push(new SMAAEffect());
     composer.addPass(new EffectPass(this.camera, ...effects));
+    // upscaling: sharpen when rendering below native resolution — its own pass AFTER anti-aliasing,
+    // otherwise FXAA blurs the sharpened result again
+    if (s.resolutionScale < 0.99 || P.pixelRatioCap < (window.devicePixelRatio || 1)) composer.addPass(new EffectPass(this.camera, new SharpenEffect()));
     this.composer = composer;
   }
 

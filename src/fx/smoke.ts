@@ -22,7 +22,8 @@ void main() {
   float s = sin(vRot), co = cos(vRot);
   vec2 uv = vec2(c.x * co - c.y * s, c.x * s + c.y * co) + 0.5;
   vec4 t = texture2D(uTex, uv);
-  float a = t.a * vAlpha;
+  // squared falloff: faint tails would otherwise show the sprite square once blending is in linear light (post FX)
+  float a = t.a * t.a * vAlpha * 1.7;
   if (a < 0.004) discard;
   // lit from above: bottom slightly darker
   vec3 col = vColor * uLight * (0.8 + 0.25 * (1.0 - gl_PointCoord.y));
