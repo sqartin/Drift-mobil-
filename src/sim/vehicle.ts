@@ -102,6 +102,7 @@ export class Vehicle {
   throttleApplied = 0;
   limiterCut = 0;
   clutchSlip = false;
+  private clutchWasSlipping = false;
   autoShift = true;
   engineTorqueOut = 0;
   rpm = 0;
@@ -455,6 +456,7 @@ export class Vehicle {
     const eff = spec.drivetrainEff;
     const idleW = spec.idleRpm * Math.PI / 30;
     const clutchIn = 1 - input.clutch;
+    this.clutchWasSlipping = this.clutchSlip;
     this.clutchSlip = false;
 
     if (G === 0 || clutchIn < 0.05) {
@@ -464,18 +466,25 @@ export class Vehicle {
     } else {
       const coupled = this.axleOmega * G; // engine speed if locked
       // auto clutch: slips below ~1.4x idle (launch) or when the handbrake is pulled hard
-      const launchW = idleW * (1.25 + 1.6 * this.throttleApplied);
+      // launch rpm rises with throttle (≈3.5k rpm at full throttle) so turbo engines make torque off the line
+      const launchW = idleW * (1.3 + 2.6 * this.throttleApplied);
       const hbSlip = input.handbrake > 0.5;
-      const mustSlip = Math.abs(coupled) < launchW && (this.gear === 1 || this.gear === -1 || coupled < idleW) || hbSlip || clutchIn < 0.95;
+      const lowGear = this.gear === 1 || this.gear === -1;
+      // keep slipping until engine and gearbox speeds meet (no torque cliff on lock-up)
+      const stillSyncing = this.clutchWasSlipping && Math.abs(this.engineOmega - coupled) > 12 && Math.abs(coupled) < launchW * 1.6;
+      const mustSlip = (Math.abs(coupled) < Math.min(launchW, idleW * 1.6) && (lowGear || coupled < idleW)) || stillSyncing || hbSlip || clutchIn < 0.95;
       if (mustSlip) {
         this.clutchSlip = true;
         const cap = (torqueAt(spec, spec.redline * 0.7) * 1.6) * clutchIn * (hbSlip ? 0.15 : 1);
         // clutch torque from engine to axle (engine side), sign of slip
         const slip = this.engineOmega - coupled;
-        let Tc = Math.max(-cap, Math.min(cap, slip * 40));
-        // engagement ramp at launch: limit by engine rpm so it doesn't bog
-        const eng = Math.min(1, Math.max(0, (this.engineOmega - idleW * 1.05) / (launchW - idleW * 1.05 + 1e-3)));
-        if (Tc > 0) Tc *= Math.max(eng, 0.15);
+        let Tc: number;
+        if (slip > 0 && !hbSlip && clutchIn >= 0.95) {
+          // auto launch clutch: hold the engine at the launch rpm (driver feathering the clutch)
+          Tc = this.engineTorqueOut + (this.engineOmega - launchW) * 6;
+          Tc = Math.max(0, Math.min(cap, Math.min(Tc, slip * 40)));
+          if (this.engineOmega < idleW * 1.1) Tc = 0;
+        } else Tc = Math.max(-cap, Math.min(cap, slip * 40));
         // no creep: at (near) standstill with the throttle closed the auto clutch is open
         if (this.throttleApplied < 0.04 && Math.abs(this.speed) < 2.5 && !hbSlip) Tc = 0;
         this.engineOmega += (this.engineTorqueOut - Tc) / spec.engineInertia * dt;

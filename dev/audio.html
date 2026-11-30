@@ -1,0 +1,85 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Audio Test Bench</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 16px; font: 14px/1.4 system-ui, sans-serif; background: #15171a; color: #e8e8e6; }
+  h1 { font-size: 18px; margin: 0 0 12px; }
+  fieldset { border: 1px solid #333; border-radius: 8px; margin: 0 0 12px; padding: 10px 12px; }
+  legend { color: #9aa; padding: 0 6px; }
+  label { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  label span.n { width: 70px; }
+  label output { width: 56px; text-align: right; font-variant-numeric: tabular-nums; }
+  input[type=range] { flex: 1; min-width: 0; }
+  button, select { font: inherit; padding: 8px 12px; border-radius: 6px; border: 1px solid #444; background: #23262b; color: inherit; margin: 2px 2px 2px 0; }
+  button.on { background: #b5121b; border-color: #b5121b; }
+  #unlock { background: #1d4fd8; border-color: #1d4fd8; font-weight: 600; }
+  #status { font-family: ui-monospace, monospace; font-size: 12px; color: #9aa; white-space: pre; }
+  .row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+</style>
+</head>
+<body>
+<h1>Drift audio test bench</h1>
+<fieldset>
+  <legend>Context</legend>
+  <div class="row">
+    <button id="unlock">Unlock audio</button>
+    <button id="engineOn" class="on">Engine on</button>
+    <button id="mute">Mute</button>
+    <button id="pause">Pause</button>
+  </div>
+  <div id="status">not unlocked</div>
+</fieldset>
+<fieldset>
+  <legend>Car</legend>
+  <div class="row">
+    <select id="car"></select>
+    <button id="auto">Auto rev demo</button>
+  </div>
+</fieldset>
+<fieldset>
+  <legend>Engine</legend>
+  <label><span class="n">rpm</span><input id="rpm" type="range" min="0" max="9500" step="10" value="900"><output></output></label>
+  <label><span class="n">throttle</span><input id="throttle" type="range" min="0" max="1" step="0.01" value="0"><output></output></label>
+  <label><span class="n">load</span><input id="load" type="range" min="0" max="1" step="0.01" value="0"><output></output></label>
+  <label><span class="n">boost</span><input id="boost" type="range" min="0" max="1" step="0.01" value="0"><output></output></label>
+  <div class="row"><label><input id="loadFollow" type="checkbox" checked> load follows throttle</label>
+  <label><input id="limiter" type="checkbox"> limiter</label></div>
+</fieldset>
+<fieldset>
+  <legend>Tyres</legend>
+  <label><span class="n">slip</span><input id="slip" type="range" min="0" max="1.5" step="0.01" value="0"><output></output></label>
+  <label><span class="n">speed</span><input id="speed" type="range" min="0" max="70" step="0.5" value="20"><output></output></label>
+  <div class="row">surface
+    <select id="surface"><option>asphalt</option><option>gravel</option><option>grass</option></select>
+  </div>
+</fieldset>
+<fieldset>
+  <legend>Events</legend>
+  <div class="row">
+    <button data-ev="up">Shift up</button><button data-ev="down">Shift down</button>
+    <button data-ev="bov">BOV</button><button data-ev="hb">Handbrake</button>
+    <button data-ev="lightHit">Light impact</button><button data-ev="hardHit">Heavy impact</button>
+  </div>
+</fieldset>
+<fieldset>
+  <legend>Ambience &amp; UI</legend>
+  <div class="row">
+    <select id="amb"><option value="">none</option><option>forest</option><option>night</option><option>industrial</option><option>city</option></select>
+    <button data-ui="click">UI click</button><button data-ui="confirm">UI confirm</button><button data-ui="back">UI back</button>
+  </div>
+</fieldset>
+<fieldset>
+  <legend>Volumes</legend>
+  <label><span class="n">master</span><input data-vol="master" type="range" min="0" max="1" step="0.01" value="0.9"><output></output></label>
+  <label><span class="n">engine</span><input data-vol="engine" type="range" min="0" max="1" step="0.01" value="0.8"><output></output></label>
+  <label><span class="n">sfx</span><input data-vol="sfx" type="range" min="0" max="1" step="0.01" value="0.8"><output></output></label>
+  <label><span class="n">ambience</span><input data-vol="ambience" type="range" min="0" max="1" step="0.01" value="0.5"><output></output></label>
+  <label><span class="n">ui</span><input data-vol="ui" type="range" min="0" max="1" step="0.01" value="0.7"><output></output></label>
+</fieldset>
+<script type="module" src="./audio.ts"></script>
+</body>
+</html>

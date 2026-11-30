@@ -17,7 +17,7 @@ new GLTFLoader().load(`/cars/${car}.glb`, (g) => {
   for (const n of names) for (const v of [[6, 2.5, 7], [-5, 2, -7]] as const) {
     const orig = meshes.map((m) => m.material);
     meshes.forEach((m) => { if ((m.material as any).name === n) m.material = hl; });
-    cam.position.set(...v); cam.lookAt(0, 0.5, 0); r.render(scene, cam);
+    cam.position.set(v[0], v[1], v[2]); cam.lookAt(0, 0.5, 0); r.render(scene, cam);
     meshes.forEach((m, i) => (m.material = orig[i]));
     const d = document.createElement('div'); d.style.width = '300px';
     const img = new Image(); img.src = r.domElement.toDataURL(); d.append(img, document.createTextNode(n)); grid.append(d);

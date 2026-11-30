@@ -1,0 +1,491 @@
+{
+ "units": "metres",
+ "up": "+Y",
+ "origin": "base centre (x/z centred, min y = 0)",
+ "props": [
+  {
+   "file": "props/house_jp_01.glb",
+   "tris": 1665,
+   "size": [
+    9.21,
+    8.16,
+    8.11
+   ],
+   "category": "building"
+  },
+  {
+   "file": "props/house_jp_03.glb",
+   "tris": 2350,
+   "size": [
+    11.8,
+    7.08,
+    11.45
+   ],
+   "category": "building"
+  },
+  {
+   "file": "props/shop_old_store.glb",
+   "tris": 498,
+   "size": [
+    8.16,
+    6.16,
+    8.21
+   ],
+   "category": "building"
+  },
+  {
+   "file": "props/barrel_steel_b.glb",
+   "tris": 1473,
+   "size": [
+    0.63,
+    0.93,
+    0.64
+   ],
+   "category": "harbour"
+  },
+  {
+   "file": "props/barrel_steel.glb",
+   "tris": 2682,
+   "size": [
+    0.56,
+    0.88,
+    0.56
+   ],
+   "category": "harbour"
+  },
+  {
+   "file": "props/container_blue.glb",
+   "tris": 70,
+   "size": [
+    6.06,
+    2.59,
+    2.44
+   ],
+   "category": "harbour"
+  },
+  {
+   "file": "props/container_red.glb",
+   "tris": 12,
+   "size": [
+    6.06,
+    2.59,
+    2.44
+   ],
+   "category": "harbour"
+  },
+  {
+   "file": "props/plastic_crate.glb",
+   "tris": 2500,
+   "size": [
+    0.51,
+    0.25,
+    0.41
+   ],
+   "category": "harbour"
+  },
+  {
+   "file": "props/propane_tank.glb",
+   "tris": 2499,
+   "size": [
+    0.34,
+    0.55,
+    0.34
+   ],
+   "category": "harbour"
+  },
+  {
+   "file": "props/rollershutter_door.glb",
+   "tris": 1104,
+   "size": [
+    3.08,
+    2.4,
+    0.3
+   ],
+   "category": "harbour"
+  },
+  {
+   "file": "props/security_light.glb",
+   "tris": 2528,
+   "size": [
+    0.32,
+    0.53,
+    0.42
+   ],
+   "category": "harbour"
+  },
+  {
+   "file": "props/tyre_single.glb",
+   "tris": 2880,
+   "size": [
+    0.6,
+    0.6,
+    0.16
+   ],
+   "category": "harbour"
+  },
+  {
+   "file": "props/tyre_stack.glb",
+   "tris": 2478,
+   "size": [
+    0.65,
+    0.76,
+    0.65
+   ],
+   "category": "harbour"
+  },
+  {
+   "file": "props/wooden_crate.glb",
+   "tris": 2500,
+   "size": [
+    0.53,
+    0.46,
+    1.17
+   ],
+   "category": "harbour"
+  },
+  {
+   "file": "props/rock_boulder.glb",
+   "tris": 1498,
+   "size": [
+    0.73,
+    0.63,
+    1.4
+   ],
+   "category": "nature"
+  },
+  {
+   "file": "props/rock_cliff_a.glb",
+   "tris": 3998,
+   "size": [
+    4.94,
+    3.56,
+    3.82
+   ],
+   "category": "nature"
+  },
+  {
+   "file": "props/rock_cliff_b.glb",
+   "tris": 3998,
+   "size": [
+    2.71,
+    2.47,
+    2.13
+   ],
+   "category": "nature"
+  },
+  {
+   "file": "props/tree_conifer_dense.glb",
+   "tris": 3391,
+   "size": [
+    8.98,
+    10,
+    8.91
+   ],
+   "category": "nature"
+  },
+  {
+   "file": "props/tree_pine_tall.glb",
+   "tris": 5627,
+   "size": [
+    6.16,
+    15,
+    6.11
+   ],
+   "category": "nature"
+  },
+  {
+   "file": "props/tree_spruce.glb",
+   "tris": 1650,
+   "size": [
+    10.89,
+    14,
+    10.69
+   ],
+   "category": "nature"
+  },
+  {
+   "file": "props/aircon_unit.glb",
+   "tris": 3034,
+   "size": [
+    1.8,
+    0.93,
+    0.37
+   ],
+   "category": "parking"
+  },
+  {
+   "file": "props/dumpster.glb",
+   "tris": 2999,
+   "size": [
+    1.78,
+    0.91,
+    0.55
+   ],
+   "category": "parking"
+  },
+  {
+   "file": "props/izakaya_neon_sign.glb",
+   "tris": 2,
+   "size": [
+    0.54,
+    1.4,
+    0
+   ],
+   "category": "parking"
+  },
+  {
+   "file": "props/manga_cafe_sign.glb",
+   "tris": 596,
+   "size": [
+    1.13,
+    3,
+    0.3
+   ],
+   "category": "parking"
+  },
+  {
+   "file": "props/trashbag.glb",
+   "tris": 1500,
+   "size": [
+    0.52,
+    0.57,
+    0.46
+   ],
+   "category": "parking"
+  },
+  {
+   "file": "props/utility_box.glb",
+   "tris": 2500,
+   "size": [
+    0.52,
+    1.12,
+    0.43
+   ],
+   "category": "parking"
+  },
+  {
+   "file": "props/vending_machine_drinks.glb",
+   "tris": 336,
+   "size": [
+    0.52,
+    1.83,
+    0.97
+   ],
+   "category": "parking"
+  },
+  {
+   "file": "props/vending_machine_snacks.glb",
+   "tris": 1625,
+   "size": [
+    0.94,
+    1.83,
+    1.15
+   ],
+   "category": "parking"
+  },
+  {
+   "file": "props/concrete_barrier.glb",
+   "tris": 2000,
+   "size": [
+    1.56,
+    1.11,
+    0.44
+   ],
+   "category": "roadside"
+  },
+  {
+   "file": "props/emergency_phone_sign.glb",
+   "tris": 298,
+   "size": [
+    0.41,
+    3,
+    0.28
+   ],
+   "category": "roadside"
+  },
+  {
+   "file": "props/guardrail_wbeam.glb",
+   "tris": 1380,
+   "size": [
+    4,
+    0.6,
+    0.25
+   ],
+   "category": "roadside"
+  },
+  {
+   "file": "props/road_signs_jp.glb",
+   "tris": 400,
+   "size": [
+    3.5,
+    2.8,
+    0.13
+   ],
+   "category": "roadside"
+  },
+  {
+   "file": "props/street_lamp.glb",
+   "tris": 3408,
+   "size": [
+    0.92,
+    9,
+    4.31
+   ],
+   "category": "roadside"
+  },
+  {
+   "file": "props/traffic_cone.glb",
+   "tris": 672,
+   "size": [
+    0.42,
+    0.7,
+    0.42
+   ],
+   "category": "roadside"
+  },
+  {
+   "file": "props/utility_pole.glb",
+   "tris": 3638,
+   "size": [
+    0.41,
+    11,
+    2.18
+   ],
+   "category": "roadside"
+  },
+  {
+   "file": "props/stone_lantern.glb",
+   "tris": 974,
+   "size": [
+    0.65,
+    1.6,
+    0.64
+   ],
+   "category": "shrine"
+  },
+  {
+   "file": "props/torii_gate.glb",
+   "tris": 1252,
+   "size": [
+    0.52,
+    5,
+    6.89
+   ],
+   "category": "shrine"
+  }
+ ],
+ "hdri": [
+  {
+   "file": "hdri/gamrig_1k.hdr",
+   "use": "day (touge)"
+  },
+  {
+   "file": "hdri/gamrig_2k.hdr",
+   "use": "day (touge), hi-res"
+  },
+  {
+   "file": "hdri/qwantani_sunset_1k.hdr",
+   "use": "dusk/sunset"
+  },
+  {
+   "file": "hdri/qwantani_night_1k.hdr",
+   "use": "night mountain (moonlit/stars)"
+  },
+  {
+   "file": "hdri/hansaplatz_1k.hdr",
+   "use": "night city with street lights (parking lot/harbour)"
+  }
+ ],
+ "textures": [
+  {
+   "name": "asphalt_clean",
+   "maps": {
+    "diff": "tex/asphalt_clean_diff.jpg",
+    "nor": "tex/asphalt_clean_nor.jpg",
+    "rough": "tex/asphalt_clean_rough.jpg",
+    "ao": "tex/asphalt_clean_ao.jpg"
+   },
+   "normalConvention": "OpenGL"
+  },
+  {
+   "name": "asphalt_worn",
+   "maps": {
+    "diff": "tex/asphalt_worn_diff.jpg",
+    "nor": "tex/asphalt_worn_nor.jpg",
+    "rough": "tex/asphalt_worn_rough.jpg",
+    "ao": "tex/asphalt_worn_ao.jpg"
+   },
+   "normalConvention": "OpenGL"
+  },
+  {
+   "name": "concrete_slab",
+   "maps": {
+    "diff": "tex/concrete_slab_diff.jpg",
+    "nor": "tex/concrete_slab_nor.jpg",
+    "rough": "tex/concrete_slab_rough.jpg",
+    "ao": "tex/concrete_slab_ao.jpg"
+   },
+   "normalConvention": "OpenGL"
+  },
+  {
+   "name": "rock_cliff",
+   "maps": {
+    "diff": "tex/rock_cliff_diff.jpg",
+    "nor": "tex/rock_cliff_nor.jpg",
+    "rough": "tex/rock_cliff_rough.jpg",
+    "ao": "tex/rock_cliff_ao.jpg"
+   },
+   "normalConvention": "OpenGL"
+  },
+  {
+   "name": "grass",
+   "maps": {
+    "diff": "tex/grass_diff.jpg",
+    "nor": "tex/grass_nor.jpg",
+    "rough": "tex/grass_rough.jpg",
+    "ao": "tex/grass_ao.jpg"
+   },
+   "normalConvention": "OpenGL"
+  },
+  {
+   "name": "gravel_dirt",
+   "maps": {
+    "diff": "tex/gravel_dirt_diff.jpg",
+    "nor": "tex/gravel_dirt_nor.jpg",
+    "rough": "tex/gravel_dirt_rough.jpg",
+    "ao": "tex/gravel_dirt_ao.jpg"
+   },
+   "normalConvention": "OpenGL"
+  },
+  {
+   "name": "container_metal",
+   "maps": {
+    "diff": "tex/container_metal_diff.jpg",
+    "nor": "tex/container_metal_nor.jpg",
+    "rough": "tex/container_metal_rough.jpg",
+    "ao": "tex/container_metal_ao.jpg"
+   },
+   "normalConvention": "OpenGL"
+  },
+  {
+   "name": "corrugated_metal",
+   "maps": {
+    "diff": "tex/corrugated_metal_diff.jpg",
+    "nor": "tex/corrugated_metal_nor.jpg",
+    "rough": "tex/corrugated_metal_rough.jpg",
+    "ao": "tex/corrugated_metal_ao.jpg"
+   },
+   "normalConvention": "OpenGL"
+  },
+  {
+   "name": "plaster_wall",
+   "maps": {
+    "diff": "tex/plaster_wall_diff.jpg",
+    "nor": "tex/plaster_wall_nor.jpg",
+    "rough": "tex/plaster_wall_rough.jpg",
+    "ao": "tex/plaster_wall_ao.jpg"
+   },
+   "normalConvention": "OpenGL"
+  }
+ ]
+}

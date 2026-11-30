@@ -1,0 +1,438 @@
+[
+ {
+  "file": "hdri/gamrig_1k.hdr",
+  "title": "Gamrig",
+  "author": "Andreas Mischok",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/gamrig"
+ },
+ {
+  "file": "hdri/gamrig_2k.hdr",
+  "title": "Gamrig",
+  "author": "Andreas Mischok",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/gamrig"
+ },
+ {
+  "file": "hdri/qwantani_sunset_1k.hdr",
+  "title": "Qwantani Sunset",
+  "author": "Greg Zaal, Jarod Guest",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/qwantani_sunset"
+ },
+ {
+  "file": "hdri/qwantani_night_1k.hdr",
+  "title": "Qwantani Night",
+  "author": "Greg Zaal, Jarod Guest",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/qwantani_night"
+ },
+ {
+  "file": "hdri/hansaplatz_1k.hdr",
+  "title": "Hansaplatz",
+  "author": "Greg Zaal",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/hansaplatz"
+ },
+ {
+  "file": "tex/asphalt_clean_{diff,nor,rough,ao}.jpg",
+  "title": "Clean Asphalt",
+  "author": "Dimitrios Savva",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/clean_asphalt"
+ },
+ {
+  "file": "tex/asphalt_worn_{diff,nor,rough,ao}.jpg",
+  "title": "Asphalt 02",
+  "author": "Rob Tuytel",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/asphalt_02"
+ },
+ {
+  "file": "tex/concrete_slab_{diff,nor,rough,ao}.jpg",
+  "title": "Concrete Floor Worn 001",
+  "author": "Dimitrios Savva, Rico Cilliers",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/concrete_floor_worn_001"
+ },
+ {
+  "file": "tex/rock_cliff_{diff,nor,rough,ao}.jpg",
+  "title": "Rock Face 03",
+  "author": "Dario Barresi, Rico Cilliers",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/rock_face_03"
+ },
+ {
+  "file": "tex/grass_{diff,nor,rough,ao}.jpg",
+  "title": "Leafy Grass",
+  "author": "Charlotte Baglioni",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/leafy_grass"
+ },
+ {
+  "file": "tex/gravel_dirt_{diff,nor,rough,ao}.jpg",
+  "title": "Gravel Road",
+  "author": "Amal Kumar",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/gravel_road"
+ },
+ {
+  "file": "tex/container_metal_{diff,nor,rough,ao}.jpg",
+  "title": "Container Side",
+  "author": "Dimitrios Savva",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/container_side"
+ },
+ {
+  "file": "tex/corrugated_metal_{diff,nor,rough,ao}.jpg",
+  "title": "Corrugated Iron 02",
+  "author": "Jenelle van Heerden, Sergej Majboroda",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/corrugated_iron_02"
+ },
+ {
+  "file": "tex/plaster_wall_{diff,nor,rough,ao}.jpg",
+  "title": "Beige Wall 001",
+  "author": "Dimitrios Savva, Rico Cilliers",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/beige_wall_001"
+ },
+ {
+  "file": "props/vending_machine_drinks.glb",
+  "title": "Japanese Vending Machine (Game Ready)",
+  "author": "erlangga da",
+  "license": "CC BY 4.0",
+  "sourceUrl": "https://sketchfab.com/3d-models/japanese-vending-machine-game-ready-ad6fbf4844504b4f8321a990fcc4d3bf",
+  "authorUrl": "https://sketchfab.com/erlangga_darm",
+  "modified": "re-scaled/re-centred, transforms baked, textures resized/re-encoded, glass made translucent",
+  "attribution": "\"Japanese Vending Machine (Game Ready)\" by erlangga da (https://sketchfab.com/3d-models/japanese-vending-machine-game-ready-ad6fbf4844504b4f8321a990fcc4d3bf) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified."
+ },
+ {
+  "file": "props/vending_machine_snacks.glb",
+  "title": "Vending Machine",
+  "author": "RackRibs",
+  "license": "CC BY 4.0",
+  "sourceUrl": "https://sketchfab.com/3d-models/vending-machine-d62a741a00e04d84bc45b6ccb039cf8a",
+  "authorUrl": "https://sketchfab.com/RackRibs",
+  "modified": "re-scaled/re-centred, transforms baked, textures resized/re-encoded",
+  "attribution": "\"Vending Machine\" by RackRibs (https://sketchfab.com/3d-models/vending-machine-d62a741a00e04d84bc45b6ccb039cf8a) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified."
+ },
+ {
+  "file": "props/utility_pole.glb",
+  "title": "Electric pole",
+  "author": "neverfollow81",
+  "license": "CC BY 4.0",
+  "sourceUrl": "https://sketchfab.com/3d-models/electric-pole-7771b94124954cf28006b7fc9b4ce018",
+  "authorUrl": "https://sketchfab.com/neverfollow81",
+  "modified": "re-scaled/re-centred, transforms baked, textures resized/re-encoded",
+  "attribution": "\"Electric pole\" by neverfollow81 (https://sketchfab.com/3d-models/electric-pole-7771b94124954cf28006b7fc9b4ce018) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified."
+ },
+ {
+  "file": "props/guardrail_wbeam.glb",
+  "title": "Guard Rail",
+  "author": "Evan Hiltz",
+  "license": "CC BY 4.0",
+  "sourceUrl": "https://sketchfab.com/3d-models/guard-rail-a3998ee806264420b00c245df7c46f2f",
+  "authorUrl": "https://sketchfab.com/evan.hiltz",
+  "modified": "re-scaled/re-centred, transforms baked, textures resized/re-encoded",
+  "attribution": "\"Guard Rail\" by Evan Hiltz (https://sketchfab.com/3d-models/guard-rail-a3998ee806264420b00c245df7c46f2f) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified."
+ },
+ {
+  "file": "props/traffic_cone.glb",
+  "title": "Traffic Cone",
+  "author": "Jamie McFarlane",
+  "license": "CC BY 4.0",
+  "sourceUrl": "https://sketchfab.com/3d-models/traffic-cone-66b282e65d3b4da8a883ae8579bfb33c",
+  "authorUrl": "https://sketchfab.com/jamiemcfarlane",
+  "modified": "re-scaled/re-centred, transforms baked, textures resized/re-encoded",
+  "attribution": "\"Traffic Cone\" by Jamie McFarlane (https://sketchfab.com/3d-models/traffic-cone-66b282e65d3b4da8a883ae8579bfb33c) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified."
+ },
+ {
+  "file": "props/container_blue.glb",
+  "title": "Shipping container (low poly)",
+  "author": "ehsan.avard",
+  "license": "CC BY 4.0",
+  "sourceUrl": "https://sketchfab.com/3d-models/shipping-container-low-poly-e3e3d65dd11a4d568892f63f36228ee7",
+  "authorUrl": "https://sketchfab.com/ehsan.avard",
+  "modified": "re-scaled/re-centred, transforms baked, textures resized/re-encoded",
+  "attribution": "\"Shipping container (low poly)\" by ehsan.avard (https://sketchfab.com/3d-models/shipping-container-low-poly-e3e3d65dd11a4d568892f63f36228ee7) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified."
+ },
+ {
+  "file": "props/container_red.glb",
+  "title": "Low Poly Cargo Container",
+  "author": "yxungsauce2",
+  "license": "CC BY 4.0",
+  "sourceUrl": "https://sketchfab.com/3d-models/low-poly-cargo-container-27a114c8a5a7476fb28c54a0177ee6c7",
+  "authorUrl": "https://sketchfab.com/yxungsauce2",
+  "modified": "re-scaled/re-centred, transforms baked, textures resized/re-encoded",
+  "attribution": "\"Low Poly Cargo Container\" by yxungsauce2 (https://sketchfab.com/3d-models/low-poly-cargo-container-27a114c8a5a7476fb28c54a0177ee6c7) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified."
+ },
+ {
+  "file": "props/street_lamp.glb",
+  "title": "Street Lamp",
+  "author": "desvat",
+  "license": "CC BY 4.0",
+  "sourceUrl": "https://sketchfab.com/3d-models/street-lamp-9a09a3a47b03435f8d7d329d80e86516",
+  "authorUrl": "https://sketchfab.com/desvat",
+  "modified": "re-scaled/re-centred, transforms baked, textures resized/re-encoded",
+  "attribution": "\"Street Lamp\" by desvat (https://sketchfab.com/3d-models/street-lamp-9a09a3a47b03435f8d7d329d80e86516) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified."
+ },
+ {
+  "file": "props/stone_lantern.glb",
+  "title": "Japanese street lamp",
+  "author": "Dmitriy Baturinets",
+  "license": "CC BY 4.0",
+  "sourceUrl": "https://sketchfab.com/3d-models/japanese-street-lamp-de9e13e35b504fea84b51857adb2e8b0",
+  "authorUrl": "https://sketchfab.com/Baturinets",
+  "modified": "re-scaled/re-centred, transforms baked, textures resized/re-encoded",
+  "attribution": "\"Japanese street lamp\" by Dmitriy Baturinets (https://sketchfab.com/3d-models/japanese-street-lamp-de9e13e35b504fea84b51857adb2e8b0) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified."
+ },
+ {
+  "file": "props/road_signs_jp.glb",
+  "title": "Japanese Traffic Signs",
+  "author": "Hiushiko",
+  "license": "CC BY 4.0",
+  "sourceUrl": "https://sketchfab.com/3d-models/japanese-traffic-signs-60fe7ba6f092458a8cfb8ddae14c67ad",
+  "authorUrl": "https://sketchfab.com/Hiushiko",
+  "modified": "re-scaled/re-centred, transforms baked, textures resized/re-encoded",
+  "attribution": "\"Japanese Traffic Signs\" by Hiushiko (https://sketchfab.com/3d-models/japanese-traffic-signs-60fe7ba6f092458a8cfb8ddae14c67ad) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified."
+ },
+ {
+  "file": "props/emergency_phone_sign.glb",
+  "title": "Japanese emergency phone sign pole",
+  "author": "道路舗装",
+  "license": "CC BY 4.0",
+  "sourceUrl": "https://sketchfab.com/3d-models/japanese-emergency-phone-sign-pole-2aebe096ac63446585aac5b48e665ab0",
+  "authorUrl": "https://sketchfab.com/HosoRoad",
+  "modified": "re-scaled/re-centred, transforms baked, textures resized/re-encoded",
+  "attribution": "\"Japanese emergency phone sign pole\" by 道路舗装 (https://sketchfab.com/3d-models/japanese-emergency-phone-sign-pole-2aebe096ac63446585aac5b48e665ab0) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified."
+ },
+ {
+  "file": "props/manga_cafe_sign.glb",
+  "title": "Japanese sign board 003",
+  "author": "sa6",
+  "license": "CC BY 4.0",
+  "sourceUrl": "https://sketchfab.com/3d-models/japanese-sign-board-003-66a9f233bbaa43e0a91f1eb9d8353356",
+  "authorUrl": "https://sketchfab.com/sa6",
+  "modified": "re-scaled/re-centred, transforms baked, textures resized/re-encoded",
+  "attribution": "\"Japanese sign board 003\" by sa6 (https://sketchfab.com/3d-models/japanese-sign-board-003-66a9f233bbaa43e0a91f1eb9d8353356) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified."
+ },
+ {
+  "file": "props/izakaya_neon_sign.glb",
+  "title": "Japanese neon sign (low poly, background)",
+  "author": "YD Visual",
+  "license": "CC BY 4.0",
+  "sourceUrl": "https://sketchfab.com/3d-models/japanese-neon-sign-low-poly-background-0d4c860b503b43e2b6cd5c77968bf7a2",
+  "authorUrl": "https://sketchfab.com/ydvisual",
+  "modified": "re-scaled/re-centred, transforms baked, textures resized/re-encoded",
+  "attribution": "\"Japanese neon sign (low poly, background)\" by YD Visual (https://sketchfab.com/3d-models/japanese-neon-sign-low-poly-background-0d4c860b503b43e2b6cd5c77968bf7a2) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified."
+ },
+ {
+  "file": "props/torii_gate.glb",
+  "title": "Japanese Torii Gate",
+  "author": "Sahir Virmani",
+  "license": "CC BY 4.0",
+  "sourceUrl": "https://sketchfab.com/3d-models/japanese-torii-gate-2027a248de1b4b70985ff97e708fb50d",
+  "authorUrl": "https://sketchfab.com/sahirvirmani",
+  "modified": "re-scaled/re-centred, transforms baked, textures resized/re-encoded",
+  "attribution": "\"Japanese Torii Gate\" by Sahir Virmani (https://sketchfab.com/3d-models/japanese-torii-gate-2027a248de1b4b70985ff97e708fb50d) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified."
+ },
+ {
+  "file": "props/tyre_stack.glb",
+  "title": "Old, dirty, stacked tires, PBR textures [free]",
+  "author": "ZiemniaQ",
+  "license": "CC BY 4.0",
+  "sourceUrl": "https://sketchfab.com/3d-models/old-dirty-stacked-tires-pbr-textures-free-f9d64bd1fdde49fe8571f83f59114663",
+  "authorUrl": "https://sketchfab.com/ZiemniaQ",
+  "modified": "re-scaled/re-centred, transforms baked, textures resized/re-encoded",
+  "attribution": "\"Old, dirty, stacked tires, PBR textures [free]\" by ZiemniaQ (https://sketchfab.com/3d-models/old-dirty-stacked-tires-pbr-textures-free-f9d64bd1fdde49fe8571f83f59114663) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified."
+ },
+ {
+  "file": "props/barrel_steel.glb",
+  "title": "Barrel_01",
+  "author": "Jorge Camacho",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/Barrel_01",
+  "modified": "re-scaled/re-centred, textures resized"
+ },
+ {
+  "file": "props/barrel_steel_b.glb",
+  "title": "Barrel 03",
+  "author": "Serhii Khromov",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/barrel_03",
+  "modified": "re-scaled/re-centred, textures resized"
+ },
+ {
+  "file": "props/tyre_single.glb",
+  "title": "Old Tyre",
+  "author": "MP",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/old_tyre",
+  "modified": "re-scaled/re-centred, textures resized"
+ },
+ {
+  "file": "props/wooden_crate.glb",
+  "title": "Wooden Crate 02",
+  "author": "James Ray Cock, Jurita Burger",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/wooden_crate_02",
+  "modified": "re-scaled/re-centred, textures resized, mesh simplified"
+ },
+ {
+  "file": "props/plastic_crate.glb",
+  "title": "Plastic Crate 02",
+  "author": "Fabi_G",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/plastic_crate_02",
+  "modified": "re-scaled/re-centred, textures resized, mesh simplified"
+ },
+ {
+  "file": "props/concrete_barrier.glb",
+  "title": "Concrete Road Barrier 02",
+  "author": "Amal Kumar",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/concrete_road_barrier_02",
+  "modified": "re-scaled/re-centred, textures resized, mesh simplified"
+ },
+ {
+  "file": "props/utility_box.glb",
+  "title": "Utility Box 01",
+  "author": "James Ray Cock",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/utility_box_01",
+  "modified": "re-scaled/re-centred, textures resized, mesh simplified"
+ },
+ {
+  "file": "props/aircon_unit.glb",
+  "title": "Exterior Aircon Unit",
+  "author": "Monsta3D",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/exterior_aircon_unit",
+  "modified": "re-scaled/re-centred, textures resized, mesh simplified"
+ },
+ {
+  "file": "props/rollershutter_door.glb",
+  "title": "Rollershutter Door",
+  "author": "MP",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/rollershutter_door",
+  "modified": "re-scaled/re-centred, textures resized"
+ },
+ {
+  "file": "props/security_light.glb",
+  "title": "Security Light",
+  "author": "Maximilian Schuster",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/security_light",
+  "modified": "re-scaled/re-centred, textures resized, mesh simplified"
+ },
+ {
+  "file": "props/propane_tank.glb",
+  "title": "Propane Tank",
+  "author": "Slinc",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/propane_tank",
+  "modified": "re-scaled/re-centred, textures resized, mesh simplified"
+ },
+ {
+  "file": "props/dumpster.glb",
+  "title": "Metal Trash Can",
+  "author": "GurJas Studios",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/metal_trash_can",
+  "modified": "re-scaled/re-centred, textures resized, mesh simplified"
+ },
+ {
+  "file": "props/trashbag.glb",
+  "title": "Trashbag",
+  "author": "Benny Weimer",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/trashbag",
+  "modified": "re-scaled/re-centred, textures resized, mesh simplified"
+ },
+ {
+  "file": "props/rock_cliff_a.glb",
+  "title": "Rock Face 01",
+  "author": "Dario Barresi",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/rock_face_01",
+  "modified": "re-scaled/re-centred, textures resized, mesh simplified"
+ },
+ {
+  "file": "props/rock_cliff_b.glb",
+  "title": "Rock Face 02",
+  "author": "Dario Barresi, Rico Cilliers",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/rock_face_02",
+  "modified": "re-scaled/re-centred, textures resized, mesh simplified"
+ },
+ {
+  "file": "props/rock_boulder.glb",
+  "title": "Rock 07",
+  "author": "Jenelle van Heerden",
+  "license": "CC0 1.0",
+  "sourceUrl": "https://polyhaven.com/a/rock_07",
+  "modified": "re-scaled/re-centred, textures resized, mesh simplified"
+ },
+ {
+  "file": "props/shop_old_store.glb",
+  "title": "Old Japanese Store",
+  "author": "Frid.blend",
+  "license": "CC BY 4.0",
+  "sourceUrl": "https://sketchfab.com/3d-models/old-japanese-store-d3442a89f7ff43ed9867d305b8951be0",
+  "authorUrl": "https://sketchfab.com/Fridqeir",
+  "modified": "re-scaled/re-centred, transforms baked, textures resized/re-encoded",
+  "attribution": "\"Old Japanese Store\" by Frid.blend (https://sketchfab.com/3d-models/old-japanese-store-d3442a89f7ff43ed9867d305b8951be0) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified."
+ },
+ {
+  "file": "props/house_jp_01.glb",
+  "title": "Japanese Residential Home 01",
+  "author": "Morrissey Alexander",
+  "license": "CC BY 4.0",
+  "sourceUrl": "https://sketchfab.com/3d-models/japanese-residential-home-01-d690f83d8e8d48e6a532bebe84901595",
+  "authorUrl": "https://sketchfab.com/reckzilla",
+  "modified": "re-scaled/re-centred, transforms baked, textures resized/re-encoded",
+  "attribution": "\"Japanese Residential Home 01\" by Morrissey Alexander (https://sketchfab.com/3d-models/japanese-residential-home-01-d690f83d8e8d48e6a532bebe84901595) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified."
+ },
+ {
+  "file": "props/house_jp_03.glb",
+  "title": "Japanese Residential Home 03",
+  "author": "Morrissey Alexander",
+  "license": "CC BY 4.0",
+  "sourceUrl": "https://sketchfab.com/3d-models/japanese-residential-home-03-1c53f4f37fc44c32a8874464025aea48",
+  "authorUrl": "https://sketchfab.com/reckzilla",
+  "modified": "re-scaled/re-centred, transforms baked, textures resized/re-encoded",
+  "attribution": "\"Japanese Residential Home 03\" by Morrissey Alexander (https://sketchfab.com/3d-models/japanese-residential-home-03-1c53f4f37fc44c32a8874464025aea48) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified."
+ },
+ {
+  "file": "props/tree_spruce.glb",
+  "title": "Pine Tree [Game-ready]",
+  "author": "Wenedi (^-^)/",
+  "license": "CC BY 4.0",
+  "sourceUrl": "https://sketchfab.com/3d-models/pine-tree-game-ready-dc3fbd9205cf4027a4455d1f415e0478",
+  "authorUrl": "https://sketchfab.com/Wenedi",
+  "modified": "re-scaled/re-centred, transforms baked, textures resized/re-encoded, foliage alpha BLEND->MASK",
+  "attribution": "\"Pine Tree [Game-ready]\" by Wenedi (^-^)/ (https://sketchfab.com/3d-models/pine-tree-game-ready-dc3fbd9205cf4027a4455d1f415e0478) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified."
+ },
+ {
+  "file": "props/tree_pine_tall.glb",
+  "title": "Pine Tree",
+  "author": "evolveduk",
+  "license": "CC BY 4.0",
+  "sourceUrl": "https://sketchfab.com/3d-models/pine-tree-d45218a3fab349e5b1de040f29e7b6f9",
+  "authorUrl": "https://sketchfab.com/evolveduk",
+  "modified": "re-scaled/re-centred, transforms baked, textures resized/re-encoded",
+  "attribution": "\"Pine Tree\" by evolveduk (https://sketchfab.com/3d-models/pine-tree-d45218a3fab349e5b1de040f29e7b6f9) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified."
+ },
+ {
+  "file": "props/tree_conifer_dense.glb",
+  "title": "Pine_Tree",
+  "author": "JAdams",
+  "license": "CC BY 4.0",
+  "sourceUrl": "https://sketchfab.com/3d-models/pine-tree-fbd656918d5e4126b82c7b41432aff5f",
+  "authorUrl": "https://sketchfab.com/IGamEFry88",
+  "modified": "re-scaled/re-centred, transforms baked, textures resized/re-encoded",
+  "attribution": "\"Pine_Tree\" by JAdams (https://sketchfab.com/3d-models/pine-tree-fbd656918d5e4126b82c7b41432aff5f) is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Modified."
+ }
+]

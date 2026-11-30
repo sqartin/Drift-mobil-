@@ -1,0 +1,203 @@
+// Visual representation of a car: GLB, paint, rims, wheel animation, lights.
+import * as THREE from 'three';
+import { loadGLTF } from '../render/assets';
+import type { CarSpec } from '../sim/specs';
+import type { Vehicle, WheelGeom } from '../sim/vehicle';
+
+export interface CarMeta { size: [number, number, number]; wheels: { name: string; center: [number, number, number]; radius: number; width: number }[] }
+
+export const RIM_FINISHES: { id: string; name: string; color: number; metalness: number; roughness: number }[] = [
+  { id: 'stock', name: 'Stock', color: 0xffffff, metalness: -1, roughness: -1 },
+  { id: 'gunmetal', name: 'Gunmetal', color: 0x3a3d42, metalness: 0.9, roughness: 0.35 },
+  { id: 'bronze', name: 'Bronze', color: 0x8a6a2e, metalness: 0.95, roughness: 0.3 },
+  { id: 'white', name: 'Gloss White', color: 0xf2f2f2, metalness: 0.2, roughness: 0.25 },
+  { id: 'black', name: 'Satin Black', color: 0x111214, metalness: 0.4, roughness: 0.5 },
+  { id: 'gold', name: 'Gold', color: 0xc9a23a, metalness: 1, roughness: 0.22 },
+  { id: 'chrome', name: 'Chrome', color: 0xffffff, metalness: 1, roughness: 0.06 },
+];
+
+const _q = new THREE.Quaternion(), _e = new THREE.Euler();
+
+export class CarView {
+  readonly root = new THREE.Group();     // follows the physics body
+  readonly body = new THREE.Group();     // body (visual roll/pitch lag)
+  readonly wheels: THREE.Object3D[] = [];
+  readonly wheelSpin: THREE.Object3D[] = [];
+  meta!: CarMeta;
+  readonly paintMats: THREE.MeshStandardMaterial[] = [];
+  private paintOrig: { map: THREE.Texture | null; color: THREE.Color }[] = [];
+  readonly headMats: THREE.MeshStandardMaterial[] = [];
+  readonly tailMats: THREE.MeshStandardMaterial[] = [];
+  readonly rimMats: THREE.MeshStandardMaterial[] = [];
+  private rimOrig: { color: THREE.Color; metalness: number; roughness: number }[] = [];
+  headlights: THREE.SpotLight[] = [];
+  private tailGlow: THREE.PointLight | null = null;
+  private headGlowSprites: THREE.Sprite[] = [];
+  private tailGlowSprites: THREE.Sprite[] = [];
+  lightsOn = false;
+
+  constructor(readonly spec: CarSpec) {}
+
+  async load(withLights: boolean) {
+    const src = await loadGLTF(this.spec.model);
+    const scene = src.clone(true);
+    const car = scene.getObjectByName('car') ?? scene;
+    this.meta = (car.userData as CarMeta);
+    // clone materials so per-car paint doesn't leak between instances
+    const matMap = new Map<THREE.Material, THREE.Material>();
+    scene.traverse((o: any) => {
+      if (!o.isMesh) return;
+      const m: THREE.MeshStandardMaterial = o.material;
+      if (!matMap.has(m)) {
+        let c = m.clone() as THREE.MeshStandardMaterial;
+        const role = m.userData.role;
+        if (role === 'paint' || role === 'paint2') {
+          // upgrade to clear-coated car paint
+          const p = new THREE.MeshPhysicalMaterial();
+          THREE.MeshStandardMaterial.prototype.copy.call(p, c);
+          p.clearcoat = 1; p.clearcoatRoughness = 0.06; p.metalness = 0.35; p.roughness = 0.38;
+          c = p;
+        }
+        if (role === 'glass') { c.transparent = true; c.opacity = Math.min(c.opacity, 0.55); c.color.multiplyScalar(0.35); c.roughness = 0.05; c.metalness = 0.2; c.depthWrite = false; }
+        c.userData = { ...m.userData };
+        matMap.set(m, c);
+      }
+      o.material = matMap.get(m);
+      o.castShadow = true; o.receiveShadow = true;
+    });
+    for (const m of matMap.values() as Iterable<THREE.MeshStandardMaterial>) {
+      const role = m.userData.role;
+      if (role === 'paint') { this.paintMats.push(m); this.paintOrig.push({ map: m.map, color: m.color.clone() }); }
+      if (role === 'head') { this.headMats.push(m); m.emissive = new THREE.Color(0xfff3e0); m.emissiveIntensity = 0; }
+      if (role === 'tail') { this.tailMats.push(m); m.emissive = new THREE.Color(0xff1a0a); m.emissiveIntensity = 0; }
+      if (role === 'rim' || /WHEEL/i.test(m.name)) { this.rimMats.push(m); this.rimOrig.push({ color: m.color.clone(), metalness: m.metalness, roughness: m.roughness }); }
+    }
+    // wheels: node names wheel_FL etc. Insert a spin pivot under each
+    for (const n of ['FL', 'FR', 'RL', 'RR']) {
+      const w = car.getObjectByName('wheel_' + n)!;
+      const spin = new THREE.Group();
+      while (w.children.length) spin.add(w.children[0]);
+      if ((w as any).isMesh) {
+        // node holds the mesh directly: move it under spin
+        const mesh = w as THREE.Mesh;
+        const clone = new THREE.Mesh(mesh.geometry, mesh.material); clone.castShadow = true;
+        spin.add(clone); (mesh as any).geometry = new THREE.BufferGeometry(); mesh.visible = true;
+      }
+      w.add(spin);
+      this.wheels.push(w); this.wheelSpin.push(spin);
+      // rim materials on wheels without explicit role: metallic, non-tyre materials
+      spin.traverse((o: any) => {
+        if (o.isMesh) {
+          const m = o.material as THREE.MeshStandardMaterial;
+          if (m.userData.role !== 'tyre' && m.metalness > 0.3 && !this.rimMats.includes(m)) { this.rimMats.push(m); this.rimOrig.push({ color: m.color.clone(), metalness: m.metalness, roughness: m.roughness }); }
+        }
+      });
+    }
+    const bodyNode = car.getObjectByName('body')!;
+    this.body.add(bodyNode);
+    this.root.add(this.body);
+    for (const w of this.wheels) this.root.add(w);
+
+    // light sources: glow sprites at head/tail light locations (computed from material bounds)
+    const headPts = this.lightAnchors('head'), tailPts = this.lightAnchors('tail');
+    const glowTex = glowTexture();
+    const mkSprite = (color: number, scale: number) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); s.scale.setScalar(scale); return s; };
+    for (const p of headPts) { const s = mkSprite(0xfff2dd, 0.9); s.position.copy(p).add(new THREE.Vector3(0, 0, 0.05)); this.body.add(s); this.headGlowSprites.push(s); }
+    for (const p of tailPts) { const s = mkSprite(0xff2a12, 0.55); s.position.copy(p).add(new THREE.Vector3(0, 0, -0.05)); this.body.add(s); this.tailGlowSprites.push(s); }
+    if (withLights) {
+      const fz = this.meta.size[2] / 2;
+      for (const sx of [0.55, -0.55]) {
+        const sl = new THREE.SpotLight(0xfff1dc, 0, 70, 0.42, 0.55, 1.6);
+        const hp = headPts.find((p) => Math.sign(p.x) === Math.sign(sx)) ?? new THREE.Vector3(sx, 0.65, fz);
+        sl.position.copy(hp);
+        sl.target.position.set(sx * 1.4, -0.4, fz + 20);
+        this.body.add(sl, sl.target);
+        this.headlights.push(sl);
+      }
+      this.tailGlow = new THREE.PointLight(0xff1a0a, 0, 6, 2);
+      this.tailGlow.position.set(0, 0.6, -this.meta.size[2] / 2 - 0.3);
+      this.body.add(this.tailGlow);
+    }
+    this.setLights(false, 0);
+  }
+
+  /** Approximate light anchor points (one per side) from tagged material geometry. */
+  private lightAnchors(role: 'head' | 'tail'): THREE.Vector3[] {
+    const left = new THREE.Box3(), right = new THREE.Box3();
+    const v = new THREE.Vector3();
+    this.body.updateMatrixWorld(true);
+    this.body.traverse((o: any) => {
+      if (!o.isMesh || o.material.userData.role !== role) return;
+      const pos = o.geometry.getAttribute('position');
+      for (let i = 0; i < pos.count; i += 3) { v.fromBufferAttribute(pos, i); (v.x > 0 ? left : right).expandByPoint(v); }
+    });
+    const out: THREE.Vector3[] = [];
+    for (const b of [left, right]) if (!b.isEmpty()) out.push(b.getCenter(new THREE.Vector3()));
+    if (!out.length) {
+      const [w, h, l] = this.meta.size; const z = role === 'head' ? l / 2 - 0.15 : -l / 2 + 0.1;
+      out.push(new THREE.Vector3(w * 0.33, h * 0.5, z), new THREE.Vector3(-w * 0.33, h * 0.5, z));
+    }
+    return out;
+  }
+
+  wheelGeom(): WheelGeom[] {
+    return this.meta.wheels.map((w) => ({ x: w.center[0], y: w.center[1], z: w.center[2], radius: w.radius, width: w.width }));
+  }
+  get size() { return new THREE.Vector3(...this.meta.size); }
+
+  setPaint(hex: string | null, livery: boolean) {
+    this.paintMats.forEach((m, i) => {
+      if (livery && this.paintOrig[i].map) { m.map = this.paintOrig[i].map; m.color.set(0xffffff); }
+      else { m.map = null; if (hex) m.color.set(hex); else m.color.copy(this.paintOrig[i].color); }
+      m.needsUpdate = true;
+    });
+  }
+  get hasLivery() { return this.paintOrig.some((p) => !!p.map); }
+
+  setRims(id: string) {
+    const f = RIM_FINISHES.find((r) => r.id === id) ?? RIM_FINISHES[0];
+    this.rimMats.forEach((m, i) => {
+      if (f.metalness < 0) { m.color.copy(this.rimOrig[i].color); m.metalness = this.rimOrig[i].metalness; m.roughness = this.rimOrig[i].roughness; }
+      else { m.color.set(f.color); m.metalness = f.metalness; m.roughness = f.roughness; }
+    });
+  }
+
+  setLights(on: boolean, brake: number) {
+    this.lightsOn = on;
+    for (const m of this.headMats) m.emissiveIntensity = on ? 3.5 : 0;
+    const tail = (on ? 0.9 : 0) + brake * 3.5;
+    for (const m of this.tailMats) m.emissiveIntensity = tail;
+    for (const s of this.headGlowSprites) (s.material as THREE.SpriteMaterial).opacity = on ? 0.85 : 0;
+    for (const s of this.tailGlowSprites) (s.material as THREE.SpriteMaterial).opacity = Math.min(1, (on ? 0.35 : 0) + brake * 0.8);
+    for (const l of this.headlights) l.intensity = on ? 90 : 0;
+    if (this.tailGlow) this.tailGlow.intensity = tail * 0.6;
+  }
+
+  /** Sync visuals from physics. `alpha`-interpolated pose is passed in. */
+  sync(v: Vehicle, pos: THREE.Vector3, quat: THREE.Quaternion, dt: number) {
+    this.root.position.copy(pos);
+    this.root.quaternion.copy(quat);
+    for (let i = 0; i < 4; i++) {
+      const w = v.wheels[i], node = this.wheels[i];
+      const g = this.meta.wheels[i];
+      // suspension: wheel centre = mount - (rest - compression), relative to modelled centre
+      const yOff = w.compression - w.staticComp;
+      node.position.set(g.center[0], g.center[1] + yOff, g.center[2]);
+      _e.set(0, w.steer, 0); _q.setFromEuler(_e);
+      node.quaternion.copy(_q);
+      this.wheelSpin[i].rotation.x = w.spin;
+    }
+    // subtle body lag on top of physics (visual only): none — physics already rolls/pitches.
+    void dt;
+  }
+}
+
+let _glow: THREE.Texture | null = null;
+function glowTexture() {
+  if (_glow) return _glow;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d')!; const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  _glow = new THREE.CanvasTexture(c); return _glow;
+}

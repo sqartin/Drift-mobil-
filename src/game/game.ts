@@ -1,0 +1,240 @@
+// Gameplay session: physics stepping, car visuals, FX, scoring, camera, audio.
+import * as THREE from 'three';
+import { Renderer } from '../render/renderer';
+import { trackProgress } from '../render/assets';
+import { Vehicle } from '../sim/vehicle';
+import { specById, CarSpec } from '../sim/specs';
+import { CarView } from './carView';
+import { CameraRig, CAMERA_MODES } from './cameraRig';
+import { InputManager } from './input';
+import { DriftScorer, DriftEvent } from './drift';
+import { SmokeSystem } from '../fx/smoke';
+import { SkidMarks } from '../fx/skids';
+import { Track, Surface } from '../world/track';
+import { mapById } from '../world/maps';
+import { LodManager } from '../world/scatter';
+import { settings, updateSettings } from '../settings';
+import type { GameAudio, AudioFrame } from '../audio/GameAudio';
+
+const DT = 1 / 240;
+const _v = new THREE.Vector3(), _side = new THREE.Vector3(), _n = new THREE.Vector3(), _c = new THREE.Color();
+
+export interface HudState {
+  kmh: number; rpm: number; redline: number; limiter: number; gear: number; boost: number; turbo: boolean;
+  angle: number; score: number; combo: number; multiplier: number; comboTimer: number; drifting: boolean;
+  bestCombo: number; driftQuality: number; fps: number; autoShift: boolean; camera: string;
+}
+
+export class Game {
+  vehicle!: Vehicle;
+  view!: CarView;
+  track!: Track;
+  spec!: CarSpec;
+  readonly rig: CameraRig;
+  readonly scorer = new DriftScorer();
+  readonly smoke = new SmokeSystem(settingsParticleBudget());
+  readonly skids = new SkidMarks(settings().quality === 'low' ? 1200 : 2400);
+  private lod = new LodManager();
+  private acc = 0;
+  private flipTimer = 0;
+  paused = false;
+  running = false;
+  private emitAcc = [0, 0, 0, 0];
+  private prevHandbrake = 0;
+  private bovCooldown = 0;
+  readonly hud: HudState = { kmh: 0, rpm: 0, redline: 8000, limiter: 8200, gear: 1, boost: 0, turbo: false, angle: 0, score: 0, combo: 0, multiplier: 1, comboTimer: 0, drifting: false, bestCombo: 0, driftQuality: 0, fps: 60, autoShift: true, camera: 'chase' };
+  onEvent: (e: DriftEvent) => void = () => {};
+  private audioFrame: AudioFrame = { rpm: 0, throttle: 0, load: 0, boost: 0, limiter: false, speed: 0, slip: 0, surface: 'asphalt', shift: 0, bov: false, handbrake: false, impact: 0 };
+  private lightsOn = false;
+  sessionTime = 0;
+
+  constructor(readonly r: Renderer, readonly input: InputManager, readonly audio: GameAudio | null) {
+    this.rig = new CameraRig(r.camera);
+  }
+
+  async load(mapId: string, carId: string, onProgress: (f: number) => void) {
+    trackProgress((d, t) => onProgress(t ? d / t : 0));
+    const map = mapById(mapId);
+    this.lod = new LodManager();
+    // the env map is needed for impostor baking and mirrors: load env first
+    const track = await map.build({ renderer: this.r.renderer, lod: this.lod, envMap: this.r.envMap, quality: settings().quality });
+    await this.r.setTrack(track);
+    this.track = track;
+    await this.setCar(carId);
+    this.r.scene.add(this.smoke.points, this.skids.mesh);
+    this.lightsOn = track.env.headlights;
+    this.audio?.setAmbience(track.env.ambience);
+    trackProgress(null);
+    onProgress(1);
+    // warm up shaders
+    this.r.renderer.compile(this.r.scene, this.r.camera);
+    this.restart();
+  }
+
+  async setCar(carId: string) {
+    if (this.view) this.r.scene.remove(this.view.root);
+    this.spec = specById(carId);
+    const view = new CarView(this.spec);
+    await view.load(true);
+    const s = settings();
+    view.setPaint(s.paints[carId] ?? this.spec.defaultPaint, !!s.liveries[carId]);
+    view.setRims(s.rims[carId] ?? 'stock');
+    this.view = view;
+    this.r.scene.add(view.root);
+    this.vehicle = new Vehicle(this.spec, view.wheelGeom(), view.size);
+    this.vehicle.autoShift = s.autoShift;
+    this.audio?.setCar(this.spec.sound, this.spec.idleRpm, this.spec.limiter);
+    this.hud.redline = this.spec.redline; this.hud.limiter = this.spec.limiter; this.hud.turbo = !!this.spec.turbo;
+  }
+
+  restart() {
+    const sp = this.track.spawn;
+    this.vehicle.reset(sp.pos, sp.heading);
+    this.scorer.reset();
+    this.smoke.clear(); this.skids.clear();
+    this.rig.reset();
+    this.sessionTime = 0;
+    this.input.clear();
+  }
+
+  respawn() {
+    const sp = this.track.nearestRespawn(this.vehicle.position);
+    this.vehicle.reset(sp.pos, sp.heading);
+    this.vehicle.gear = 1;
+    this.skids.break();
+    this.rig.reset();
+    this.scorer.events.length = 0;
+  }
+
+  cycleCamera() {
+    const i = CAMERA_MODES.indexOf(this.rig.mode);
+    this.rig.mode = CAMERA_MODES[(i + 1) % CAMERA_MODES.length];
+    this.rig.reset();
+    updateSettings({ camera: this.rig.mode });
+  }
+
+  frame(dtReal: number) {
+    const dt = Math.min(dtReal, 1 / 20);
+    const v = this.vehicle;
+    if (!this.paused) {
+      const inp = this.input.update(dt, v.slipAngle, v.speed, v.spec.maxSteer * Math.PI / 180);
+      if (this.input.camera) this.cycleCamera();
+      if (this.input.reset) this.respawn();
+      if (this.input.lights) this.lightsOn = !this.lightsOn;
+      v.autoShift = settings().autoShift;
+      // launch traction assist: trims throttle on rear wheelspin at low speed when not sliding
+      if (settings().launchAssist && Math.abs(v.speed) < 14 && Math.abs(v.slipAngle) < 0.12 && inp.handbrake < 0.1 && v.gear === 1) {
+        const sr = Math.max(v.wheels[2].slipRatio, v.wheels[3].slipRatio);
+        if (sr > 0.18) inp.throttle *= Math.max(0.35, 1 - (sr - 0.18) * 1.8);
+      }
+      this.acc += dt;
+      let steps = 0;
+      let shift: -1 | 0 | 1 = 0;
+      while (this.acc >= DT && steps < 12) {
+        v.step(DT, inp, this.track);
+        if (v.justShifted) shift = v.justShifted as -1 | 1;
+        inp.shiftUp = inp.shiftDown = false;
+        this.acc -= DT; steps++;
+      }
+      if (steps === 12) this.acc = 0;
+      this.sessionTime += dt;
+      // auto-recover
+      if (v.upsideDown && v.velocity.length() < 3) { this.flipTimer += dt; if (this.flipTimer > 1.8) { this.respawn(); this.flipTimer = 0; } } else this.flipTimer = 0;
+      if (v.position.y < this.track.bounds.min.y - 40) this.respawn();
+
+      this.view.sync(v, v.position, v.quaternion, dt);
+      this.view.setLights(this.lightsOn, inp.brake > 0.1 && v.gear !== -1 ? 1 : 0);
+      this.updateFx(dt);
+      // near-wall distance for scoring
+      this.scorer.wallDistance = this.wallDistance();
+      this.scorer.update(dt, v);
+      for (const e of this.scorer.events) this.onEvent(e);
+      if (v.lastImpact > 1.5) { this.rig.bump(Math.min(1, v.lastImpact / 12)); if (settings().vibration && navigator.vibrate) navigator.vibrate(Math.min(80, v.lastImpact * 6)); }
+
+      // audio
+      if (this.audio) {
+        const f = this.audioFrame;
+        f.rpm = v.rpm; f.throttle = v.throttleApplied; f.load = Math.max(0, Math.min(1, v.engineTorqueOut / 300)); f.boost = v.boost; f.limiter = v.limiterHit;
+        f.speed = Math.abs(v.speed); f.shift = shift; f.impact = v.lastImpact > 1.5 ? v.lastImpact : 0;
+        this.bovCooldown -= dt;
+        f.bov = v.bovEvent && this.bovCooldown <= 0; if (f.bov) this.bovCooldown = 0.6;
+        f.handbrake = inp.handbrake > 0.5 && this.prevHandbrake <= 0.5;
+        this.prevHandbrake = inp.handbrake;
+        let slip = 0; let surf: AudioFrame['surface'] = 'asphalt';
+        for (const w of v.wheels) {
+          if (!w.contact) continue;
+          const s = Math.max(0, (w.slideAmount - 1.6) / 9);
+          if (s > slip) { slip = s; surf = w.surface === Surface.Gravel ? 'gravel' : w.surface === Surface.Grass ? 'grass' : 'asphalt'; }
+        }
+        f.slip = slip; f.surface = surf;
+        this.audio.update(dt, f);
+      }
+      v.bovEvent = false;
+      v.lastImpact = 0;
+    }
+    this.rig.update(dt, v, this.view.root.position, this.view.root.quaternion, this.view.size, -1);
+    this.lod.update(this.r.camera.position);
+    this.r.update(v.position, dt, Math.abs(v.speed));
+    for (const u of this.track.updaters) u(this.sessionTime);
+    this.r.render();
+
+    const h = this.hud, sc = this.scorer;
+    h.kmh = Math.abs(v.speed) * 3.6; h.rpm = v.rpm; h.gear = v.shiftTimer > 0 ? v.pendingGear : v.gear; h.boost = v.boost;
+    h.angle = sc.angle; h.score = sc.total; h.combo = sc.comboValue; h.multiplier = sc.multiplier; h.comboTimer = sc.comboTimer;
+    h.drifting = sc.active; h.bestCombo = sc.bestCombo; h.driftQuality = sc.quality; h.autoShift = v.autoShift; h.camera = this.rig.mode;
+  }
+
+  private wallDistance() {
+    const v = this.vehicle; let best = Infinity;
+    const hz = v.bodyHalf.z, hx = v.bodyHalf.x;
+    for (const [x, z] of [[hx, hz], [-hx, hz], [hx, -hz], [-hx, -hz], [hx, 0], [-hx, 0]]) {
+      _v.set(x, 0.4, z); v.localToWorld(_v, _v);
+      const d = this.track.wallPenetration(_v.x, _v.z, _v.y, 2.0, _n);
+      if (d > 0) best = Math.min(best, 2.0 - d);
+    }
+    return best;
+  }
+
+  private updateFx(dt: number) {
+    const v = this.vehicle;
+    this.smoke.update(dt);
+    const env = this.track.env;
+    _c.set(env.time === 'night' ? 0x9aa3b5 : env.time === 'dusk' ? 0xd8c8b8 : 0xf0f0f0);
+    this.smoke.setLight(_c);
+    for (let i = 0; i < 4; i++) {
+      const w = v.wheels[i];
+      _side.set(1, 0, 0).applyQuaternion(v.quaternion);
+      if (!w.contact) { this.skids.add(i, w.contactPoint, _side, 0, 0, w.contactNormal); continue; }
+      const slide = w.slideAmount;
+      const paved = w.surface === Surface.Asphalt || w.surface === Surface.Concrete;
+      // skids
+      const skid = paved ? Math.max(0, Math.min(1, (slide - 2.2) / 6)) : 0;
+      this.skids.add(i, w.contactPoint, _side, w.width * 0.42, skid, w.contactNormal);
+      // smoke / dust
+      const intensity = paved ? Math.max(0, Math.min(1, (slide - 3.5) / 9)) : Math.max(0, Math.min(1, (slide - 1) / 5 + Math.abs(v.speed) / 60));
+      if (intensity <= 0) continue;
+      const rate = (paved ? 70 : 40) * intensity * (w.front ? 0.35 : 1) * (settings().quality === 'low' ? 0.5 : 1);
+      this.emitAcc[i] += rate * dt;
+      while (this.emitAcc[i] >= 1) {
+        this.emitAcc[i] -= 1;
+        const p = w.contactPoint;
+        const jx = (Math.random() - 0.5) * 0.3, jz = (Math.random() - 0.5) * 0.3;
+        // smoke is kicked backward relative to wheel spin, inherits a little car velocity
+        const vx = v.velocity.x * 0.25 + (Math.random() - 0.5) * 1.2, vz = v.velocity.z * 0.25 + (Math.random() - 0.5) * 1.2;
+        if (paved) this.smoke.emit(p.x + jx, p.y + 0.25, p.z + jz, vx, 0.6 + Math.random() * 0.6, vz, 0.8 + intensity * 0.7, 1.4 + intensity * 1.8, 0.24 * intensity + 0.06, 0.92, 0.92, 0.93);
+        else this.smoke.emit(p.x + jx, p.y + 0.2, p.z + jz, vx, 0.4 + Math.random() * 0.5, vz, 0.8 + intensity * 0.5, 1.2 + intensity, 0.28 * intensity + 0.06, 0.55, 0.47, 0.36);
+      }
+    }
+    this.skids.update();
+    this.smoke.setViewport(this.r.renderer.domElement.height, this.r.camera.fov);
+  }
+
+  dispose() {
+    this.r.scene.remove(this.smoke.points, this.skids.mesh);
+    if (this.view) this.r.scene.remove(this.view.root);
+    this.r.setTrack(null);
+    this.track?.dispose();
+  }
+}
+
+function settingsParticleBudget() { const q = settings().quality; return q === 'low' ? 220 : q === 'medium' ? 380 : 520; }

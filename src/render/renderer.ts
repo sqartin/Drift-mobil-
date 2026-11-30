@@ -1,0 +1,171 @@
+// Renderer, lighting rig, post-processing and quality management.
+import * as THREE from 'three';
+import {
+  EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, VignetteEffect, ToneMappingEffect, ToneMappingMode, Effect, BlendFunction,
+} from 'postprocessing';
+import { N8AOPostPass } from 'n8ao';
+import { settings, Settings } from '../settings';
+import type { Track, TrackEnv } from '../world/track';
+import { loadHDR } from './assets';
+
+/** Cheap speed blur: radial blur from the screen centre, scaled by speed. */
+class SpeedBlurEffect extends Effect {
+  constructor() {
+    super('SpeedBlur', `
+      uniform float strength;
+      void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+        vec2 dir = uv - vec2(0.5, 0.52);
+        float d = length(dir);
+        float s = strength * smoothstep(0.12, 0.6, d);
+        if (s < 0.0005) { outputColor = inputColor; return; }
+        vec4 acc = inputColor;
+        for (int i = 1; i < 6; i++) { acc += texture2D(inputBuffer, uv - dir * s * float(i) / 5.0); }
+        outputColor = acc / 6.0;
+      }`, { uniforms: new Map([['strength', new THREE.Uniform(0)]]), blendFunction: BlendFunction.NORMAL });
+  }
+  set strength(v: number) { this.uniforms.get('strength')!.value = v; }
+}
+
+export class Renderer {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(60, 1, 0.1, 3000);
+  readonly sun = new THREE.DirectionalLight(0xffffff, 2);
+  readonly hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.4);
+  private composer: EffectComposer | null = null;
+  private bloom: BloomEffect | null = null;
+  private speedBlur: SpeedBlurEffect | null = null;
+  ao: any = null;
+  private pmrem: THREE.PMREMGenerator;
+  envMap: THREE.Texture | null = null;
+  private lightPool: THREE.PointLight[] = [];
+  private lampTimer = 0;
+  private track: Track | null = null;
+  private env: TrackEnv | null = null;
+  readonly canvas: HTMLCanvasElement;
+
+  constructor(container: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false, depth: true });
+    this.canvas = this.renderer.domElement;
+    container.appendChild(this.canvas);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.add(this.sun, this.sun.target, this.hemi);
+    this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.03;
+    window.addEventListener('resize', () => this.resize());
+    this.applySettings(settings());
+  }
+
+  applySettings(s: Settings) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.renderer.setPixelRatio(dpr * s.resolutionScale);
+    this.renderer.shadowMap.enabled = s.shadows;
+    this.sun.castShadow = s.shadows;
+    const sz = s.quality === 'high' ? 2048 : 1024;
+    if (this.sun.shadow.mapSize.x !== sz) { this.sun.shadow.mapSize.set(sz, sz); this.sun.shadow.map?.dispose(); (this.sun.shadow as any).map = null; }
+    const pool = s.quality === 'low' ? 2 : s.quality === 'medium' ? 4 : 6;
+    while (this.lightPool.length > pool) { const l = this.lightPool.pop()!; this.scene.remove(l); }
+    while (this.lightPool.length < pool) { const l = new THREE.PointLight(0xffc080, 0, 30, 1.6); this.lightPool.push(l); this.scene.add(l); }
+    this.buildComposer(s);
+    this.resize();
+    // materials need recompilation when shadow settings change
+    this.scene.traverse((o: any) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: THREE.Material) => (m.needsUpdate = true)); });
+  }
+
+  private buildComposer(s: Settings) {
+    this.composer?.dispose();
+    this.composer = null; this.bloom = null; this.speedBlur = null; this.ao = null;
+    if (!s.postFx) {
+      this.renderer.toneMapping = THREE.AgXToneMapping;
+      return;
+    }
+    this.renderer.toneMapping = THREE.NoToneMapping;
+    const composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
+    composer.addPass(new RenderPass(this.scene, this.camera));
+    if (s.ao) {
+      try {
+        const ao = new N8AOPostPass(this.scene, this.camera, 1, 1);
+        ao.configuration.aoRadius = 1.6; ao.configuration.distanceFalloff = 0.6; ao.configuration.intensity = 2.2;
+        ao.configuration.halfRes = true; ao.setQualityMode('Performance');
+        composer.addPass(ao); this.ao = ao;
+      } catch (e) { console.warn('AO unavailable', e); }
+    }
+    this.bloom = new BloomEffect({ intensity: this.env?.bloom ?? 0.5, luminanceThreshold: 0.85, luminanceSmoothing: 0.25, mipmapBlur: true, radius: 0.65 });
+    const effects: Effect[] = [this.bloom];
+    if (s.motionBlur) { this.speedBlur = new SpeedBlurEffect(); effects.push(this.speedBlur); }
+    effects.push(new VignetteEffect({ darkness: 0.42, offset: 0.32 }));
+    effects.push(new ToneMappingEffect({ mode: ToneMappingMode.AGX }));
+    effects.push(new SMAAEffect());
+    composer.addPass(new EffectPass(this.camera, ...effects));
+    this.composer = composer;
+  }
+
+  resize() {
+    const w = this.canvas.parentElement!.clientWidth, h = this.canvas.parentElement!.clientHeight;
+    this.renderer.setSize(w, h, false);
+    this.canvas.style.width = w + 'px'; this.canvas.style.height = h + 'px';
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    this.composer?.setSize(w, h);
+  }
+
+  async setTrack(track: Track | null) {
+    if (this.track) { this.scene.remove(this.track.group); }
+    this.track = track;
+    if (!track) return;
+    this.scene.add(track.group);
+    await this.setEnv(track.env);
+  }
+
+  async setEnv(env: TrackEnv) {
+    this.env = env;
+    const hdr = await loadHDR(env.hdri);
+    const pm = this.pmrem.fromEquirectangular(hdr);
+    this.envMap?.dispose();
+    this.envMap = pm.texture;
+    this.scene.environment = pm.texture;
+    this.scene.environmentIntensity = env.hdriIntensity;
+    if (env.background === 'hdri') { this.scene.background = hdr; this.scene.backgroundIntensity = env.hdriIntensity * (env.time === 'night' ? 1.4 : 1); this.scene.backgroundBlurriness = env.bgBlur; }
+    else this.scene.background = new THREE.Color(env.bgColor);
+    this.scene.fog = new THREE.FogExp2(env.fogColor, env.fogDensity);
+    this.sun.color.set(env.sunColor); this.sun.intensity = env.sunIntensity;
+    this.hemi.color.set(env.hemiSky); this.hemi.groundColor.set(env.hemiGround); this.hemi.intensity = env.hemiIntensity;
+    this.renderer.toneMappingExposure = env.exposure;
+    if (this.bloom) this.bloom.intensity = env.bloom;
+  }
+
+  /** Keep the shadow frustum tight around the focus point; move light pool to nearest lamps. */
+  update(focus: THREE.Vector3, dt: number, speed: number) {
+    const env = this.env;
+    if (env) {
+      const d = env.sunDir;
+      this.sun.position.copy(focus).addScaledVector(d, 80);
+      this.sun.target.position.copy(focus);
+      const cam = this.sun.shadow.camera;
+      const ext = settings().quality === 'high' ? 34 : 26;
+      if (cam.right !== ext) { cam.left = -ext; cam.right = ext; cam.top = ext; cam.bottom = -ext; cam.near = 1; cam.far = 220; cam.updateProjectionMatrix(); }
+      // texel snapping to reduce shimmering
+      const texel = (ext * 2) / this.sun.shadow.mapSize.x;
+      this.sun.target.position.x = Math.round(this.sun.target.position.x / texel) * texel;
+      this.sun.target.position.z = Math.round(this.sun.target.position.z / texel) * texel;
+      this.sun.position.copy(this.sun.target.position).addScaledVector(d, 80);
+    }
+    this.lampTimer -= dt;
+    if (this.track && this.lampTimer <= 0) {
+      this.lampTimer = 0.2;
+      const lamps = this.track.lamps.filter((l) => l.intensity > 0);
+      lamps.sort((a, b) => a.pos.distanceToSquared(focus) - b.pos.distanceToSquared(focus));
+      this.lightPool.forEach((l, i) => {
+        const lamp = lamps[i];
+        if (lamp && lamp.pos.distanceTo(focus) < 120) { l.position.copy(lamp.pos); l.color.set(lamp.color); l.intensity = lamp.intensity; l.distance = lamp.distance; }
+        else l.intensity = 0;
+      });
+    }
+    if (this.speedBlur) this.speedBlur.strength = Math.max(0, (speed - 25) / 60) * 0.035;
+  }
+
+  render() {
+    if (this.composer) this.composer.render();
+    else this.renderer.render(this.scene, this.camera);
+  }
+}

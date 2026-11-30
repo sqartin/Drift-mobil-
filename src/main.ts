@@ -1,0 +1,195 @@
+// App controller: boot, screen flow, main loop.
+import '@fontsource/barlow-condensed/500.css';
+import '@fontsource/barlow-condensed/600.css';
+import '@fontsource/barlow-condensed/700.css';
+import '@fontsource/barlow-condensed/800.css';
+import '@fontsource/barlow-condensed/800-italic.css';
+import '@fontsource/barlow-condensed/700-italic.css';
+import '@fontsource/jetbrains-mono/400.css';
+import '@fontsource/jetbrains-mono/600.css';
+import '@fontsource/noto-sans-jp/700.css';
+import './ui/styles.css';
+import { Renderer } from './render/renderer';
+import { Studio } from './menu/studio';
+import { Game } from './game/game';
+import { InputManager } from './game/input';
+import { Hud, TouchControls } from './ui/hud';
+import { Menus } from './ui/menus';
+import { GameAudio } from './audio/GameAudio';
+import { settings, updateSettings, onSettings, Settings } from './settings';
+import { loadGLTF } from './render/assets';
+import { CAR_SPECS, specById } from './sim/specs';
+
+const stage = document.getElementById('stage')!;
+const ui = document.getElementById('ui')!;
+const boot = document.getElementById('boot')!;
+const bootBar = boot.querySelector('.loadbar i') as HTMLElement;
+const bootMsg = boot.querySelector('.loadmsg') as HTMLElement;
+
+const renderer = new Renderer(stage);
+const studio = new Studio(renderer.renderer);
+const input = new InputManager();
+const audio = new GameAudio();
+const hud = new Hud(ui);
+const controls = new TouchControls(ui, input);
+let game: Game | null = null;
+let mode: 'menu' | 'loading' | 'game' | 'paused' = 'menu';
+let revving = false;
+let revRpm = 0;
+
+function applyAudioVolumes(s: Settings) { audio.setVolumes({ master: s.volMaster, engine: s.volEngine, sfx: s.volSfx, ambience: s.volAmbience, ui: 0.7 }); }
+applyAudioVolumes(settings());
+onSettings(applyAudioVolumes);
+
+const menus = new Menus(ui, {
+  showCar: (id) => studio.showCar(id).then(() => { audio.setCar(specById(id).sound, specById(id).idleRpm, specById(id).limiter); }),
+  refreshLook: () => { studio.applyLook(); if (game) { const s = settings(); const id = game.spec.id; game.view.setPaint(s.paints[id] ?? game.spec.defaultPaint, !!s.liveries[id]); game.view.setRims(s.rims[id] ?? 'stock'); } },
+  studioMode: (m) => {
+    const o = studio.orbitTarget;
+    if (m === 'menu') Object.assign(o, { dist: 9.2, height: 1.5, look: 0.5, side: -1.6 });
+    if (m === 'cars') Object.assign(o, { dist: 8.4, height: 1.25, look: 0.55, side: -1.1 });
+    if (m === 'garage') Object.assign(o, { dist: 8.0, height: 1.6, look: 0.5, side: 1.3 });
+  },
+  studioDrag: (dx) => studio.drag(dx), studioRelease: () => studio.release(),
+  play: (mapId, carId) => startGame(mapId, carId),
+  resume: () => setPaused(false), restart: () => { game?.restart(); setPaused(false); }, quit: () => endRun(),
+  camera: () => { game?.cycleCamera(); setPaused(false); },
+  settingsChanged: (prev) => {
+    const s = settings();
+    const gfx: (keyof Settings)[] = ['quality', 'resolutionScale', 'shadows', 'postFx', 'motionBlur', 'ao'];
+    if (gfx.some((k) => prev[k] !== s[k])) renderer.applySettings(s);
+    controls.applySettings();
+    if (s.steering === 'tilt' && prev.steering !== 'tilt') requestTilt();
+  },
+  ui: (k) => audio.ui(k),
+  revEngine: (on) => { revving = on; audio.setEngineActive(true); },
+});
+
+async function requestTilt() {
+  const D = (window as any).DeviceOrientationEvent;
+  if (D && typeof D.requestPermission === 'function') { try { await D.requestPermission(); } catch { /* denied */ } }
+  input.recenterTilt();
+}
+
+async function startGame(mapId: string, carId: string) {
+  mode = 'loading';
+  menus.show('none');
+  boot.classList.remove('hide');
+  bootMsg.textContent = 'Loading course';
+  bootBar.style.width = '0%';
+  boot.querySelector('.tap-start')?.remove();
+  audio.setEngineActive(false);
+  if (game) { game.dispose(); game = null; }
+  const g = new Game(renderer, input, audio);
+  g.onEvent = (e) => hud.event(e);
+  try {
+    await g.load(mapId, carId, (f) => { bootBar.style.width = Math.round(f * 100) + '%'; });
+  } catch (e) {
+    console.error(e);
+    bootMsg.textContent = 'Failed to load course — ' + (e as Error).message;
+    return;
+  }
+  game = g;
+  game.rig.mode = settings().camera;
+  hud.setCar(g.spec.redline, g.spec.limiter, !!g.spec.turbo);
+  audio.setEngineActive(true);
+  boot.classList.add('hide');
+  hud.show(true); controls.show(true);
+  mode = 'game';
+  try { await (screen.orientation as any)?.lock?.('landscape'); } catch { /* not allowed outside fullscreen */ }
+}
+
+function runStats() {
+  const s = game!.scorer;
+  return { score: s.total, best: s.bestCombo, maxAngle: s.maxAngle, distance: s.driftDistance, time: game!.sessionTime };
+}
+
+function setPaused(p: boolean) {
+  if (!game) return;
+  if (p && mode === 'game') {
+    mode = 'paused'; game.paused = true; audio.setEngineActive(false); controls.show(false); input.clear();
+    menus.showPause(runStats());
+  } else if (!p && mode === 'paused') {
+    mode = 'game'; game.paused = false; audio.setEngineActive(true); controls.show(true); menus.show('none');
+  }
+}
+
+function endRun() {
+  if (!game) return;
+  const st = runStats();
+  const mapId = settings().map;
+  const prevBest = settings().best[mapId] ?? 0;
+  const newBest = st.score > prevBest;
+  if (newBest) updateSettings({ best: { ...settings().best, [mapId]: st.score } });
+  game.dispose(); game = null;
+  hud.show(false); controls.show(false);
+  audio.setEngineActive(false); audio.setAmbience(null);
+  mode = 'menu';
+  menus.showResults(st, newBest);
+}
+
+hud.onPause = () => setPaused(true);
+hud.onCamera = () => game?.cycleCamera();
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'game') setPaused(true); });
+
+// ---------------- main loop ----------------
+let last = performance.now();
+let acc = 0;
+function loop(now: number) {
+  requestAnimationFrame(loop);
+  const cap = settings().fpsCap;
+  const elapsed = (now - last) / 1000;
+  acc += elapsed; last = now;
+  if (cap < 120 && acc < 1 / cap - 0.002) return;
+  const dt = Math.min(acc, 0.1); acc = 0;
+  if ((mode === 'game' || mode === 'paused') && game) {
+    if (input.pause && mode === 'game') { setPaused(true); }
+    game.frame(dt);
+    if (input.pause && mode === 'paused' && menus.current === 'pause') { /* handled by UI */ }
+    controls.update(dt);
+    hud.update(game.hud, dt);
+    // launch traction assist is applied inside Game via settings
+  } else if (mode === 'menu') {
+    const w = stage.clientWidth, hgt = stage.clientHeight;
+    studio.resize(w, hgt);
+    studio.frame(dt, renderer.renderer);
+    // garage engine rev preview
+    const spec = studio.view?.spec;
+    if (spec) {
+      const target = revving ? spec.redline * 0.92 : spec.idleRpm;
+      revRpm += (target - revRpm) * Math.min(1, dt * (revving ? 3.2 : 2.2));
+      studio.revving = revving ? 1 : 0;
+      audio.update(dt, { rpm: Math.max(spec.idleRpm, revRpm), throttle: revving ? 1 : 0, load: revving ? 0.6 : 0, boost: revving ? Math.min(1, revRpm / spec.redline) : 0, limiter: false, speed: 0, slip: 0, surface: 'asphalt', shift: 0, bov: false, handbrake: false, impact: 0 });
+    }
+  }
+}
+requestAnimationFrame(loop);
+
+// ---------------- boot ----------------
+(async () => {
+  bootMsg.textContent = 'Loading garage';
+  let done = 0;
+  const all = CAR_SPECS.map((c) => loadGLTF(c.model).then(() => { done++; bootBar.style.width = Math.round(done / CAR_SPECS.length * 100) + '%'; }));
+  await studio.showCar(settings().car);
+  await Promise.all(all);
+  bootMsg.textContent = '';
+  const btn = document.createElement('button');
+  btn.className = 'btn red tap-start'; btn.textContent = 'Tap to start';
+  boot.querySelector('.bootinner')!.appendChild(btn);
+  btn.addEventListener('click', async () => {
+    try { await audio.unlock(); await audio.loadSamples(); } catch (e) { console.warn(e); }
+    try { if (matchMedia('(pointer: coarse)').matches) await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' } as any); } catch { /* optional */ }
+    try { await (screen.orientation as any)?.lock?.('landscape'); } catch { /* optional */ }
+    audio.ui('confirm');
+    boot.classList.add('hide');
+    menus.show('menu');
+  }, { once: true });
+  (window as any).__ready = true;
+})();
+
+// expose for automated tests
+(window as any).__app = { get game() { return game; }, menus, input, startGame, settings, updateSettings, audio };
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
