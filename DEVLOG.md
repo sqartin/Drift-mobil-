@@ -205,6 +205,28 @@ cost unchanged (2.3 µs/step).
   350Z (V6 NA). Same pipeline (oriented, scaled, wheels split, materials tagged), own specs (engine, gearing,
   LSD, suspension, tyres); all pass the handling acceptance tests (33 tests).
 
+## Online mode, 2 players (v1.9)
+- **Architecture**: peer-to-peer WebRTC data channels (PeerJS, MIT). The public PeerJS broker is only used to
+  find each other by room code (`kaze-drift-v1-XXXXXX`); game data goes phone to phone. No server or account
+  needed. Two channels: reliable/ordered for control (hello with name + car + paint, start course, leave, ping)
+  and unreliable/unordered for car snapshots at 20 Hz (late data is dropped, not retransmitted).
+- **Authority**: each phone simulates its own car (no input lag) and sends a snapshot (pose, velocity, steer,
+  wheel speeds, per-wheel smoke, lights, score/combo). The friend's car is drawn 110 ms behind the newest data
+  and interpolated (slerp for rotation); it extrapolates up to 300 ms when packets are late. Clock offset is
+  estimated from the least-delayed packet.
+- **Cars touch**: `Vehicle.collideCar` treats the friend's car as an oriented box moving on its own;
+  each phone resolves its own car (impulse, Coulomb friction, yaw-only kick).
+- **Tandem**: drifting within ~6 m of the friend multiplies points (same rule as the near-wall bonus).
+  HUD shows the friend's name, score, live combo, distance and ping; mini map shows a blue dot.
+- **Flow**: Main menu → Online · 2P → Create room (6-letter code, share button) / Join with code → host
+  chooses the course → both load it (guest 10 m behind). Friend leaving: their car disappears, the room stays
+  open with the same code; rejoining works mid-run. Results → back returns to the room.
+- **Tested** with a local broker (`tools/peer-server.cjs`) and two emulated phones (`tools/online-e2e.cjs`):
+  create/join, names and cars exchanged, both on the same course, each sees the other (0.3 m from the true
+  position on the test machine), leave/room-stays-open; car-contact unit test. Not testable here: real mobile
+  networks. Without a TURN relay, some mobile-data (CGNAT) connections cannot go direct - same Wi-Fi or one
+  phone's hotspot always works.
+
 ## Known limitations / next steps
 - **Real-device FPS not yet measured**: the container renders with SwiftShader (CPU), so frame rates here
   are meaningless. Test on target phones and tune the presets (render scale and tree density are the

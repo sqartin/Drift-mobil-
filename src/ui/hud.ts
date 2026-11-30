@@ -35,6 +35,7 @@ export class Hud {
         <div class="score-total">Score <b class="tnum" data-q="score">0</b></div>
         <div class="combo" data-q="combo"><span class="val tnum" data-q="comboVal">0</span><span class="mult" data-q="mult">×1.0</span></div>
         <div class="combo-timer"><i data-q="timer" style="transform:scaleX(0)"></i></div>
+        <div class="friend" data-q="friend"><span class="dot" data-q="fdot"></span><b data-q="fname"></b><span class="tnum" data-q="fscore">0</span><span class="fcombo tnum" data-q="fcombo"></span><span class="fmeta tnum" data-q="fmeta"></span></div>
       </div>
       <div class="angle-gauge" data-q="angleWrap">
         <svg viewBox="0 0 220 64"><path d="${arcPath(110, 110, 96, 210, 330)}" stroke="rgba(255,255,255,.18)" stroke-width="2" fill="none"/>
@@ -92,7 +93,8 @@ export class Hud {
   show(on: boolean) { this.el.classList.toggle('active', on); this.q.fps.style.display = settings().showFps ? '' : 'none'; }
 
   // last written values: DOM/SVG writes trigger style recalculation, so only write on change
-  private w = { tach: -1, red: false, redl: false, spd: -1, boost: -1, comboOn: false, timer: -1, angOn: false, ang: 999, deg: -1 };
+  private fT = 0;
+  private w = { fOn: false, tach: -1, red: false, redl: false, spd: -1, boost: -1, comboOn: false, timer: -1, angOn: false, ang: 999, deg: -1 };
   update(s: HudState, dt: number) {
     const q = this.q, w = this.w;
     // tach (quantised to ~0.4 % of the sweep)
@@ -123,6 +125,20 @@ export class Hud {
       if (ang !== w.ang) { w.ang = ang; q.angleNeedle.setAttribute('transform', `rotate(${(-ang * 0.66).toFixed(1)} 110 110)`); }
       const deg = Math.abs(ang);
       if (deg !== w.deg) { w.deg = deg; q.deg.textContent = deg + '°'; }
+    }
+    // online friend
+    const fr = s.friend;
+    if (!fr) { if (w.fOn) { w.fOn = false; q.friend.classList.remove('on'); } }
+    else {
+      if (!w.fOn) { w.fOn = true; q.friend.classList.add('on'); }
+      this.fT -= dt;
+      if (this.fT <= 0) {
+        this.fT = 0.2;
+        q.fname.textContent = fr.name; q.fscore.textContent = fr.score.toLocaleString();
+        q.fcombo.textContent = fr.combo > 0 ? '+' + fr.combo.toLocaleString() : '';
+        q.fmeta.textContent = fr.online ? `${fr.dist} m · ${fr.ping} ms` : 'connection lost';
+        q.fdot.classList.toggle('off', !fr.online);
+      }
     }
     // fps
     this.frames++; this.fpsT += dt;

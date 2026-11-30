@@ -1,4 +1,5 @@
 // Menu screens: main menu, map select, car select, garage, settings, pause, results.
+import type { NetSession } from '../net/session';
 import { CAR_SPECS, specById } from '../sim/specs';
 import { MAPS } from '../world/maps';
 import { RIM_FINISHES } from '../game/carView';
@@ -15,6 +16,8 @@ export interface MenuApi {
   studioMode(mode: 'menu' | 'cars' | 'garage'): void;
   studioDrag(dx: number): void; studioRelease(): void;
   play(mapId: string, carId: string): void;
+  /** host: start an online run on this map */
+  playOnline(mapId: string): void;
   resume(): void; restart(): void; quit(): void; camera(): void;
   settingsChanged(prev: Settings): void;
   ui(kind: 'click' | 'confirm' | 'back'): void;
@@ -25,7 +28,7 @@ const h = (html: string) => { const t = document.createElement('template'); t.in
 const BACK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5 8 12l7 7"/></svg>`;
 const fmt = (n: number) => Math.round(n).toLocaleString();
 
-type ScreenId = 'menu' | 'maps' | 'cars' | 'garage' | 'settings' | 'pause' | 'results' | 'none';
+type ScreenId = 'menu' | 'online' | 'maps' | 'cars' | 'garage' | 'settings' | 'pause' | 'results' | 'none';
 
 export class Menus {
   private screens = new Map<ScreenId, HTMLElement>();
@@ -37,7 +40,7 @@ export class Menus {
   private settingsTab = 'controls';
 
   constructor(private root: HTMLElement, private api: MenuApi) {
-    this.buildMenu(); this.buildMaps(); this.buildCars(); this.buildGarage(); this.buildSettings(); this.buildPause(); this.buildResults();
+    this.buildMenu(); this.buildOnline(); this.buildMaps(); this.buildCars(); this.buildGarage(); this.buildSettings(); this.buildPause(); this.buildResults();
     this.carIndex = Math.max(0, CAR_SPECS.findIndex((c) => c.id === settings().car));
   }
 
@@ -50,6 +53,8 @@ export class Menus {
     if (id === 'cars') { this.api.studioMode('cars'); this.renderCar(); }
     if (id === 'garage') { this.api.studioMode('garage'); this.api.showCar(settings().car); this.renderGarage(); }
     if (id === 'maps') this.renderMaps();
+    if (id === 'online') { this.api.studioMode('menu'); this.renderOnline(); }
+    if (id !== 'maps' && id !== 'garage' && id !== 'cars' && id !== 'online') this.onlineMaps = false;
     if (id === 'settings') this.renderSettings();
   }
 
@@ -63,10 +68,11 @@ export class Menus {
         <div class="eyebrow tag">Touge drift club · 走り屋</div>
         <nav>
           <button class="primary" data-go="maps"><span class="n">01</span>Play<span class="kanji">走る</span></button>
-          <button data-go="garage"><span class="n">02</span>Garage<span class="kanji">ガレージ</span></button>
-          <button data-go="cars"><span class="n">03</span>Car Select<span class="kanji">車両</span></button>
-          <button data-go="settings" data-tab="controls"><span class="n">04</span>Settings<span class="kanji">設定</span></button>
-          <button data-go="settings" data-tab="graphics"><span class="n">05</span>Graphics<span class="kanji">画質</span></button>
+          <button data-go="online"><span class="n">02</span>Online · 2P<span class="kanji">対戦</span></button>
+          <button data-go="garage"><span class="n">03</span>Garage<span class="kanji">ガレージ</span></button>
+          <button data-go="cars"><span class="n">04</span>Car Select<span class="kanji">車両</span></button>
+          <button data-go="settings" data-tab="controls"><span class="n">05</span>Settings<span class="kanji">設定</span></button>
+          <button data-go="settings" data-tab="graphics"><span class="n">06</span>Graphics<span class="kanji">画質</span></button>
         </nav>
       </div>
       <div class="carline"><div class="name" data-m="name"></div><div class="sub" data-m="sub"></div></div>
@@ -84,6 +90,94 @@ export class Menus {
     el.querySelector('[data-m=sub]')!.textContent = `${sp.subtitle} — ${sp.engineLabel}`;
   }
 
+  // ---------------- online (2 players) ----------------
+  net: NetSession | null = null;
+  private onlineMaps = false;
+  private buildOnline() {
+    const el = this.add('online', h(`<div style="background:linear-gradient(90deg,rgba(8,9,11,.96),rgba(8,9,11,.82))">
+      <div class="topbar"><button class="back">${BACK}Back</button><div class="title">Online · 2 Players<span class="kanji">対戦</span></div><div class="spacer"></div><span class="chip" data-m="car"></span></div>
+      <div class="online">
+        <div class="ocol">
+          <label class="eyebrow">Your name</label>
+          <input class="otext" data-m="name" maxlength="14" autocomplete="off" spellcheck="false">
+          <button class="btn red" data-m="host">Create room</button>
+          <div class="eyebrow or">or join your friend's room</div>
+          <div class="ojoin"><input class="otext code" data-m="code" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" data-m="join">Join</button></div>
+        </div>
+        <div class="ocol ostatus" data-m="status"></div>
+      </div>
+      <div class="bottombar"><button class="btn ghost" data-m="leave">Leave room</button><button class="btn ghost" data-m="garage">Garage</button><div class="spacer"></div><button class="btn red" data-m="course">Choose course &amp; start</button></div>
+    </div>`));
+    const name = el.querySelector('[data-m=name]') as HTMLInputElement;
+    const code = el.querySelector('[data-m=code]') as HTMLInputElement;
+    name.addEventListener('change', () => { updateSettings({ playerName: name.value.trim().slice(0, 14) || 'Driver' }); this.net?.setLocal(this.localInfo()); });
+    code.addEventListener('input', () => { code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
+    el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.show('menu'); });
+    el.querySelector('[data-m=garage]')!.addEventListener('click', () => { this.api.ui('click'); this.returnTo = 'online'; this.onlineMaps = true; this.show('garage'); });
+    el.querySelector('[data-m=host]')!.addEventListener('click', async () => {
+      if (!this.net) return; this.api.ui('confirm');
+      updateSettings({ playerName: name.value.trim().slice(0, 14) || 'Driver' }); this.net.setLocal(this.localInfo());
+      try { await this.net.host(); } catch { /* shown via status */ }
+      this.renderOnline();
+    });
+    el.querySelector('[data-m=join]')!.addEventListener('click', async () => {
+      if (!this.net) return;
+      if (code.value.length !== 6) { code.focus(); this.api.ui('back'); return; }
+      this.api.ui('confirm');
+      updateSettings({ playerName: name.value.trim().slice(0, 14) || 'Driver' }); this.net.setLocal(this.localInfo());
+      try { await this.net.join(code.value); } catch { /* shown via status */ }
+      this.renderOnline();
+    });
+    el.querySelector('[data-m=leave]')!.addEventListener('click', () => { this.api.ui('back'); this.net?.close(); this.renderOnline(); });
+    el.querySelector('[data-m=course]')!.addEventListener('click', () => { this.api.ui('confirm'); this.onlineMaps = true; this.returnTo = 'online'; this.show('maps'); });
+  }
+  localInfo() {
+    const s = settings(); const id = s.car;
+    return { name: s.playerName, car: id, paint: s.paints[id] ?? specById(id).defaultPaint, rims: s.rims[id] ?? 'stock', livery: !!s.liveries[id] };
+  }
+  /** re-render the online screen (called on network status changes) */
+  renderOnline() {
+    const el = this.screens.get('online')!;
+    const net = this.net, st = net?.status ?? 'idle';
+    (el.querySelector('[data-m=name]') as HTMLInputElement).value = settings().playerName;
+    el.querySelector('[data-m=car]')!.textContent = specById(settings().car).name;
+    const inRoom = st === 'waiting' || st === 'connected' || st === 'connecting';
+    el.querySelectorAll<HTMLElement>('[data-m=host],[data-m=join],[data-m=code],[data-m=name]').forEach((b) => ((b as HTMLButtonElement).disabled = inRoom));
+    (el.querySelector('[data-m=leave]') as HTMLElement).style.display = inRoom ? '' : 'none';
+    const canStart = st === 'connected' && net?.role === 'host' && !!net.remote;
+    (el.querySelector('[data-m=course]') as HTMLElement).style.display = canStart ? '' : 'none';
+    const box = el.querySelector('[data-m=status]')!;
+    const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+    let html = '';
+    if (st === 'idle' || st === 'closed') {
+      html = `<div class="eyebrow">How it works</div><ol class="steps">
+        <li>One of you taps <b>Create room</b> and gets a 6-letter code.</li>
+        <li>The other types the code and taps <b>Join</b>.</li>
+        <li>The room creator chooses the course and starts - you drive together, each in your own car.</li></ol>
+        <p class="hint">Both phones need internet. If you can't connect on mobile data, put both phones on the same Wi-Fi, or turn on one phone's hotspot and connect the other to it.</p>
+        ${st === 'closed' && net?.error ? `<p class="err">${esc(net.error)}</p>` : ''}`;
+    } else if (st === 'connecting') {
+      html = `<div class="eyebrow">Connecting…</div><div class="spinner"></div>`;
+    } else if (st === 'waiting') {
+      html = `<div class="eyebrow">Room code · tell your friend</div><div class="roomcode tnum">${esc(net!.code)}</div>
+        <button class="btn ghost" data-m="share">Share code</button>
+        <p class="hint">Waiting for your friend to join…</p>`;
+    } else if (st === 'connected') {
+      const r = net!.remote;
+      html = `<div class="eyebrow">Room ${esc(net!.code)} · connected</div>
+        <div class="pl"><span class="dot"></span><b>${esc(settings().playerName)}</b> · ${esc(specById(settings().car).name)} <span class="hint">(you${net!.role === 'host' ? ', host' : ''})</span></div>
+        <div class="pl"><span class="dot"></span><b>${r ? esc(r.name) : '…'}</b> · ${r ? esc(specById(r.car).name) : ''} <span class="hint">${net!.rttMs ? Math.round(net!.rttMs) + ' ms' : ''}</span></div>
+        <p class="hint">${net!.role === 'host' ? 'Choose the course and start. You can change your car in the Garage first.' : 'Waiting for the host to start the run. You can change your car in the Garage.'}</p>`;
+    } else if (st === 'error') {
+      html = `<div class="eyebrow">Problem</div><p class="err">${esc(net?.error || 'Connection error')}</p>`;
+    }
+    box.innerHTML = html;
+    box.querySelector('[data-m=share]')?.addEventListener('click', async () => {
+      const text = `KAZE Drift - join my room: ${net!.code}`;
+      try { if ((navigator as any).share) await (navigator as any).share({ text }); else await navigator.clipboard.writeText(net!.code); } catch { /* cancelled */ }
+    });
+  }
+
   // ---------------- map select ----------------
   private buildMaps() {
     const el = this.add('maps', h(`<div style="background:var(--ink)">
@@ -91,12 +185,17 @@ export class Menus {
       <div class="grid" data-m="grid"></div>
       <div class="bottombar"><button class="btn ghost" data-m="garage">Garage</button><div class="spacer"></div><button class="btn red" data-m="go">Start Run</button></div>
     </div>`));
-    el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.show('menu'); });
+    el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.show(this.onlineMaps ? 'online' : 'menu'); });
     el.querySelector('[data-m=garage]')!.addEventListener('click', () => { this.api.ui('click'); this.returnTo = 'maps'; this.show('garage'); });
-    el.querySelector('[data-m=go]')!.addEventListener('click', () => { this.api.ui('confirm'); updateSettings({ map: this.selectedMap }); this.api.play(this.selectedMap, settings().car); });
+    el.querySelector('[data-m=go]')!.addEventListener('click', () => {
+      this.api.ui('confirm'); updateSettings({ map: this.selectedMap });
+      if (this.onlineMaps && this.net?.connectedNow) this.api.playOnline(this.selectedMap);
+      else this.api.play(this.selectedMap, settings().car);
+    });
   }
   private renderMaps() {
     const el = this.screens.get('maps')!; const grid = el.querySelector('[data-m=grid]')!;
+    (el.querySelector('[data-m=go]') as HTMLElement).textContent = this.onlineMaps ? 'Start online run' : 'Start Run';
     el.querySelector('[data-m=car]')!.textContent = specById(settings().car).name;
     grid.innerHTML = '';
     for (const m of MAPS) {
@@ -340,9 +439,15 @@ export class Menus {
       <div class="big tnum" data-m="score">0</div><div data-m="rows" style="margin:18px 0 24px"></div>
       <div style="display:flex;gap:12px"><button class="btn ghost" data-a="menu">Menu</button><button class="btn red" data-a="again">Drive again</button></div>
     </div></div></div>`));
-    el.querySelector('[data-a=menu]')!.addEventListener('click', () => { this.api.ui('back'); this.show('menu'); });
-    el.querySelector('[data-a=again]')!.addEventListener('click', () => { this.api.ui('confirm'); this.api.play(settings().map, settings().car); });
+    el.querySelector('[data-a=menu]')!.addEventListener('click', () => { this.api.ui('back'); this.show(this.afterResults()); });
+    el.querySelector('[data-a=again]')!.addEventListener('click', () => {
+      this.api.ui('confirm');
+      if (this.net?.connectedNow && this.net.role === 'host') this.api.playOnline(settings().map);
+      else if (this.net?.connectedNow) this.show('online'); // guest waits for the host
+      else this.api.play(settings().map, settings().car);
+    });
   }
+  afterResults: () => ScreenId = () => 'menu';
   showResults(stats: { score: number; best: number; maxAngle: number; distance: number; time: number }, newBest: boolean) {
     const el = this.screens.get('results')!;
     el.querySelector('[data-m=score]')!.textContent = fmt(stats.score);

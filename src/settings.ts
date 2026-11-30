@@ -37,6 +37,7 @@ export interface Settings {
   volMaster: number; volEngine: number; volSfx: number; volAmbience: number;
   car: string;
   map: string;
+  playerName: string;
   paints: Record<string, string>;      // carId -> hex
   rims: Record<string, string>;        // carId -> rim finish id
   liveries: Record<string, boolean>;   // carId -> show original livery texture
@@ -49,7 +50,7 @@ export const DEFAULTS: Settings = {
   steering: 'wheel', steerSensitivity: 0.85, steerAssist: 0.7, autoShift: true, controlsOpacity: 0.85, leftHanded: false, controlScale: 1, forceTouchControls: false, launchAssist: true, analogPedals: false, adaptiveRes: true, gpuSafe: 0, drivingMode: 'arcade', brakeAssist: true, guideLine: false,
   units: 'kmh', camera: 'chase', vibration: true,
   volMaster: 0.9, volEngine: 0.85, volSfx: 0.8, volAmbience: 0.5,
-  car: 's15', map: 'touge', paints: {}, rims: {}, liveries: {}, best: {},
+  car: 's15', map: 'touge', playerName: 'Driver' + Math.floor(100 + Math.random() * 900), paints: {}, rims: {}, liveries: {}, best: {},
 };
 
 /** user-facing toggles each preset sets (the rest of the preset is read from render/presets.ts) */

@@ -86,6 +86,7 @@ const _fwd = new Vector3(), _side = new Vector3(), _up = new Vector3(), _carFwd 
 const _r = new Vector3(), _vp = new Vector3(), _f = new Vector3(), _dir = new Vector3(), _org = new Vector3();
 const _q = new Quaternion(), _m3 = new Matrix3(), _hit: RayHit = { dist: 0, normal: new Vector3(), grip: 1, surface: 0 };
 const _wn = new Vector3();
+const _m4q = new Quaternion();
 const rearT = [0, 0];
 /** slip ratio at peak longitudinal force */
 const K_PEAK = 0.1;
@@ -428,6 +429,58 @@ export class Vehicle {
   private footBrake(input: VehicleInput) {
     if (this.gear === -1 && this.autoShift) return input.throttle;
     return input.brake;
+  }
+
+  /**
+   * Collide this car's body with another car's box that moves on its own (the online friend's car, whose
+   * physics runs on the other phone). Body sample points inside the other box are pushed out along the
+   * nearest face and get an impulse against the relative velocity (other car treated as equal mass and
+   * kinematic: each phone resolves its own car, so both cars react). Returns the impact speed.
+   */
+  collideCar(oPos: Vector3, oQuat: Quaternion, oHalf: Vector3, oVel: Vector3): number {
+    const dx = oPos.x - this.position.x, dz = oPos.z - this.position.z;
+    const reach = this.bodyHalf.z + oHalf.z + 0.3;
+    if (dx * dx + dz * dz > reach * reach || Math.abs(oPos.y - this.position.y) > 2.5) return 0;
+    const cgW = this.localToWorld(this.cgLocal, _v4);
+    _q.copy(oQuat).invert();
+    const hx = this.bodyHalf.x * 0.95, hz = this.bodyHalf.z * 0.97;
+    let impact = 0;
+    for (let i = 0; i < 10; i++) {
+      let lx: number, lz: number;
+      if (i < 4) { lx = i & 1 ? hx : -hx; lz = i & 2 ? hz : -hz; }
+      else if (i < 6) { lx = 0; lz = i === 4 ? hz : -hz; }
+      else { lx = i & 1 ? hx : -hx; lz = i < 8 ? hz * 0.4 : -hz * 0.4; }
+      _v1.set(lx, 0.45, lz); this.localToWorld(_v1, _v2);
+      // point in the other car's frame (origin = ground centre)
+      _v3.subVectors(_v2, oPos).applyQuaternion(_q);
+      if (Math.abs(_v3.x) >= oHalf.x || Math.abs(_v3.z) >= oHalf.z || _v3.y < 0 || _v3.y > oHalf.y * 2) continue;
+      const px = oHalf.x - Math.abs(_v3.x), pz = oHalf.z - Math.abs(_v3.z);
+      if (px < pz) _wn.set(Math.sign(_v3.x), 0, 0); else _wn.set(0, 0, Math.sign(_v3.z));
+      const depth = Math.min(px, pz);
+      _wn.applyQuaternion(oQuat); _wn.y = 0; _wn.normalize();
+      this.position.addScaledVector(_wn, depth * 0.5);
+      cgW.addScaledVector(_wn, depth * 0.5);
+      this.pointVelocity(_v2, cgW, _vp);
+      _vp.sub(oVel);
+      const vn = _vp.dot(_wn);
+      if (vn >= 0) continue;
+      _r.subVectors(_v2, cgW);
+      _v3.crossVectors(_r, _wn);
+      _v1.copy(_v3).applyQuaternion(_m4q.copy(this.quaternion).invert()).multiply(this.invInertiaLocal).applyQuaternion(this.quaternion);
+      const k = 2 / this.mass + _v3.dot(_v1);
+      const jn = -(1 + 0.3) * vn / k;
+      _f.copy(_wn).multiplyScalar(jn);
+      _v3.copy(_vp).addScaledVector(_wn, -vn); _v3.y = 0;
+      const vt = _v3.length();
+      if (vt > 1e-3) _f.addScaledVector(_v3, -Math.min(0.3 * jn, vt / k) / vt);
+      this.velocity.addScaledVector(_f, 1 / this.mass);
+      _v3.crossVectors(_r, _f).applyQuaternion(_m4q.copy(this.quaternion).invert()).multiply(this.invInertiaLocal).applyQuaternion(this.quaternion);
+      _v1.set(0, 1, 0).applyQuaternion(this.quaternion);
+      this.angVel.addScaledVector(_v1, _v3.dot(_v1) * 0.6);
+      impact = Math.max(impact, -vn);
+    }
+    if (impact > this.lastImpact) this.lastImpact = impact;
+    return impact;
   }
 
   /** Rollover guard: real cars rarely roll on flat tarmac, but tyre-trip on rails/kerbs in a simplified

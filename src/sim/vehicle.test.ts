@@ -138,3 +138,24 @@ describe('vehicle sim', () => {
     expect(v.speed).toBeLessThan(-1);
   });
 });
+
+describe('online car contact', () => {
+  it('pushes out of the friend\'s car without launching or spinning', () => {
+    const a = mk('s15');
+    run(a, 1, input());
+    const other = { pos: new Vector3(1.2, 0, 0), q: new (a.quaternion.constructor as any)(), half: new Vector3(0.9, 0.62, 2.2), vel: new Vector3() };
+    // drive A sideways into a parked car next to it
+    a.velocity.set(4, 0, 0);
+    let maxImpact = 0;
+    for (let i = 0; i < 240; i++) {
+      a.step(DT, input(), flat);
+      maxImpact = Math.max(maxImpact, a.collideCar(other.pos, other.q, other.half, other.vel));
+    }
+    const gap = Math.abs(a.position.x - other.pos.x);
+    expect(maxImpact).toBeGreaterThan(1);
+    expect(gap).toBeGreaterThan(1.7);           // no overlap left (half widths 0.9 + 0.9)
+    expect(Math.abs(a.velocity.y)).toBeLessThan(0.5);
+    expect(Math.abs(a.angVel.y)).toBeLessThan(1);
+    expect(a.upsideDown).toBe(false);
+  });
+});

@@ -19,6 +19,7 @@ import { GameAudio } from './audio/GameAudio';
 import { settings, updateSettings, onSettings, Settings } from './settings';
 import { trackProgress } from './render/assets';
 import { specById } from './sim/specs';
+import { NetSession } from './net/session';
 
 const stage = document.getElementById('stage')!;
 const ui = document.getElementById('ui')!;
@@ -52,6 +53,7 @@ const menus = new Menus(ui, {
   },
   studioDrag: (dx) => studio.drag(dx), studioRelease: () => studio.release(),
   play: (mapId, carId) => startGame(mapId, carId),
+  playOnline: (mapId) => { net.setLocal(menus.localInfo()); net.startRace(mapId); void startGame(mapId, settings().car, 'host'); },
   resume: () => setPaused(false), restart: () => { game?.restart(); setPaused(false); }, quit: () => endRun(),
   camera: () => { game?.cycleCamera(); setPaused(false); },
   settingsChanged: (prev) => {
@@ -65,13 +67,25 @@ const menus = new Menus(ui, {
   revEngine: (on) => { revving = on; audio.setEngineActive(true); },
 });
 
+// ---------------- online (2 players) ----------------
+const net = new NetSession(menus.localInfo());
+menus.net = net;
+net.onStatus = () => { if (menus.current === 'online') menus.renderOnline(); };
+net.onHello = (info) => { if (menus.current === 'online') menus.renderOnline(); game?.onFriendHello(info); };
+net.onSnapshot = (sn, at) => game?.remote?.push(sn, at);
+net.onLeave = () => { if (menus.current === 'online') menus.renderOnline(); if (game?.remote) { game.friendLeft(); hud.event({ kind: 'lost', text: 'FRIEND LEFT' } as any); } };
+// guest: the host started a run -> load the same course (from any screen, also mid-run)
+net.onStart = (mapId) => { if (net.role === 'guest') { updateSettings({ map: mapId }); void startGame(mapId, settings().car, 'guest'); } };
+// keep our car info current for the friend (car / paint changes in the garage)
+onSettings(() => { if (net.connectedNow) net.setLocal(menus.localInfo()); });
+
 async function requestTilt() {
   const D = (window as any).DeviceOrientationEvent;
   if (D && typeof D.requestPermission === 'function') { try { await D.requestPermission(); } catch { /* denied */ } }
   input.recenterTilt();
 }
 
-async function startGame(mapId: string, carId: string) {
+async function startGame(mapId: string, carId: string, online: 'host' | 'guest' | null = null) {
   mode = 'loading';
   menus.show('none');
   boot.classList.remove('hide');
@@ -82,6 +96,8 @@ async function startGame(mapId: string, carId: string) {
   if (game) { game.dispose(); game = null; }
   const g = new Game(renderer, input, audio);
   g.onEvent = (e) => hud.event(e);
+  // guest starts a few car lengths behind the host
+  if (online === 'guest') g.spawnOffset = 10;
   try {
     await g.load(mapId, carId, (f) => { bootBar.style.width = Math.round(f * 100) + '%'; });
   } catch (e) {
@@ -90,6 +106,7 @@ async function startGame(mapId: string, carId: string) {
     return;
   }
   game = g;
+  if (online && net.connectedNow && net.remote) await g.attachOnline(net, net.remote);
   renderer.resetAdaptive();
   game.rig.mode = settings().camera;
   hud.setCar(g.spec.redline, g.spec.limiter, !!g.spec.turbo);
@@ -129,6 +146,8 @@ function endRun() {
   mode = 'menu';
   menus.showResults(st, newBest);
 }
+/** results -> back: in an online room return to the room screen */
+menus.afterResults = () => (net.status === 'connected' || net.status === 'waiting' ? 'online' : 'menu');
 
 hud.onPause = () => setPaused(true);
 hud.onCamera = () => game?.cycleCamera();
@@ -155,7 +174,9 @@ function loop(now: number) {
     if (now < nextDue - 1.5) return;
     nextDue = Math.max(nextDue + interval, now - interval * 0.5);
   }
-  // a paused game is rendered once (behind the pause menu), not every frame
+  // a paused game is rendered once (behind the pause menu), not every frame; online it keeps the network
+  // going so the friend still sees our (parked) car
+  if (mode === 'paused' && game?.net) game.netTick(Math.min((now - last) / 1000, 0.1));
   if (mode === 'paused') { if (pausedRendered) { last = now; return; } pausedRendered = true; } else pausedRendered = false;
   const dt = Math.min((now - last) / 1000, 0.1); last = now;
   const benchHook = (window as any).__bench;
@@ -170,7 +191,7 @@ function loop(now: number) {
     if (input.pause && mode === 'paused' && menus.current === 'pause') { /* handled by UI */ }
     controls.update(dt);
     hud.update(game.hud, dt);
-    { const v = game.vehicle, q = v.quaternion; hud.minimap.update(dt, v.position.x, v.position.z, Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y))); }
+    { const v = game.vehicle, q = v.quaternion, r = game.remote; hud.minimap.update(dt, v.position.x, v.position.z, Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)), r && r.visible ? r.position : null); }
     // launch traction assist is applied inside Game via settings
   } else if (mode === 'menu') {
     const w = stage.clientWidth, hgt = stage.clientHeight;
@@ -212,7 +233,7 @@ requestAnimationFrame(loop);
 })();
 
 // expose for automated tests
-(window as any).__app = { get game() { return game; }, get mode() { return mode; }, menus, input, startGame, settings, updateSettings, audio, renderer, studio, endRun: () => endRun() };
+(window as any).__app = { get game() { return game; }, get mode() { return mode; }, menus, net, input, startGame, settings, updateSettings, audio, renderer, studio, endRun: () => endRun() };
 
 if ('serviceWorker' in navigator && import.meta.env.PROD && !(window as any).Capacitor) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));

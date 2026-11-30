@@ -1,3 +1,5 @@
+import { NetSession, CarSnapshot, PlayerInfo } from '../net/session';
+import { RemoteCar } from '../net/remoteCar';
 // Gameplay session: physics stepping, car visuals, FX, scoring, camera, audio.
 import { Cockpit } from './cockpit';
 import * as THREE from 'three';
@@ -27,6 +29,8 @@ export interface HudState {
   kmh: number; rpm: number; redline: number; limiter: number; gear: number; boost: number; turbo: boolean;
   angle: number; score: number; combo: number; multiplier: number; comboTimer: number; drifting: boolean;
   bestCombo: number; driftQuality: number; fps: number; autoShift: boolean; camera: string;
+  /** online: friend's name / score / live combo / distance (m), null offline */
+  friend: { name: string; score: number; combo: number; dist: number; ping: number; online: boolean } | null;
 }
 
 /** lateral acceleration the braking assist / guide line plan corners with: the tyres give ~1.0 g on
@@ -55,7 +59,7 @@ export class Game {
   private emitAcc = [0, 0, 0, 0];
   private prevHandbrake = 0;
   private bovCooldown = 0;
-  readonly hud: HudState = { kmh: 0, rpm: 0, redline: 8000, limiter: 8200, gear: 1, boost: 0, turbo: false, angle: 0, score: 0, combo: 0, multiplier: 1, comboTimer: 0, drifting: false, bestCombo: 0, driftQuality: 0, fps: 60, autoShift: true, camera: 'chase' };
+  readonly hud: HudState = { kmh: 0, rpm: 0, redline: 8000, limiter: 8200, gear: 1, boost: 0, turbo: false, angle: 0, score: 0, combo: 0, multiplier: 1, comboTimer: 0, drifting: false, bestCombo: 0, driftQuality: 0, fps: 60, autoShift: true, camera: 'chase', friend: null };
   onEvent: (e: DriftEvent) => void = () => {};
   private audioFrame: AudioFrame = { rpm: 0, throttle: 0, load: 0, boost: 0, limiter: false, speed: 0, slip: 0, surface: 'asphalt', shift: 0, bov: false, handbrake: false, impact: 0 };
   private lightsOn = false;
@@ -64,6 +68,16 @@ export class Game {
   readonly perf = { physics: 0, logic: 0, render: 0, frames: 0, steps: 0 };
   /** tests: run gameplay without rendering */
   simOnly = false;
+  // ---- online (2 players) ----
+  net: NetSession | null = null;
+  remote: RemoteCar | null = null;
+  private sendTimer = 0;
+  private readonly snap: CarSnapshot = { t: 0, p: [0, 0, 0], q: [0, 0, 0, 1], v: [0, 0, 0], st: 0, wf: 0, wr: 0, sm: [0, 0, 0, 0], rpm: 0, gear: 1, br: 0, li: 0, sc: 0, co: 0, ang: 0 };
+  private readonly remoteHalf = new THREE.Vector3();
+  private remoteEmit = [0, 0, 0, 0];
+  private joining = false;
+  /** guest spawns a few car lengths behind the host */
+  spawnOffset = 0;
 
   constructor(readonly r: Renderer, readonly input: InputManager, readonly audio: GameAudio | null) {
     this.rig = new CameraRig(r.camera);
@@ -140,7 +154,13 @@ export class Game {
 
   restart() {
     const sp = this.track.spawn;
-    this.vehicle.reset(sp.pos, sp.heading);
+    if (this.spawnOffset) {
+      // behind the start on the same heading, at ground height there
+      const p = sp.pos.clone().add(new THREE.Vector3(-Math.sin(sp.heading), 0, -Math.cos(sp.heading)).multiplyScalar(this.spawnOffset));
+      const hit = { dist: 0, normal: new THREE.Vector3(), grip: 1, surface: 0 };
+      if (this.track.raycast(new THREE.Vector3(p.x, p.y + 20, p.z), new THREE.Vector3(0, -1, 0), 60, hit)) p.y = p.y + 20 - hit.dist + 0.05;
+      this.vehicle.reset(p, sp.heading);
+    } else this.vehicle.reset(sp.pos, sp.heading);
     this.scorer.reset();
     this.smoke.clear(); this.skids.clear();
     this.rig.reset();
@@ -188,6 +208,8 @@ export class Game {
       const tp0 = performance.now();
       while (this.acc >= DT && steps < 26) {
         v.step(DT, inp, this.track);
+        const rc = this.remote;
+        if (rc && rc.visible) v.collideCar(rc.position, rc.quaternion, this.remoteHalf, rc.velocity);
         if (v.justShifted) shift = v.justShifted as -1 | 1;
         inp.shiftUp = inp.shiftDown = false;
         this.acc -= DT; steps++;
@@ -215,6 +237,7 @@ export class Game {
       // near-wall distance for scoring
       this.scorer.wallDistance = this.wallDistance();
       this.scorer.update(dt, v);
+      this.updateOnline(dt, inp.brake);
       for (const e of this.scorer.events) this.onEvent(e);
       if (v.lastImpact > 1.5) { this.rig.bump(Math.min(1, v.lastImpact / 12)); if (settings().vibration && navigator.vibrate) navigator.vibrate(Math.min(80, v.lastImpact * 6)); }
 
@@ -339,6 +362,82 @@ export class Game {
     return best;
   }
 
+  /** join the online session: friend's car appears when their first snapshot arrives */
+  async attachOnline(net: NetSession, friend: PlayerInfo) {
+    this.net = net;
+    await this.setRemote(friend);
+  }
+  /** friend changed car / paint / name */
+  onFriendHello(info: PlayerInfo) {
+    if (!this.net) return;
+    const r = this.remote;
+    if (!r || info.car !== r.info.car || info.paint !== r.info.paint || info.rims !== r.info.rims || info.livery !== r.info.livery) void this.setRemote(info);
+    else r.info = info;
+  }
+  private async setRemote(info: PlayerInfo) {
+    const old = this.remote;
+    const rc = new RemoteCar(info);
+    await rc.load();
+    if (old) old.dispose(this.r.scene);
+    this.remote = rc;
+    this.r.scene.add(rc.view.root);
+    this.remoteHalf.set(rc.view.meta.size[0] / 2, rc.view.meta.size[1] / 2, rc.view.meta.size[2] / 2);
+    // tandem bonus: drifting close to the friend's car multiplies points (same rule as near-wall)
+    this.scorer.proximityTargets = [{ label: 'TANDEM', distanceTo: (x, z) => (this.remote?.visible ? Math.hypot(this.remote.position.x - x, this.remote.position.z - z) - 2.2 : Infinity) }];
+  }
+  /** friend left the room: remove their car, keep listening (they can rejoin with the same code) */
+  friendLeft() { this.remote?.dispose(this.r.scene); this.remote = null; this.scorer.proximityTargets = []; this.hud.friend = null; }
+  detachOnline() {
+    this.remote?.dispose(this.r.scene); this.remote = null;
+    this.net = null; this.scorer.proximityTargets = []; this.hud.friend = null;
+  }
+
+  /** network only (while paused) */
+  netTick(dt: number) { this.updateOnline(dt, 0); }
+  private updateOnline(dt: number, brake: number) {
+    const net = this.net, v = this.vehicle;
+    if (!net) return;
+    // send our car at 20 Hz
+    this.sendTimer -= dt;
+    if (this.sendTimer <= 0 && net.connectedNow) {
+      this.sendTimer = 0.05;
+      const s = this.snap, p = v.position, q = v.quaternion, ve = v.velocity;
+      s.t = performance.now();
+      s.p[0] = p.x; s.p[1] = p.y; s.p[2] = p.z; s.q[0] = q.x; s.q[1] = q.y; s.q[2] = q.z; s.q[3] = q.w;
+      s.v[0] = ve.x; s.v[1] = ve.y; s.v[2] = ve.z;
+      s.st = (v.wheels[0].steer + v.wheels[1].steer) / 2; s.wf = v.wheels[0].omega; s.wr = (v.wheels[2].omega + v.wheels[3].omega) / 2;
+      for (let i = 0; i < 4; i++) {
+        const w = v.wheels[i];
+        const paved = w.surface === Surface.Asphalt || w.surface === Surface.Concrete;
+        s.sm[i] = !w.contact ? 0 : +(paved ? Math.max(0, Math.min(1, (w.slideAmount - 3.5) / 9)) : Math.max(0, Math.min(1, (w.slideAmount - 1) / 5))).toFixed(2);
+      }
+      s.rpm = Math.round(v.rpm); s.gear = v.gear; s.br = brake > 0.1 ? 1 : 0; s.li = this.lightsOn ? 1 : 0;
+      s.sc = this.scorer.total; s.co = Math.round(this.scorer.current * this.scorer.multiplier); s.ang = Math.round(this.scorer.angle);
+      net.sendSnapshot(s);
+    }
+    let rc = this.remote;
+    if (!rc && net.connectedNow && net.remote && !this.joining) { this.joining = true; void this.setRemote(net.remote).finally(() => (this.joining = false)); }
+    rc = this.remote;
+    if (!rc) { this.hud.friend = null; return; }
+    rc.update(performance.now(), dt);
+    // friend's tyre smoke
+    const l = rc.latest;
+    if (l && rc.visible) {
+      for (let i = 0; i < 4; i++) {
+        const it = l.sm[i]; if (it <= 0) continue;
+        this.remoteEmit[i] += 70 * it * (i < 2 ? 0.35 : 1) * this.particleRate * dt;
+        while (this.remoteEmit[i] >= 1) {
+          this.remoteEmit[i] -= 1;
+          rc.wheelGround(i, _v);
+          this.smoke.emit(_v.x + (Math.random() - 0.5) * 0.3, _v.y + 0.25, _v.z + (Math.random() - 0.5) * 0.3, rc.velocity.x * 0.25 + (Math.random() - 0.5) * 1.2, 0.6 + Math.random() * 0.6, rc.velocity.z * 0.25 + (Math.random() - 0.5) * 1.2, 0.8 + it * 0.7, 1.4 + it * 1.8, 0.24 * it + 0.06, 0.92, 0.92, 0.93);
+        }
+      }
+    }
+    const f = this.hud.friend ?? (this.hud.friend = { name: '', score: 0, combo: 0, dist: 0, ping: 0, online: false });
+    f.name = rc.info.name; f.score = l?.sc ?? 0; f.combo = l?.co ?? 0; f.ping = Math.round(net.rttMs); f.online = net.connectedNow && rc.visible;
+    f.dist = Math.round(Math.hypot(rc.position.x - v.position.x, rc.position.z - v.position.z));
+  }
+
   private updateFx(dt: number) {
     const v = this.vehicle;
     this.smoke.update(dt);
@@ -375,6 +474,7 @@ export class Game {
   }
 
   dispose() {
+    this.remote?.dispose(this.r.scene); this.remote = null;
     this.r.scene.remove(this.smoke.points, this.skids.mesh, this.racingLine.mesh);
     this.racingLine.dispose();
     this.smoke.points.geometry.dispose(); (this.smoke.material.uniforms.uTex.value as THREE.Texture).dispose(); this.smoke.material.dispose();
