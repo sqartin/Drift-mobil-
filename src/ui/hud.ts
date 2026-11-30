@@ -22,6 +22,7 @@ export class Hud {
   private fpsT = 0; private frames = 0;
   onPause: () => void = () => {};
   onCamera: () => void = () => {};
+  onReset: () => void = () => {};
 
   constructor(root: HTMLElement) {
     this.el = h(`<div id="hud">
@@ -39,6 +40,7 @@ export class Hud {
       </div>
       <div class="popups" data-q="popups"></div>
       <div class="dash">
+        <button class="icon-btn" data-q="resetBtn" aria-label="Reset car"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></button>
         <button class="icon-btn" data-q="camBtn" aria-label="Camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
         <button class="icon-btn" data-q="pauseBtn" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg></button>
       </div>
@@ -52,7 +54,8 @@ export class Hud {
     </div>`);
     root.appendChild(this.el);
     this.el.querySelectorAll<HTMLElement>('[data-q]').forEach((e) => (this.q[e.dataset.q!] = e));
-    this.q.pauseBtn.style.pointerEvents = this.q.camBtn.style.pointerEvents = 'auto';
+    this.q.pauseBtn.style.pointerEvents = this.q.camBtn.style.pointerEvents = this.q.resetBtn.style.pointerEvents = 'auto';
+    this.q.resetBtn.addEventListener('click', () => this.onReset());
     this.q.pauseBtn.addEventListener('click', () => this.onPause());
     this.q.camBtn.addEventListener('click', () => this.onCamera());
   }
@@ -171,6 +174,7 @@ export class TouchControls {
       const val = (e: PointerEvent) => {
         const r = el.getBoundingClientRect();
         const y = 1 - (e.clientY - r.top) / r.height; // 0 bottom .. 1 top
+        if (!settings().analogPedals) return 1;
         return Math.max(0.35, Math.min(1, 0.35 + y * 1.1));
       };
       el.addEventListener('pointerdown', (e) => { id = e.pointerId; el.setPointerCapture(e.pointerId); el.classList.add('down'); const v = val(e); set(v); if (fill) fill.style.height = v * 100 + '%'; this.haptic(); e.preventDefault(); });
@@ -204,8 +208,8 @@ export class TouchControls {
       if (e.pointerId !== this.wheelPointer) return;
       let d = angleOf(e) - this.wheelStartAngle; while (d > 180) d -= 360; while (d < -180) d += 360;
       // also allow horizontal-drag style steering for small screens
-      this.wheelAngle = Math.max(-150, Math.min(150, this.wheelBase + d));
-      if (Math.abs(this.wheelBase + d) > 150) { this.wheelStartAngle = angleOf(e); this.wheelBase = this.wheelAngle; }
+      this.wheelAngle = Math.max(-120, Math.min(120, this.wheelBase + d));
+      if (Math.abs(this.wheelBase + d) > 120) { this.wheelStartAngle = angleOf(e); this.wheelBase = this.wheelAngle; }
       this.applyWheel();
     });
     const wup = (e: PointerEvent) => { if (e.pointerId !== this.wheelPointer) return; this.wheelPointer = null; this.springing = true; };
@@ -218,7 +222,7 @@ export class TouchControls {
   private applyWheel() {
     this.wheelSvg.style.transform = `rotate(${this.wheelAngle.toFixed(1)}deg)`;
     // clockwise rotation = steer right = negative
-    this.input.touch.steer = -this.wheelAngle / 150;
+    this.input.touch.steer = -this.wheelAngle / 120;
   }
 
   /** spring the wheel back to centre when released */

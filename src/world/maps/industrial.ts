@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Track, TrackEnv } from '../track';
 import { loadPBR } from '../../render/assets';
 import { placeProps, canvasTex, lampGlowMaterial } from '../props';
-import { groundSlab, paintDecal, perimeter, building, instances, M4, skyline } from './flat';
+import { groundSlab, paintDecal, perimeter, building, instances, M4 } from './flat';
 import { rng } from '../scatter';
 import type { MapContext } from './mountain';
 
@@ -122,7 +122,6 @@ export async function buildIndustrial(ctx: MapContext, env: TrackEnv): Promise<T
   instances(track, headGeo, lampGlowMaterial(0xfff0d0, 3.5), towers.map(([x, z]) => M4(x, 0, z, Math.atan2(-x, -z))));
   towers.forEach(([x, z]) => { track.addPost(x, z, 0.4); track.lamps.push({ pos: new THREE.Vector3(x, 20, z), color: 0xffe3b8, intensity: 340, distance: 55 }); });
 
-  skyline(track, 380, 46, 9, false);
   track.spawn = { pos: new THREE.Vector3(-10, 0.4, 40), heading: Math.PI };
   track.respawns = [track.spawn, { pos: new THREE.Vector3(-10, 0.4, -20), heading: 0 }, { pos: new THREE.Vector3(-60, 0.4, 10), heading: Math.PI / 2 }, { pos: new THREE.Vector3(40, 0.4, 10), heading: -Math.PI / 2 }];
   return track;

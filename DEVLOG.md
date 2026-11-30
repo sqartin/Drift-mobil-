@@ -66,6 +66,28 @@
   car select → garage → settings → map select → drive (touch gas) → pause → results, on all four maps,
   0 console errors.
 
+## Playtest round 1 (player report: "car keeps leaving the road, barely accelerates")
+Built an automated play-tester (`dev/bot.ts`, `tools/bot.cjs`) that drives every map through the real
+touch-input path like a mobile player (gas held, steering at a look-ahead point; smooth and twitchy styles),
+plus a straight-line acceleration rig (`dev/accel.ts`). Baseline: 4 m covered in 60 s on Kuroyama, ~90 %
+off-road on the night map, slow motion below 20 FPS. Root causes and fixes:
+- **Guardrail/wall collision was inverted** along every road edge: touching the edge pushed the car *out*
+  behind the rail. Fixed orientation (and documented the convention in `Track.addWall`).
+- **Start line on a 12 % uphill** + launch assist cutting throttle to 35 % → clutch lock/bog cycle. Start is
+  now the flattest straight; launch control in the drivetrain slips the clutch at launch rpm and passes only
+  the torque the tyres can use; the game-side traction assist is gentle and only after the clutch locks.
+- **Slow motion at low FPS** (frame dt clamped to 50 ms): now up to 100 ms simulated per frame.
+- **Mobile render cost**: phones were auto-picking High and rendering at 2-3x pixel ratio. Absolute pixel-ratio
+  caps per preset, phones never auto-pick High, and adaptive resolution lowers render scale when FPS drops.
+- **Steering**: slip-relative grip limiter (front tyres kept within usable slip of the travel direction) —
+  no spins from small finger movements, countersteer/drift angle still available. Wheel range 150° → 120°.
+- **Pedals**: full gas anywhere on the pedal (analog pedals now optional).
+- **Recovery**: RESET button in the HUD, auto-recover when stuck (gas held, not moving 3 s) or off the road.
+- **Rollover** after wall hits: wall impulses only yaw the car; mild anti-tip aid; unit test added.
+- **Punchier cars**: semi-slick longitudinal grip, +10 % torque, faster turbo spool.
+  0-100 km/h: S15 7.1→5.5 s, FD 6.7→5.4 s, R34 7.3→5.7 s, JZA80 7.0→6.2 s, AE86 8.7→7.5 s.
+After: 1.1–2.0 km per 90–120 s bot run on both mountain maps, 0 % off-road, 0 spins, all 11 physics tests pass.
+
 ## Known limitations / next steps
 - **Real-device FPS not yet measured**: the container renders with SwiftShader (CPU), so frame rates here
   are meaningless. Test on target phones and tune the presets (render scale and tree density are the

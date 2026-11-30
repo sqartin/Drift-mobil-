@@ -37,6 +37,9 @@ export class Game {
   private lod = new LodManager();
   private acc = 0;
   private flipTimer = 0;
+  private tcs = 1;
+  private offTimer = 0;
+  private stuckTimer = 0;
   paused = false;
   running = false;
   private emitAcc = [0, 0, 0, 0];
@@ -47,6 +50,8 @@ export class Game {
   private audioFrame: AudioFrame = { rpm: 0, throttle: 0, load: 0, boost: 0, limiter: false, speed: 0, slip: 0, surface: 'asphalt', shift: 0, bov: false, handbrake: false, impact: 0 };
   private lightsOn = false;
   sessionTime = 0;
+  /** tests: run gameplay without rendering */
+  simOnly = false;
 
   constructor(readonly r: Renderer, readonly input: InputManager, readonly audio: GameAudio | null) {
     this.rig = new CameraRig(r.camera);
@@ -98,6 +103,7 @@ export class Game {
   }
 
   respawn() {
+    this.offTimer = 0;
     const sp = this.track.nearestRespawn(this.vehicle.position);
     this.vehicle.reset(sp.pos, sp.heading);
     this.vehicle.gear = 1;
@@ -114,7 +120,8 @@ export class Game {
   }
 
   frame(dtReal: number) {
-    const dt = Math.min(dtReal, 1 / 20);
+    // up to 0.1 s per frame is simulated in full (no slow motion at low frame rates)
+    const dt = Math.min(dtReal, 0.1);
     const v = this.vehicle;
     if (!this.paused) {
       const inp = this.input.update(dt, v.slipAngle, v.speed, v.spec.maxSteer * Math.PI / 180);
@@ -122,25 +129,34 @@ export class Game {
       if (this.input.reset) this.respawn();
       if (this.input.lights) this.lightsOn = !this.lightsOn;
       v.autoShift = settings().autoShift;
-      // launch traction assist: trims throttle on rear wheelspin at low speed when not sliding
-      if (settings().launchAssist && Math.abs(v.speed) < 14 && Math.abs(v.slipAngle) < 0.12 && inp.handbrake < 0.1 && v.gear === 1) {
-        const sr = Math.max(v.wheels[2].slipRatio, v.wheels[3].slipRatio);
-        if (sr > 0.18) inp.throttle *= Math.max(0.35, 1 - (sr - 0.18) * 1.8);
-      }
+      // launch traction assist: smooth slip controller off the line (never while drifting).
+      // It only trims throttle (min 70 %) so the turbo stays spooled and the clutch never bogs.
+      const sr = Math.max(v.wheels[2].slipRatio, v.wheels[3].slipRatio);
+      const launching = settings().launchAssist && Math.abs(v.speed) < 13 && Math.abs(v.slipAngle) < 0.12 && inp.handbrake < 0.1 && v.gear === 1 && !v.clutchSlip;
+      const target = launching && sr > 0.18 ? Math.max(0.45, 1 - (sr - 0.18) * 1.2) : 1;
+      this.tcs += (target - this.tcs) * Math.min(1, dt * 6);
+      inp.throttle *= this.tcs;
       this.acc += dt;
       let steps = 0;
       let shift: -1 | 0 | 1 = 0;
-      while (this.acc >= DT && steps < 12) {
+      while (this.acc >= DT && steps < 26) {
         v.step(DT, inp, this.track);
         if (v.justShifted) shift = v.justShifted as -1 | 1;
         inp.shiftUp = inp.shiftDown = false;
         this.acc -= DT; steps++;
       }
-      if (steps === 12) this.acc = 0;
+      if (steps === 26) this.acc = 0;
       this.sessionTime += dt;
       // auto-recover
       if (v.upsideDown && v.velocity.length() < 3) { this.flipTimer += dt; if (this.flipTimer > 1.8) { this.respawn(); this.flipTimer = 0; } } else this.flipTimer = 0;
       if (v.position.y < this.track.bounds.min.y - 40) this.respawn();
+      // stuck (nose in a wall, beached): gas held but not moving for 3 s -> recover
+      if (inp.throttle > 0.5 && Math.abs(v.speed) < 0.8 && this.sessionTime > 2) { this.stuckTimer += dt; if (this.stuckTimer > 3) { this.respawn(); this.stuckTimer = 0; } } else this.stuckTimer = 0;
+      // left the road (e.g. jumped a barrier onto the hillside): bring the car back after a moment
+      if (this.track.path.length) {
+        const d = this.distanceToRoad();
+        if (d > this.track.roadHalfWidth + 4) { this.offTimer += dt; if (this.offTimer > 2.5 || d > this.track.roadHalfWidth + 25) { this.respawn(); this.offTimer = 0; } } else this.offTimer = 0;
+      }
 
       this.view.sync(v, v.position, v.quaternion, dt);
       this.view.setLights(this.lightsOn, inp.brake > 0.1 && v.gear !== -1 ? 1 : 0);
@@ -173,15 +189,29 @@ export class Game {
       v.lastImpact = 0;
     }
     this.rig.update(dt, v, this.view.root.position, this.view.root.quaternion, this.view.size, -1);
-    this.lod.update(this.r.camera.position);
-    this.r.update(v.position, dt, Math.abs(v.speed));
-    for (const u of this.track.updaters) u(this.sessionTime);
-    this.r.render();
+    if (!this.simOnly) {
+      this.lod.update(this.r.camera.position);
+      this.r.update(v.position, dt, Math.abs(v.speed));
+      for (const u of this.track.updaters) u(this.sessionTime);
+      this.r.render();
+    }
 
     const h = this.hud, sc = this.scorer;
     h.kmh = Math.abs(v.speed) * 3.6; h.rpm = v.rpm; h.gear = v.shiftTimer > 0 ? v.pendingGear : v.gear; h.boost = v.boost;
     h.angle = sc.angle; h.score = sc.total; h.combo = sc.comboValue; h.multiplier = sc.multiplier; h.comboTimer = sc.comboTimer;
     h.drifting = sc.active; h.bestCombo = sc.bestCombo; h.driftQuality = sc.quality; h.autoShift = v.autoShift; h.camera = this.rig.mode;
+  }
+
+  private pathIdx = 0;
+  /** planar distance from the car to the road centre line (local search around the last index) */
+  distanceToRoad() {
+    const path = this.track.path, p = this.vehicle.position;
+    let best = Infinity, bi = this.pathIdx;
+    const n = path.length;
+    for (let k = -40; k <= 40; k++) { const i = (this.pathIdx + k + n) % n; const dx = path[i].x - p.x, dz = path[i].z - p.z; const d = dx * dx + dz * dz; if (d < best) { best = d; bi = i; } }
+    if (best > 400) for (let i = 0; i < n; i += 4) { const dx = path[i].x - p.x, dz = path[i].z - p.z; const d = dx * dx + dz * dz; if (d < best) { best = d; bi = i; } }
+    this.pathIdx = bi;
+    return Math.sqrt(best);
   }
 
   private wallDistance() {

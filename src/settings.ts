@@ -21,7 +21,9 @@ export interface Settings {
   leftHanded: boolean;       // swap pedals/steering sides
   controlScale: number;      // 0.8..1.3
   forceTouchControls: boolean;
-  launchAssist: boolean;     // traction help off the line (not while drifting)
+  launchAssist: boolean;
+  analogPedals: boolean;     // pedal force from press height
+  adaptiveRes: boolean;      // lower render scale automatically when FPS drops     // traction help off the line (not while drifting)
   units: 'kmh' | 'mph';
   camera: CameraMode;
   vibration: boolean;
@@ -37,7 +39,7 @@ export interface Settings {
 export const DEFAULTS: Settings = {
   quality: 'medium', resolutionScale: 0.85, shadows: true, postFx: true, motionBlur: false, ao: false,
   fpsCap: 60, showFps: false,
-  steering: 'wheel', steerSensitivity: 1, steerAssist: 0.55, autoShift: true, controlsOpacity: 0.85, leftHanded: false, controlScale: 1, forceTouchControls: false, launchAssist: true,
+  steering: 'wheel', steerSensitivity: 1, steerAssist: 0.55, autoShift: true, controlsOpacity: 0.85, leftHanded: false, controlScale: 1, forceTouchControls: false, launchAssist: true, analogPedals: false, adaptiveRes: true,
   units: 'kmh', camera: 'chase', vibration: true,
   volMaster: 0.9, volEngine: 0.85, volSfx: 0.8, volAmbience: 0.5,
   car: 's15', map: 'touge', paints: {}, rims: {}, liveries: {}, best: {},
@@ -49,7 +51,7 @@ export const QUALITY_PRESETS: Record<QualityLevel, Partial<Settings>> = {
   high: { resolutionScale: 1, shadows: true, postFx: true, motionBlur: true, ao: true },
 };
 
-const KEY = 'touge-drift-settings-v1';
+const KEY = 'touge-drift-settings-v2';
 let current: Settings = load();
 const listeners = new Set<(s: Settings) => void>();
 
@@ -64,7 +66,8 @@ function load(): Settings {
     if (!localStorage.getItem(KEY)) {
       const cores = navigator.hardwareConcurrency || 4;
       const mem = (navigator as any).deviceMemory || 4;
-      const q: QualityLevel = cores >= 8 && mem >= 6 ? 'high' : cores >= 6 ? 'medium' : 'low';
+      const touch = matchMedia('(pointer: coarse)').matches;
+      const q: QualityLevel = touch ? (cores >= 8 && mem >= 6 ? 'medium' : 'low') : cores >= 8 ? 'high' : 'medium';
       s = { ...s, quality: q, ...QUALITY_PRESETS[q] };
     }
   } catch { /* ignore */ }

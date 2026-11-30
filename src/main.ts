@@ -130,6 +130,7 @@ function endRun() {
 
 hud.onPause = () => setPaused(true);
 hud.onCamera = () => game?.cycleCamera();
+hud.onReset = () => game?.respawn();
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'game') setPaused(true); });
 
 // ---------------- main loop ----------------
@@ -145,6 +146,7 @@ function loop(now: number) {
   if ((mode === 'game' || mode === 'paused') && game) {
     if (input.pause && mode === 'game') { setPaused(true); }
     game.frame(dt);
+    renderer.adapt(dt);
     if (input.pause && mode === 'paused' && menus.current === 'pause') { /* handled by UI */ }
     controls.update(dt);
     hud.update(game.hud, dt);

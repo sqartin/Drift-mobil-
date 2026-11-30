@@ -46,6 +46,9 @@ export class Track implements PhysicsWorld {
   spawn: SpawnPoint = { pos: new THREE.Vector3(), heading: 0 };
   /** points along the drivable area used to respawn the car (pos + heading) */
   respawns: SpawnPoint[] = [];
+  /** road centre line (closed loop) for AI/bots and off-road recovery; empty on open-area maps */
+  path: THREE.Vector3[] = [];
+  roadHalfWidth = 0;
   lamps: LampSpot[] = [];
   env!: TrackEnv;
   /** Optional per-frame animation hooks (e.g. blinking signs). */
@@ -62,8 +65,8 @@ export class Track implements PhysicsWorld {
   }
 
   /**
-   * One-sided wall from a to b. The free (drivable) side is to the LEFT of a->b
-   * when looking down from +Y (i.e. normal = (-dz, dx)). `thick` is how far behind the
+   * One-sided wall from a to b. The free (drivable) side is to the RIGHT of a->b for a driver
+   * travelling a->b (Y up, so right = forward x up; normal = (-dz, dx)). `thick` is how far behind the
    * wall a point is still pushed back (prevents tunnelling).
    */
   addWall(ax: number, az: number, bx: number, bz: number, thick = 1.5, top = 1e9) {
@@ -88,7 +91,7 @@ export class Track implements PhysicsWorld {
     const p = (lx: number, lz: number) => [cx + lx * c + lz * s, cz - lx * s + lz * c];
     const a = p(-hx, -hz), b = p(hx, -hz), d = p(hx, hz), e = p(-hx, hz);
     const t = Math.min(hx, hz) + 0.2;
-    // outward normals: walk the perimeter clockwise when viewed from above (left side = outside)
+    // outward normals: each edge's right-hand side (for travel a->b) is outside the box
     this.addWall(a[0], a[1], e[0], e[1], t, top);
     this.addWall(e[0], e[1], d[0], d[1], t, top);
     this.addWall(d[0], d[1], b[0], b[1], t, top);

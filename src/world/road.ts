@@ -278,8 +278,9 @@ export function buildRoad(track: Track, st: Station[], opts: RoadOpts, mats: Roa
       for (let i = run.from; i < last; i++) {
         const a = st[i], b = st[(i + 1) % st.length];
         const ax = a.p.x + a.l.x * cOff, az = a.p.z + a.l.z * cOff, bx = b.p.x + b.l.x * cOff, bz = b.p.z + b.l.z * cOff;
-        // left side: walking forward, the road is to the right -> reverse to keep free side on the left
-        if (sgn > 0) track.addWall(bx, bz, ax, az, 2.5); else track.addWall(ax, az, bx, bz, 2.5);
+        // Track.addWall keeps the free side on the RIGHT of a->b. Left rail: road is to the right of the
+        // travel direction -> a->b. Right rail: road is to the left -> b->a.
+        if (sgn > 0) track.addWall(ax, az, bx, bz, 2.5); else track.addWall(bx, bz, ax, az, 2.5);
       }
     }
   }
@@ -304,6 +305,8 @@ export function buildRoad(track: Track, st: Station[], opts: RoadOpts, mats: Roa
     refl.forEach((m, i) => im.setMatrixAt(i, m)); im.computeBoundingSphere();
     track.group.add(im);
   }
+  track.path = st.map((s) => s.p.clone());
+  track.roadHalfWidth = hw + opts.shoulder;
   // respawn points every ~25 m
   let acc = 1e9;
   for (let i = 0; i < st.length; i++) {

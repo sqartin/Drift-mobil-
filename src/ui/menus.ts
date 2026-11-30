@@ -245,9 +245,10 @@ export class Menus {
       case 'controls':
         seg('steering', 'Steering', [['wheel', 'Wheel'], ['buttons', 'Buttons'], ['tilt', 'Tilt']], 'Touch steering wheel, arrow buttons or device tilt');
         slider('steerSensitivity', 'Steering sensitivity', 0.5, 1.5, 0.05);
-        slider('steerAssist', 'Countersteer assist', 0, 1, 0.05, 'Front wheels follow the slide automatically');
+        slider('steerAssist', 'Steering assist', 0, 1, 0.05, 'Limits lock while gripping and countersteers in a slide. 0 = raw');
         toggle('autoShift', 'Automatic gearbox', 'Off: shift with the +/− paddles (E / Q on keyboard)');
         toggle('launchAssist', 'Launch traction assist', 'Limits wheelspin off the line; never while drifting');
+        toggle('analogPedals', 'Analog pedals', 'Press higher on a pedal for more gas/brake. Off = full pedal anywhere');
         slider('controlsOpacity', 'Controls opacity', 0.2, 1, 0.05);
         slider('controlScale', 'Controls size', 0.8, 1.3, 0.05);
         toggle('leftHanded', 'Swap sides', 'Pedals on the left, steering on the right');
@@ -258,6 +259,7 @@ export class Menus {
       case 'graphics':
         seg('quality', 'Preset', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'Applies all options below');
         slider('resolutionScale', 'Render scale', 0.5, 1, 0.05, 'Lower = faster on high-DPI phones');
+        toggle('adaptiveRes', 'Adaptive resolution', 'Lowers resolution automatically when the frame rate drops');
         toggle('shadows', 'Dynamic shadows');
         toggle('postFx', 'Post-processing', 'Bloom, tone mapping, anti-aliasing, vignette');
         toggle('ao', 'Ambient occlusion', 'High-end devices only');

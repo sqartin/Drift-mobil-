@@ -121,6 +121,15 @@ describe('vehicle sim', () => {
     expect(Math.abs(v.yawRate)).toBeGreaterThan(0.2);
   });
 
+  it('a car tipped onto two wheels falls back onto all four', () => {
+    const v = mk();
+    v.position.y = 0.4;
+    v.quaternion.setFromAxisAngle(new Vector3(0, 0, 1), 0.95); // ~55 deg roll
+    run(v, 4, input());
+    const up = new Vector3(0, 1, 0).applyQuaternion(v.quaternion);
+    expect(up.y).toBeGreaterThan(0.95);
+  });
+
   it('reverses when holding brake at standstill', () => {
     const v = mk();
     run(v, 1, input());

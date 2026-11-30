@@ -43,6 +43,28 @@ export class Renderer {
   private track: Track | null = null;
   private env: TrackEnv | null = null;
   readonly canvas: HTMLCanvasElement;
+  private basePixelRatio = 1;
+  dynScale = 1;
+  private frameAvg = 1 / 60;
+  private adaptTimer = 0;
+
+  /** Dynamic resolution: keep the frame time near the target by scaling the render resolution. */
+  adapt(dtReal: number) {
+    if (!settings().adaptiveRes) return;
+    this.frameAvg += (dtReal - this.frameAvg) * 0.05;
+    this.adaptTimer += dtReal;
+    if (this.adaptTimer < 1.5) return;
+    this.adaptTimer = 0;
+    const target = 1 / Math.min(60, settings().fpsCap);
+    let next = this.dynScale;
+    if (this.frameAvg > target * 1.25) next = Math.max(0.55, this.dynScale * 0.85);
+    else if (this.frameAvg < target * 1.05 && this.dynScale < 1) next = Math.min(1, this.dynScale * 1.08);
+    if (Math.abs(next - this.dynScale) > 0.01) {
+      this.dynScale = next;
+      this.renderer.setPixelRatio(this.basePixelRatio * next);
+      this.resize();
+    }
+  }
 
   constructor(container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false, depth: true });
@@ -58,8 +80,11 @@ export class Renderer {
   }
 
   applySettings(s: Settings) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.renderer.setPixelRatio(dpr * s.resolutionScale);
+    // absolute pixel-ratio caps: phones have 2.5-3.5x displays that would cost 6-10x the pixels
+    const cap = s.quality === 'low' ? 1 : s.quality === 'medium' ? 1.35 : 2;
+    this.basePixelRatio = Math.min(window.devicePixelRatio || 1, cap) * s.resolutionScale;
+    this.dynScale = 1;
+    this.renderer.setPixelRatio(this.basePixelRatio);
     this.renderer.shadowMap.enabled = s.shadows;
     this.sun.castShadow = s.shadows;
     const sz = s.quality === 'high' ? 2048 : 1024;

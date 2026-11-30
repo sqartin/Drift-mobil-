@@ -92,7 +92,15 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
     sides: (_s, side, stn) => sides[side][stIndexOf.get(stn)!],
   }, { asphalt, gravel, concrete, railMat, postMat, reflectorMat }, o.night);
 
-  track.spawn = { pos: st[0].p.clone().add(new THREE.Vector3(0, 0.3, 0)), heading: Math.atan2(st[0].t.x, st[0].t.z) };
+  // start line: the flattest, straightest stretch (a steep uphill start makes launches miserable)
+  let spawnI = 0, spawnCost = Infinity;
+  for (let i = 0; i < st.length; i++) {
+    let grade = 0, curv = 0;
+    for (let k = 0; k < 25; k++) { const a = st[(i + k) % st.length]; grade = Math.max(grade, Math.abs(a.t.y)); curv = Math.max(curv, Math.abs(a.k)); }
+    const cost = grade * 10 + curv * 40;
+    if (cost < spawnCost) { spawnCost = cost; spawnI = i; }
+  }
+  track.spawn = { pos: st[spawnI].p.clone().add(new THREE.Vector3(0, 0.3, 0)), heading: Math.atan2(st[spawnI].t.x, st[spawnI].t.z) };
 
   // --- corner furniture: chevrons on the outside of tight corners, curve mirrors at hairpin apexes ---
   const chev: { pos: THREE.Vector3; yaw: number }[] = [];

@@ -39,7 +39,7 @@ export function paintDecal(track: Track, w: number, d: number, draw: (g: CanvasR
 /** Perimeter of one-sided walls around a rectangle (free side inside). */
 export function perimeter(track: Track, hw: number, hd: number, cx = 0, cz = 0) {
   const a = [cx - hw, cz - hd], b = [cx + hw, cz - hd], c = [cx + hw, cz + hd], d = [cx - hw, cz + hd];
-  // walking counter-clockwise seen from above keeps the interior on the left
+  // free side (right of travel a->b) faces the interior
   track.addWall(a[0], a[1], b[0], b[1], 3); track.addWall(b[0], b[1], c[0], c[1], 3);
   track.addWall(c[0], c[1], d[0], d[1], 3); track.addWall(d[0], d[1], a[0], a[1], 3);
 }

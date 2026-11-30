@@ -81,10 +81,19 @@ export class InputManager {
     } else {
       target = Math.max(-1, Math.min(1, digital)) * sens;
     }
-    // speed-sensitive reduction of lock for grip driving (less when sliding)
-    const sliding = Math.min(1, Math.abs(slipAngle) / 0.25);
-    const reduce = 1 - Math.min(0.55, vKmh / 260) * (1 - sliding);
-    target *= reduce;
+    // grip steering limiter: keeps the front tyres within their usable slip angle relative to the
+    // direction of travel. Gripping (slip ~0) this means only as much lock as the tyres can use at this
+    // speed; while drifting the window follows the slide, so countersteer and drift angle stay available
+    // but cranking into a spin is prevented. Strength follows the assist setting (0 = raw input).
+    const v = Math.max(3, Math.abs(speed));
+    const gripLock = Math.min(lockRad, 2.5 * 9.81 * 1.15 / (v * v) + 0.14);
+    const limStrength = Math.min(1, s.steerAssist * 1.8);
+    if (limStrength > 0) {
+      const beta = speed > 1 ? slipAngle : 0;
+      const lo = Math.max(-1, (beta - gripLock) / lockRad), hi = Math.min(1, (beta + gripLock) / lockRad);
+      const clamped = Math.max(lo, Math.min(hi, target));
+      target = target + (clamped - target) * limStrength;
+    }
     // countersteer assist: wheels follow the velocity vector
     const assist = s.steerAssist;
     if (assist > 0 && vKmh > 12) {

@@ -307,7 +307,8 @@ export class Vehicle {
       const B = Math.tan(Math.PI / (2 * C));
       const fNorm = s < 1e-6 ? 0 : Math.sin(C * Math.atan(B * s));
       const F = mu * w.load * fNorm;
-      let fx = s < 1e-6 ? 0 : F * sx / s;
+      // semi-slick drift tyres: more longitudinal than lateral grip (traction / braking)
+      let fx = s < 1e-6 ? 0 : F * sx / s * 1.22;
       let fy = s < 1e-6 ? 0 : -F * sy / s;
       // low-speed damping to settle at rest without jitter
       if (absVx < 1.0) { const k = (1 - absVx) * w.load * 0.04; fy -= vy * k; }
@@ -355,6 +356,7 @@ export class Vehicle {
     this.position.subVectors(cgW, _v1);
 
     this.collideBody(world, dt);
+    this.antiTip(dt);
     this.updateTelemetry();
     void _m3; void _wn;
   }
@@ -363,6 +365,22 @@ export class Vehicle {
   private footBrake(input: VehicleInput) {
     if (this.gear === -1 && this.autoShift) return input.throttle;
     return input.brake;
+  }
+
+  /** Arcade-safe roll limiter: real cars rarely roll on flat tarmac; tyre-trip on rails/kerbs in a
+   *  simplified sim does. Beyond ~30 deg of roll, damp the roll rate and add a righting torque. */
+  private antiTip(dt: number) {
+    _up.set(0, 1, 0).applyQuaternion(this.quaternion);
+    _carFwd.set(0, 0, 1).applyQuaternion(this.quaternion);
+    const rollSin = _v1.set(1, 0, 0).applyQuaternion(this.quaternion).y; // left-side height component
+    const roll = Math.asin(Math.max(-1, Math.min(1, rollSin)));
+    if (Math.abs(roll) < 0.5) return;
+    const k = Math.min(1, (Math.abs(roll) - 0.5) / 0.5);
+    // damp roll rate, then add a righting rate. A positive rotation about the forward axis raises the
+    // left (+X) side, so the righting term is -roll.
+    const rollRate = this.angVel.dot(_carFwd);
+    this.angVel.addScaledVector(_carFwd, -rollRate * Math.min(1, dt * 12 * k));
+    this.angVel.addScaledVector(_carFwd, -roll * 4 * k * dt);
   }
 
   private integrateWheel(w: Wheel, torque: number, brakeTorque: number, dt: number) {
@@ -472,7 +490,11 @@ export class Vehicle {
       const lowGear = this.gear === 1 || this.gear === -1;
       // keep slipping until engine and gearbox speeds meet (no torque cliff on lock-up)
       const stillSyncing = this.clutchWasSlipping && Math.abs(this.engineOmega - coupled) > 12 && Math.abs(coupled) < launchW * 1.6;
-      const mustSlip = (Math.abs(coupled) < Math.min(launchW, idleW * 1.6) && (lowGear || coupled < idleW)) || stillSyncing || hbSlip || clutchIn < 0.95;
+      // launch control: on a full-throttle start the clutch keeps slipping (engine held near launch rpm,
+      // turbo spooling) until the gearbox catches up, instead of locking at low rpm and bogging
+      const launching = lowGear && this.throttleApplied > 0.3;
+      const slipUntil = launching ? launchW * 0.85 : idleW * 1.6;
+      const mustSlip = (Math.abs(coupled) < slipUntil && (lowGear || coupled < idleW)) || stillSyncing || hbSlip || clutchIn < 0.95;
       if (mustSlip) {
         this.clutchSlip = true;
         const cap = (torqueAt(spec, spec.redline * 0.7) * 1.6) * clutchIn * (hbSlip ? 0.15 : 1);
@@ -481,9 +503,12 @@ export class Vehicle {
         let Tc: number;
         if (slip > 0 && !hbSlip && clutchIn >= 0.95) {
           // auto launch clutch: hold the engine at the launch rpm (driver feathering the clutch)
-          Tc = this.engineTorqueOut + (this.engineOmega - launchW) * 6;
-          Tc = Math.max(0, Math.min(cap, Math.min(Tc, slip * 40)));
-          if (this.engineOmega < idleW * 1.1) Tc = 0;
+          Tc = this.engineTorqueOut + (this.engineOmega - launchW * 0.75) * 8;
+          // only pass the torque the rear tyres can put down (slipping clutch = traction control)
+          const rearLoad = Math.max(rl.load + rr.load, spec.mass * GRAV * (1 - spec.frontWeight));
+          const tractionT = spec.gripRear * rearLoad * R * 1.08 / (Math.abs(G) * eff);
+          Tc = Math.max(0, Math.min(cap, tractionT, Tc, slip * 40));
+          if (this.engineOmega < idleW * 1.05) Tc = 0;
         } else Tc = Math.max(-cap, Math.min(cap, slip * 40));
         // no creep: at (near) standstill with the throttle closed the auto clutch is open
         if (this.throttleApplied < 0.04 && Math.abs(this.speed) < 2.5 && !hbSlip) Tc = 0;
@@ -559,7 +584,8 @@ export class Vehicle {
       // limit roll/pitch kick from wall hits: mostly yaw
       _v1.set(0, 1, 0).applyQuaternion(this.quaternion);
       const yawPart = _v3.dot(_v1);
-      this.angVel.addScaledVector(_v1, yawPart).addScaledVector(_v3.addScaledVector(_v1, -yawPart), 0.3);
+      // wall hits only yaw the car (rails are at bumper height; roll/pitch kicks tipped cars over)
+      this.angVel.addScaledVector(_v1, yawPart);
       if (-vn > this.lastImpact) this.lastImpact = -vn;
     }
     // chassis vs ground (rollover / bottoming): check body corners

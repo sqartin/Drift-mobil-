@@ -90,7 +90,7 @@ export const CAR_SPECS: CarSpec[] = [
     model: 'cars/s15.glb', mass: 1260, cgHeight: 0.47, frontWeight: 0.55, yawInertiaScale: 1.0,
     idleRpm: 900, redline: 7800, limiter: 8000, engineInertia: 0.16, engineBrake: 11,
     torqueCurve: [{ rpm: 1000, nm: 150 }, { rpm: 2500, nm: 240 }, { rpm: 3800, nm: 380 }, { rpm: 5200, nm: 410 }, { rpm: 6600, nm: 370 }, { rpm: 8000, nm: 300 }],
-    turbo: { maxBoost: 1.0, spoolRate: 3.2, spoolRpm: 3200 },
+    turbo: { maxBoost: 1.0, spoolRate: 4.2, spoolRpm: 3200 },
     gears: [3.321, 1.902, 1.308, 1.0, 0.759, 0.648], reverse: 3.382, finalDrive: 4.111, shiftTime: 0.14, drivetrainEff: 0.88,
     springFront: 60000, springRear: 52000, damperFront: 4600, damperRear: 4000, arbFront: 20000, arbRear: 9000, suspTravel: 0.14,
     gripFront: 1.26, gripRear: 1.08, tyreSlideFront: 0.78, tyreSlideRear: 0.72, peakSlipAngleFront: 7, peakSlipAngleRear: 6.5,
@@ -105,7 +105,7 @@ export const CAR_SPECS: CarSpec[] = [
     model: 'cars/fd.glb', mass: 1290, cgHeight: 0.46, frontWeight: 0.50, yawInertiaScale: 0.92,
     idleRpm: 1000, redline: 8800, limiter: 9000, engineInertia: 0.12, engineBrake: 7,
     torqueCurve: [{ rpm: 1000, nm: 130 }, { rpm: 3000, nm: 230 }, { rpm: 4500, nm: 345 }, { rpm: 6500, nm: 360 }, { rpm: 8000, nm: 320 }, { rpm: 9000, nm: 270 }],
-    turbo: { maxBoost: 0.9, spoolRate: 4.0, spoolRpm: 3500 },
+    turbo: { maxBoost: 0.9, spoolRate: 5.0, spoolRpm: 3500 },
     gears: [3.483, 2.015, 1.391, 1.0, 0.762], reverse: 3.288, finalDrive: 4.3, shiftTime: 0.14, drivetrainEff: 0.89,
     springFront: 58000, springRear: 50000, damperFront: 4400, damperRear: 3800, arbFront: 19000, arbRear: 10000, suspTravel: 0.14,
     gripFront: 1.25, gripRear: 1.05, tyreSlideFront: 0.77, tyreSlideRear: 0.7, peakSlipAngleFront: 7, peakSlipAngleRear: 6.5,
@@ -120,7 +120,7 @@ export const CAR_SPECS: CarSpec[] = [
     model: 'cars/r34.glb', mass: 1480, cgHeight: 0.5, frontWeight: 0.56, yawInertiaScale: 1.08,
     idleRpm: 950, redline: 8000, limiter: 8200, engineInertia: 0.2, engineBrake: 13,
     torqueCurve: [{ rpm: 1000, nm: 190 }, { rpm: 2500, nm: 300 }, { rpm: 4000, nm: 470 }, { rpm: 5500, nm: 520 }, { rpm: 7000, nm: 480 }, { rpm: 8200, nm: 400 }],
-    turbo: { maxBoost: 1.0, spoolRate: 2.6, spoolRpm: 3600 },
+    turbo: { maxBoost: 1.0, spoolRate: 3.6, spoolRpm: 3600 },
     gears: [3.827, 2.36, 1.685, 1.312, 1.0, 0.793], reverse: 3.28, finalDrive: 3.9, shiftTime: 0.15, drivetrainEff: 0.87,
     springFront: 70000, springRear: 60000, damperFront: 5200, damperRear: 4600, arbFront: 24000, arbRear: 11000, suspTravel: 0.14,
     gripFront: 1.27, gripRear: 1.1, tyreSlideFront: 0.8, tyreSlideRear: 0.73, peakSlipAngleFront: 7.5, peakSlipAngleRear: 7,
@@ -135,7 +135,7 @@ export const CAR_SPECS: CarSpec[] = [
     model: 'cars/jza80.glb', mass: 1520, cgHeight: 0.49, frontWeight: 0.54, yawInertiaScale: 1.1,
     idleRpm: 850, redline: 7400, limiter: 7600, engineInertia: 0.22, engineBrake: 14,
     torqueCurve: [{ rpm: 1000, nm: 200 }, { rpm: 3000, nm: 320 }, { rpm: 4300, nm: 600 }, { rpm: 5500, nm: 650 }, { rpm: 6800, nm: 560 }, { rpm: 7600, nm: 480 }],
-    turbo: { maxBoost: 1.2, spoolRate: 1.9, spoolRpm: 4000 },
+    turbo: { maxBoost: 1.2, spoolRate: 2.8, spoolRpm: 4000 },
     gears: [3.827, 2.36, 1.685, 1.312, 1.0, 0.793], reverse: 3.28, finalDrive: 3.769, shiftTime: 0.16, drivetrainEff: 0.87,
     springFront: 72000, springRear: 64000, damperFront: 5400, damperRear: 4800, arbFront: 25000, arbRear: 10000, suspTravel: 0.14,
     gripFront: 1.27, gripRear: 1.1, tyreSlideFront: 0.8, tyreSlideRear: 0.72, peakSlipAngleFront: 7.5, peakSlipAngleRear: 7,
@@ -152,6 +152,10 @@ export function specById(id: string): CarSpec {
 }
 
 export function torqueAt(spec: CarSpec, rpm: number): number {
+  return torqueRaw(spec, rpm) * 1.1; // tuned: intake/exhaust/ECU
+}
+
+function torqueRaw(spec: CarSpec, rpm: number): number {
   const c = spec.torqueCurve;
   if (rpm <= c[0].rpm) return c[0].nm * Math.max(0.3, rpm / c[0].rpm);
   for (let i = 1; i < c.length; i++) {
