@@ -190,6 +190,6 @@ requestAnimationFrame(loop);
 // expose for automated tests
 (window as any).__app = { get game() { return game; }, menus, input, startGame, settings, updateSettings, audio };
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+if ('serviceWorker' in navigator && import.meta.env.PROD && !(window as any).Capacitor) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 }

@@ -1,0 +1,7 @@
+{
+  "appId": "com.kazedrift.game",
+  "appName": "KAZE Drift",
+  "webDir": "dist",
+  "android": { "backgroundColor": "#08090b", "allowMixedContent": false, "webContentsDebuggingEnabled": false },
+  "server": { "androidScheme": "https" }
+}
