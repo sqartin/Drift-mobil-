@@ -88,6 +88,18 @@ off-road on the night map, slow motion below 20 FPS. Root causes and fixes:
   0-100 km/h: S15 7.1→5.5 s, FD 6.7→5.4 s, R34 7.3→5.7 s, JZA80 7.0→6.2 s, AE86 8.7→7.5 s.
 After: 1.1–2.0 km per 90–120 s bot run on both mountain maps, 0 % off-road, 0 spins, all 11 physics tests pass.
 
+## Playtest round 2 (player report: "black drops all the time; car slides like crazy, make it simpler")
+- **Black flashes / drops**: the adaptive resolution stepped up and down every 1.5 s; each step reallocates
+  the frame buffers (a black frame on some phones). Now step-down only, 4 s cooldown, max 3 steps, then a
+  one-time fallback to no post-processing/shadows (remembered). SMAA only on High. WebGL context loss
+  (GPU memory pressure) now reloads instead of staying black.
+- **Arcade driving mode (default)**: grippier rear tyres, traction control and yaw damping while gripping;
+  the E-BRAKE opens a drift window where the rear switches to drift behaviour and a drift-hold assist
+  keeps ~20-35°; stability control catches over-rotation; forgiving barriers (glancing hits slide along);
+  braking assist that slows for tight corners from the road curvature ahead. "Sim" keeps raw physics.
+- Measured with `dev/feel.ts` (full-lock flick at 80 km/h through the touch path): peak slide 13-21° (sim)
+  → 5-9° (arcade), car settles straight; deliberate handbrake drift holds ~20° average without spinning.
+
 ## Known limitations / next steps
 - **Real-device FPS not yet measured**: the container renders with SwiftShader (CPU), so frame rates here
   are meaningless. Test on target phones and tune the presets (render scale and tree density are the

@@ -129,6 +129,7 @@ export class Game {
       if (this.input.reset) this.respawn();
       if (this.input.lights) this.lightsOn = !this.lightsOn;
       v.autoShift = settings().autoShift;
+      v.arcade = settings().drivingMode === 'arcade' ? 1 : 0;
       // launch traction assist: smooth slip controller off the line (never while drifting).
       // It only trims throttle (min 70 %) so the turbo stays spooled and the clutch never bogs.
       const sr = Math.max(v.wheels[2].slipRatio, v.wheels[3].slipRatio);
@@ -136,6 +137,8 @@ export class Game {
       const target = launching && sr > 0.18 ? Math.max(0.45, 1 - (sr - 0.18) * 1.2) : 1;
       this.tcs += (target - this.tcs) * Math.min(1, dt * 6);
       inp.throttle *= this.tcs;
+      // arcade braking assist: ease off / brake before corners the car can't take at this speed
+      if (v.arcade > 0 && v.driftLatch <= 0 && this.track.path.length && settings().brakeAssist) this.brakeAssist(inp);
       this.acc += dt;
       let steps = 0;
       let shift: -1 | 0 | 1 = 0;
@@ -201,6 +204,47 @@ export class Game {
     h.angle = sc.angle; h.score = sc.total; h.combo = sc.comboValue; h.multiplier = sc.multiplier; h.comboTimer = sc.comboTimer;
     h.drifting = sc.active; h.bestCombo = sc.bestCombo; h.driftQuality = sc.quality; h.autoShift = v.autoShift; h.camera = this.rig.mode;
   }
+
+  private curv: Float32Array | null = null;
+  /** max safe speed for the road ahead from path curvature and tyre grip; trims throttle / adds brake */
+  private brakeAssist(inp: { throttle: number; brake: number }) {
+    const path = this.track.path, n = path.length, v = this.vehicle;
+    if (!this.curv) {
+      this.curv = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const a = path[(i - 3 + n) % n], b = path[i], c = path[(i + 3) % n];
+        const h1 = Math.atan2(b.x - a.x, b.z - a.z), h2 = Math.atan2(c.x - b.x, c.z - b.z);
+        let d = h2 - h1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+        this.curv[i] = Math.abs(d) / (a.distanceTo(b) + b.distanceTo(c)) * 2;
+      }
+    }
+    const spd = Math.abs(v.speed);
+    if (spd < 8 || v.speed < 0) return;
+    this.distanceToRoad();
+    // which way along the path are we heading?
+    const i0 = this.pathIdx, nx = path[(i0 + 1) % n];
+    const fwdDot = (nx.x - path[i0].x) * Math.sin(this.headingRad()) + (nx.z - path[i0].z) * Math.cos(this.headingRad());
+    const dir = fwdDot >= 0 ? 1 : -1;
+    // braking distance horizon: v^2 / (2 * 0.8 g) + 15 m, path points are ~2 m apart
+    const horizon = Math.min(120, (spd * spd) / (2 * 7.8) + 15);
+    let need = Infinity;
+    let dist = 0;
+    for (let k = 1; k < horizon / 2; k++) {
+      const j = (i0 + dir * k + n) % n;
+      dist += 2;
+      const kap = Math.max(1e-4, this.curv[j]);
+      const vSafe = Math.sqrt(1.05 * 9.81 / kap) * 1.1 + 2;
+      // speed we may have now to reach vSafe at that point with comfortable braking
+      const vAllowed = Math.sqrt(vSafe * vSafe + 2 * 6.5 * dist);
+      if (vAllowed < need) need = vAllowed;
+    }
+    if (spd > need) {
+      const over = spd - need;
+      inp.throttle *= Math.max(0, 1 - over / 3);
+      inp.brake = Math.max(inp.brake, Math.min(0.7, (over - 1.5) / 8));
+    }
+  }
+  private headingRad() { const q = this.vehicle.quaternion; return Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)); }
 
   private pathIdx = 0;
   /** planar distance from the car to the road centre line (local search around the last index) */

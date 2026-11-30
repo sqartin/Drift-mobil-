@@ -110,6 +110,10 @@ export class Vehicle {
   bovEvent = false;
   limiterHit = false;
   stalledReverseTimer = 0;
+  /** 0 = pure simulation, 1 = arcade driving aids (grippier rear, stability control, drift on demand) */
+  arcade = 0;
+  /** seconds left in a "drift window" opened by the handbrake (arcade); slides are allowed while > 0 */
+  driftLatch = 0;
 
   // body collision
   readonly bodyHalf = new Vector3(0.9, 0.6, 2.2);
@@ -299,11 +303,15 @@ export class Vehicle {
       const sx = w.slipRatio / kPeak;
       const sy = w.tanSlip / w.peakTanAlpha;
       const s = Math.hypot(sx, sy);
-      const mu0 = w.grip * w.surfaceGrip;
+      // arcade: grippy rear normally; inside a handbrake-opened drift window the rear behaves like drift tyres
+      const drifting = this.driftLatch > 0;
+      const rearMul = drifting ? 1 - 0.08 * this.arcade : 1 + 0.16 * this.arcade;
+      const mu0 = w.grip * w.surfaceGrip * (w.front ? 1 + 0.04 * this.arcade : rearMul);
       const fz0 = spec.mass * GRAV / 4;
       const mu = mu0 * (1 - 0.1 * (w.load / fz0 - 1)); // load sensitivity
       // magic formula with peak at s=1; slide ratio sets C
-      const C = 2 - (2 / Math.PI) * Math.asin(w.slide); // sin(C*pi/2) = slide
+      const slideK = Math.min(0.95, w.slide + (w.front ? 0.06 : drifting ? 0.08 : 0.14) * this.arcade);
+      const C = 2 - (2 / Math.PI) * Math.asin(slideK); // sin(C*pi/2) = slide
       const B = Math.tan(Math.PI / (2 * C));
       const fNorm = s < 1e-6 ? 0 : Math.sin(C * Math.atan(B * s));
       const F = mu * w.load * fNorm;
@@ -357,6 +365,7 @@ export class Vehicle {
 
     this.collideBody(world, dt);
     this.antiTip(dt);
+    if (this.arcade > 0) this.stabilityControl(dt, input);
     this.updateTelemetry();
     void _m3; void _wn;
   }
@@ -369,6 +378,37 @@ export class Vehicle {
 
   /** Arcade-safe roll limiter: real cars rarely roll on flat tarmac; tyre-trip on rails/kerbs in a
    *  simplified sim does. Beyond ~30 deg of roll, damp the roll rate and add a righting torque. */
+  /** Arcade stability: without a drift window the car stays near grip; with one, slides are allowed up to
+   *  ~45 deg and anything beyond is gently caught. Also damps yaw oscillation (the "ice" feeling). */
+  private stabilityControl(dt: number, input: VehicleInput) {
+    const a = this.arcade;
+    const beta = this.slipAngle, ab = Math.abs(beta);
+    if (input.handbrake > 0.5 && Math.abs(this.speed) > 4) this.driftLatch = 2.5;
+    else if (this.driftLatch > 0) {
+      // the window stays open while the player holds the slide, closes after it ends
+      if (ab > 0.2 && input.throttle > 0.3) this.driftLatch = Math.max(this.driftLatch, 0.8);
+      this.driftLatch -= dt;
+    }
+    if (Math.abs(this.speed) < 2 || this.groundedWheels < 3) return;
+    _up.set(0, 1, 0).applyQuaternion(this.quaternion);
+    const betaMax = this.driftLatch > 0 ? 0.8 : 0.22;
+    const excess = ab - betaMax;
+    // positive yaw turns the nose left; beta > 0 means the nose points right of travel -> correct with +sign(beta)
+    if (excess > 0) this.angVel.addScaledVector(_up, Math.sign(beta) * Math.min(excess, 0.6) * 9 * a * dt);
+    // drift hold assist: in a drift window with the gas down, ease the car toward ~35 deg of angle
+    if (this.driftLatch > 0 && input.throttle > 0.4 && ab > 0.08 && ab < 0.68) {
+      this.angVel.addScaledVector(_up, -Math.sign(beta) * (0.68 - ab) * 4.2 * a * dt);
+    }
+    if (this.driftLatch <= 0) {
+      // grip driving: damp yaw rate that isn't explained by the steering (kills fishtailing)
+      const v = Math.max(3, Math.abs(this.speed));
+      const wb = this.wheels[0].mount.z - this.wheels[2].mount.z;
+      const expected = v * Math.tan(this.steerAngle) / wb * Math.sign(this.speed);
+      const yaw = this.angVel.dot(_up);
+      this.angVel.addScaledVector(_up, (expected - yaw) * Math.min(1, 2.2 * a * dt));
+    }
+  }
+
   private antiTip(dt: number) {
     _up.set(0, 1, 0).applyQuaternion(this.quaternion);
     _carFwd.set(0, 0, 1).applyQuaternion(this.quaternion);
@@ -428,6 +468,10 @@ export class Vehicle {
     }
     // In reverse the brake pedal acts as throttle (arcade convention on mobile)
     let throttle = input.throttle;
+    if (this.arcade > 0 && this.driftLatch <= 0 && Math.abs(this.speed) > 4 && this.gear > 0) {
+      const sr = Math.max(this.wheels[2].slipRatio, this.wheels[3].slipRatio);
+      if (sr > 0.2) throttle *= Math.max(0.3, 1 - (sr - 0.2) * 2 * this.arcade);
+    }
     if (this.gear === -1 && this.autoShift) throttle = input.brake;
 
     // limiter
@@ -568,14 +612,15 @@ export class Vehicle {
       _v3.crossVectors(_r, _wn);
       _v1.copy(_v3).applyQuaternion(_q.copy(this.quaternion).invert()).multiply(this.invInertiaLocal).applyQuaternion(this.quaternion);
       const k = 1 / this.mass + _v3.dot(_v1);
-      const e = 0.25;
+      // arcade: softer, slidier barriers so glancing hits don't stop or spin the car
+      const e = 0.25 - 0.17 * this.arcade;
       const jn = -(1 + e) * vn / k;
       // friction along tangent
       _f.copy(_vp).addScaledVector(_wn, -vn); _f.y = 0;
       const vt = _f.length();
       _f.copy(_wn).multiplyScalar(jn);
       if (vt > 1e-3) {
-        const jt = Math.min(0.35 * jn, vt / k);
+        const jt = Math.min((0.35 - 0.27 * this.arcade) * jn, vt / k);
         _v3.copy(_vp).addScaledVector(_wn, -vn); _v3.y = 0; _v3.normalize();
         _f.addScaledVector(_v3, -jt);
       }
@@ -585,7 +630,7 @@ export class Vehicle {
       _v1.set(0, 1, 0).applyQuaternion(this.quaternion);
       const yawPart = _v3.dot(_v1);
       // wall hits only yaw the car (rails are at bumper height; roll/pitch kicks tipped cars over)
-      this.angVel.addScaledVector(_v1, yawPart);
+      this.angVel.addScaledVector(_v1, yawPart * (1 - 0.65 * this.arcade));
       if (-vn > this.lastImpact) this.lastImpact = -vn;
     }
     // chassis vs ground (rollover / bottoming): check body corners

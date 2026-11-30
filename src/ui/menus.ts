@@ -243,6 +243,8 @@ export class Menus {
     const slider = (key: keyof Settings, label: string, min: number, max: number, step: number, hint = '') => rows.push(`<div class="row"><div><label>${label}</label>${hint ? `<div class="hint">${hint}</div>` : ''}</div><input class="slider" type="range" min="${min}" max="${max}" step="${step}" value="${s[key]}" data-slider="${key}"></div>`);
     switch (this.settingsTab) {
       case 'controls':
+        seg('drivingMode', 'Driving style', [['arcade', 'Arcade'], ['sim', 'Sim']], 'Arcade: grippy & stable, drift with the E-BRAKE. Sim: raw physics');
+        toggle('brakeAssist', 'Braking assist', 'Arcade: slows the car automatically before tight corners');
         seg('steering', 'Steering', [['wheel', 'Wheel'], ['buttons', 'Buttons'], ['tilt', 'Tilt']], 'Touch steering wheel, arrow buttons or device tilt');
         slider('steerSensitivity', 'Steering sensitivity', 0.5, 1.5, 0.05);
         slider('steerAssist', 'Steering assist', 0, 1, 0.05, 'Limits lock while gripping and countersteers in a slide. 0 = raw');

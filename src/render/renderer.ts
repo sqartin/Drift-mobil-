@@ -4,7 +4,7 @@ import {
   EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, VignetteEffect, ToneMappingEffect, ToneMappingMode, Effect, BlendFunction,
 } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
-import { settings, Settings } from '../settings';
+import { settings, Settings, updateSettings } from '../settings';
 import type { Track, TrackEnv } from '../world/track';
 import { loadHDR } from './assets';
 
@@ -43,28 +43,41 @@ export class Renderer {
   private track: Track | null = null;
   private env: TrackEnv | null = null;
   readonly canvas: HTMLCanvasElement;
+  contextLost = false;
   private basePixelRatio = 1;
   dynScale = 1;
   private frameAvg = 1 / 60;
   private adaptTimer = 0;
 
   /** Dynamic resolution: keep the frame time near the target by scaling the render resolution. */
+  private adaptSteps = 0;
+  private sessionTime = 0;
+  /** Dynamic resolution, step-down only with long cooldowns: every resize reallocates the frame buffers
+   *  (a visible black frame on some phones), so it must not oscillate. If the lowest scale is still too
+   *  slow, post-processing and shadows are switched off once (and remembered). */
   adapt(dtReal: number) {
     if (!settings().adaptiveRes) return;
-    this.frameAvg += (dtReal - this.frameAvg) * 0.05;
+    this.sessionTime += dtReal;
+    this.frameAvg += (Math.min(dtReal, 0.2) - this.frameAvg) * 0.03;
     this.adaptTimer += dtReal;
-    if (this.adaptTimer < 1.5) return;
+    if (this.sessionTime < 4 || this.adaptTimer < 4) return;
     this.adaptTimer = 0;
     const target = 1 / Math.min(60, settings().fpsCap);
-    let next = this.dynScale;
-    if (this.frameAvg > target * 1.25) next = Math.max(0.55, this.dynScale * 0.85);
-    else if (this.frameAvg < target * 1.05 && this.dynScale < 1) next = Math.min(1, this.dynScale * 1.08);
-    if (Math.abs(next - this.dynScale) > 0.01) {
-      this.dynScale = next;
-      this.renderer.setPixelRatio(this.basePixelRatio * next);
+    if (this.frameAvg < target * 1.35) return; // good enough (>~44 fps at a 60 cap)
+    if (this.adaptSteps < 3) {
+      this.adaptSteps++;
+      this.dynScale = Math.max(0.6, this.dynScale * 0.82);
+      this.renderer.setPixelRatio(this.basePixelRatio * this.dynScale);
       this.resize();
+    } else if (this.adaptSteps === 3) {
+      this.adaptSteps++;
+      const s = settings();
+      if (s.postFx || s.shadows) { updateSettings({ postFx: false, shadows: false, quality: 'low' }); this.applySettings(settings()); }
     }
+    this.frameAvg = target; // re-measure after a change
   }
+
+  resetAdaptive() { this.adaptSteps = 0; this.sessionTime = 0; this.adaptTimer = 0; }
 
   constructor(container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false, depth: true });
@@ -76,6 +89,9 @@ export class Renderer {
     this.scene.add(this.sun, this.sun.target, this.hemi);
     this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.03;
     window.addEventListener('resize', () => this.resize());
+    // GPU memory pressure on phones can lose the WebGL context (black screen). Recover by reloading.
+    this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.contextLost = true; });
+    this.canvas.addEventListener('webglcontextrestored', () => location.reload());
     this.applySettings(settings());
   }
 
@@ -121,7 +137,7 @@ export class Renderer {
     if (s.motionBlur) { this.speedBlur = new SpeedBlurEffect(); effects.push(this.speedBlur); }
     effects.push(new VignetteEffect({ darkness: 0.42, offset: 0.32 }));
     effects.push(new ToneMappingEffect({ mode: ToneMappingMode.AGX }));
-    effects.push(new SMAAEffect());
+    if (s.quality === 'high') effects.push(new SMAAEffect());
     composer.addPass(new EffectPass(this.camera, ...effects));
     this.composer = composer;
   }

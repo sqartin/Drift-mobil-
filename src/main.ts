@@ -90,6 +90,7 @@ async function startGame(mapId: string, carId: string) {
     return;
   }
   game = g;
+  renderer.resetAdaptive();
   game.rig.mode = settings().camera;
   hud.setCar(g.spec.redline, g.spec.limiter, !!g.spec.turbo);
   audio.setEngineActive(true);
