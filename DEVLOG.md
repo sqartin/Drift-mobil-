@@ -1,0 +1,79 @@
+# KAZE — 峠 Drift · Development Log
+
+## Phase 1 — Research & project inspection
+- Repository was empty (no engine, no assets). The container has no Unity/Godot editor or mobile SDKs, so
+  a native build could not be produced *or tested* here. Chose **Three.js + TypeScript + Vite** as an
+  installable **PWA**: runs on any modern phone browser, can be verified in a headless phone-emulated
+  Chromium, and can be wrapped later with Capacitor for store builds.
+- DRIFT86 reference points used: touge/port/parking-lot locations, chase camera that swings to show drift
+  angle, welded-diff RWD cars that ride the limiter mid-drift, minimal HUD, near-wall bonus scoring.
+
+## Phase 2 — Assets (all legally licensed, see CREDITS.md)
+- Cars: five CC-BY 4.0 Sketchfab models (S15, R34, AE86, FD3S, JZA80), downloaded through the Sketchfab API.
+  A first Supra candidate turned out to be built from hundreds of 12-tri boxes and was replaced.
+- `tools/build-cars.mjs` pipeline: bakes transforms, orients (+Y up, +Z forward), scales to real length,
+  finds the four wheels by connected-component analysis and splits them into hub-pivoted nodes, tags
+  paint/glass/head/tail/tyre materials, splits the Supra's single atlas into paint/glass/opaque by
+  texel colour, recompresses textures to WebP. Verified with per-material contact sheets.
+- Environment: Poly Haven CC0 HDRIs/PBR textures/props + CC-BY Sketchfab Japanese props (vending machines,
+  torii, stone lanterns, houses, utility pole, signs, trees). Heavy props simplified with meshoptimizer.
+- Audio: CC0/CC-BY recordings for tyres, shifts, handbrake, impacts, ambience, UI. No licensable
+  multi-RPM engine recordings exist, so engines are **synthesised** in an AudioWorklet (firing pulses,
+  exhaust waveguide, per-car profiles for I4 / I6 / rotary, turbo whistle, BOV, decel pops, limiter).
+
+## Phase 3 — Vehicle physics (`src/sim`)
+- 6-DOF rigid body at 240 Hz fixed step, raycast suspension with bump stops and anti-roll bars.
+- Pacejka-style magic-formula tyres with combined slip (friction ellipse), load sensitivity, separate
+  front/rear grip and slide ratios, relaxation-length transient slip (stable at standstill).
+- Welded rear differential, engine torque curves, turbo spool/boost, rev limiter, gearbox with shift time,
+  auto/manual shifting, auto launch clutch that holds launch rpm, handbrake (clutch-in), clutch kick.
+- Ackermann steering, aero drag/downforce, body-vs-wall impulses, rollover recovery.
+- Unit tests (`npm test`): rest/ride height, 0-100 per car (6.7–9.3 s), braking distance, grip cornering,
+  handbrake-initiated sustained drift (~21° average), reverse.
+- Bugs found & fixed: double-counted static sag; first-frame damper spike; upshifting on pure wheelspin;
+  boost dumping on shifts; clutch bogging below boost; creep at idle; reverse braking the front wheels.
+
+## Phase 4 — Environments (`src/world`)
+- Spline road builder: shader lane markings (Japanese orange centre line, worn paint, tyre-polished
+  tracks), gravel shoulders, white W-beam guardrails with posts and amber reflectors, concrete
+  retaining walls chosen automatically on cut slopes, one-sided wall collision (no tunnelling).
+- Terrain heightfield shaped around the road, slope-blended grass/rock shader; BVH ground raycasts.
+- Kuroyama Pass (day, 2.4 km, hairpin ladder) and Hakuro Night Run (1.3 km, lamp-lit) built from a
+  turtle layout + loop-closure solver; Wangan Port Yard (dusk) and Daikoku Night Lot (night).
+- Japanese details: curve mirrors, blue chevron delineators, utility poles with sagging wires,
+  vending machines, torii and stone lanterns at the rest stop, 止まれ road text, konbini storefront,
+  izakaya neon, lit-window skyline.
+
+## Phase 5 — Controls & cameras
+- Touch: rotatable steering wheel / buttons / tilt; analog pedals (press height = pedal travel);
+  e-brake; shift paddles in manual mode; left-handed swap, opacity, size, sensitivity,
+  countersteer assist, launch traction assist. Keyboard and gamepad supported.
+- Cameras: chase (swings with the slide), close chase, hood, cockpit; FOV and shake react to speed/impacts.
+
+## Phase 6 — VFX, audio, menus
+- Pooled smoke particles (soft billboards, fade near camera), ring-buffer skid marks, light-pool system
+  (a few real point lights follow the nearest street lamps), car head/tail lights and spot lights.
+- Post: bloom, AgX tone mapping, SMAA, vignette, optional speed blur and N8AO; quality presets.
+- Menus: main menu over a 3D showroom, map select, car select with stats and engine rev preview,
+  garage (paint incl. custom colour, rim finishes, specs), settings (controls/graphics/audio/gameplay/credits),
+  pause, results with persistent best scores.
+
+## Phase 7 — Optimisation & testing
+- Props instanced (one draw call per sub-mesh), tree LOD: chunked near meshes + single impostor
+  InstancedMesh per species with vertex-shader distance cull. Draw calls ≈ 100–160 incl. shadows;
+  ≈ 170k–630k triangles depending on map (Medium).
+- `tools/e2e.cjs` drives the production build in an emulated Pixel 7 (landscape, touch): boot → menu →
+  car select → garage → settings → map select → drive (touch gas) → pause → results, on all four maps,
+  0 console errors.
+
+## Known limitations / next steps
+- **Real-device FPS not yet measured**: the container renders with SwiftShader (CPU), so frame rates here
+  are meaningless. Test on target phones and tune the presets (render scale and tree density are the
+  biggest levers).
+- Engine sound has been verified objectively (pitch tracks rpm within 1 FFT bin, no clipping, CPU cheap)
+  but **not by ear**; timbre constants in `src/audio/engine-worklet.js` → `setProfile()` need a listening pass.
+- iOS: the hardware silent switch mutes Web Audio by default.
+- Trademarks: car names are real model names used descriptively; for a commercial release rename the cars
+  or license the marks (the CC-BY licences cover only the 3D models).
+- Tandem: scoring exposes `proximityTargets` for a future AI leader/ghost car; no AI driver yet.
+- The S15's optional "original livery" texture contains real sponsor logos; it is off by default.
