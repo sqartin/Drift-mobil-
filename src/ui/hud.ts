@@ -101,6 +101,7 @@ export class Hud {
     q.combo.classList.toggle('on', comboOn);
     if (comboOn && s.combo !== this.lastCombo) { q.comboVal.textContent = s.combo.toLocaleString(); q.mult.textContent = '×' + s.multiplier.toFixed(1); this.lastCombo = s.combo; }
     q.timer.style.transform = `scaleX(${s.comboTimer.toFixed(3)})`;
+    (q.timer.parentElement as HTMLElement).style.opacity = comboOn ? '1' : '0';
     // drift angle gauge (needle rotates around arc centre; 0 deg = up)
     const ang = Math.max(-90, Math.min(90, s.angle));
     q.angleWrap.classList.toggle('on', Math.abs(s.angle) > 6 && s.kmh > 15);
