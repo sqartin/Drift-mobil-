@@ -80,7 +80,7 @@ export function wires(track: Track, poles: THREE.Vector3[], heights: number[], c
 }
 
 /** Place many copies of a GLB prop as GPU instances: one draw call per sub-mesh. */
-export async function placeProps(track: Track, url: string, items: { pos: THREE.Vector3; yaw: number; scale?: number }[], opts: { shadow?: boolean; collide?: { hx: number; hz: number } | { r: number } } = {}) {
+export async function placeProps(track: Track, url: string, items: { pos: THREE.Vector3; yaw: number; scale?: number }[], opts: { shadow?: boolean; collide?: { hx: number; hz: number } | { r: number }; local?: THREE.Matrix4 } = {}) {
   if (!items.length) return [] as THREE.Object3D[];
   const src = await loadGLTF(url);
   src.updateMatrixWorld(true);
@@ -90,7 +90,7 @@ export async function placeProps(track: Track, url: string, items: { pos: THREE.
   const out: THREE.Object3D[] = [];
   for (const p of parts) {
     const im = new THREE.InstancedMesh(p.geo, p.mat, items.length);
-    items.forEach((it, i) => { q.setFromAxisAngle(up, it.yaw); sc.setScalar(it.scale ?? 1); m.compose(it.pos, q, sc).multiply(p.local); im.setMatrixAt(i, m); });
+    items.forEach((it, i) => { q.setFromAxisAngle(up, it.yaw); sc.setScalar(it.scale ?? 1); m.compose(it.pos, q, sc); if (opts.local) m.multiply(opts.local); m.multiply(p.local); im.setMatrixAt(i, m); });
     im.computeBoundingSphere();
     im.castShadow = !!opts.shadow; im.receiveShadow = true;
     track.group.add(im); out.push(im);
@@ -104,6 +104,9 @@ export async function placeProps(track: Track, url: string, items: { pos: THREE.
   }
   return out;
 }
+
+/** street_lamp.glb: pole sits at local z=+1.70 with the arm toward -Z. This moves the pole to the origin, arm toward +Z. */
+export const LAMP_FIX = new THREE.Matrix4().makeRotationY(Math.PI).multiply(new THREE.Matrix4().makeTranslation(0, 0, -1.7));
 
 /** Emissive glowing lamp head (no real light; the light pool provides lighting). */
 export function lampGlowMaterial(color: number, intensity = 4) {

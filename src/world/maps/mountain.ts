@@ -4,11 +4,11 @@ import { Track, TrackEnv } from '../track';
 import { sampleSpline, smoothHeights, buildRoad, StationIndex, Station, SideType } from '../road';
 import { buildTerrain, makeNoise } from '../terrain';
 import { scatterModel, rng, ScatterItem, LodManager } from '../scatter';
-import { chevronSigns, curveMirror, wires, placeProps, lampGlowMaterial } from '../props';
+import { chevronSigns, curveMirror, wires, placeProps, lampGlowMaterial, LAMP_FIX } from '../props';
 import { loadPBR, loadGLTF } from '../../render/assets';
 import type { RoadLayout } from './layouts';
 
-export const LAMP_HEAD = { y: 8.7, z: 3.6 };
+export const LAMP_HEAD = { y: 8.05, z: 3.7 };
 
 export interface MapContext { renderer: THREE.WebGLRenderer; lod: LodManager; envMap: THREE.Texture | null; quality: 'low' | 'medium' | 'high' }
 
@@ -133,14 +133,14 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
       lampItems.push({ pos: p, yaw: Math.atan2(-s.l.x * side, -s.l.z * side) });
     }
   }
-  await placeProps(track, 'env/props/street_lamp.glb', lampItems, { shadow: false, collide: { r: 0.18 } });
+  await placeProps(track, 'env/props/street_lamp.glb', lampItems, { shadow: false, collide: { r: 0.18 }, local: LAMP_FIX });
   const glow = lampGlowMaterial(o.night ? 0xffc27a : 0x777777, o.night ? 6 : 0.0);
   const bulbs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.06, 0.25), glow, Math.max(1, lampItems.length));
   lampItems.forEach((it, i) => {
     // light head near the end of the arm (model is 4.3 m deep; head ~3.6 m along local +Z from the pole)
     const head = new THREE.Vector3(0, LAMP_HEAD.y, LAMP_HEAD.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), it.yaw).add(it.pos);
     bulbs.setMatrixAt(i, new THREE.Matrix4().compose(head, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), it.yaw), new THREE.Vector3(1, 1, 1)));
-    track.lamps.push({ pos: head.clone().add(new THREE.Vector3(0, -0.3, 0)), color: 0xffb466, intensity: o.night ? 90 : 0, distance: 32 });
+    track.lamps.push({ pos: head.clone().add(new THREE.Vector3(0, -0.3, 0)), color: 0xffb466, intensity: o.night ? 55 : 0, distance: 24 });
   });
   bulbs.count = lampItems.length; bulbs.computeBoundingSphere(); track.group.add(bulbs);
 
@@ -183,12 +183,12 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
     const y = terr.sample(x, z);
     const slope = Math.abs(terr.sample(x + 2, z) - y) + Math.abs(terr.sample(x, z + 2) - y);
     if (slope > 2.6) continue;
-    const kind = forest > 0.25 ? 0 : R() < 0.5 ? 1 : 2;
+    const kind = forest > 0.25 ? 0 : R() < 0.65 ? 1 : 2;
     lists[kind].push({ pos: new THREE.Vector3(x, y - 0.3, z), rotY: R() * Math.PI * 2, scale: 0.75 + R() * 0.55 });
   }
   for (let k = 0; k < 3; k++) {
     const model = await loadGLTF(treeModels[k]);
-    scatterModel(track, model, lists[k], { chunk: 70, castShadow: ctx.quality === 'high', impostor: { renderer: ctx.renderer, env: ctx.envMap, lod: ctx.lod }, collideRadius: 0.35 });
+    scatterModel(track, model, lists[k], { chunk: 60, castShadow: ctx.quality === 'high', impostor: { renderer: ctx.renderer, env: ctx.envMap, lod: ctx.lod }, collideRadius: 0.35 });
   }
 
   // --- rocks on steep cut slopes ---

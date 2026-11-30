@@ -170,7 +170,7 @@ export class CarView {
     for (const s of this.headGlowSprites) (s.material as THREE.SpriteMaterial).opacity = on ? 0.85 : 0;
     for (const s of this.tailGlowSprites) (s.material as THREE.SpriteMaterial).opacity = Math.min(1, (on ? 0.35 : 0) + brake * 0.8);
     for (const l of this.headlights) l.intensity = on ? 90 : 0;
-    if (this.tailGlow) this.tailGlow.intensity = tail * 0.6;
+    if (this.tailGlow) this.tailGlow.intensity = tail * 0.25;
   }
 
   /** Sync visuals from physics. `alpha`-interpolated pose is passed in. */

@@ -92,9 +92,9 @@ function impostorMaterial(base: THREE.MeshStandardMaterial, near: { value: numbe
 /** Manages near/far switching for chunked scatter sets. */
 export class LodManager {
   chunks: LodChunk[] = [];
-  nearDist = 80;
-  chunkRadius = 100;
-  readonly nearUniform = { value: 80 };
+  nearDist = 50;
+  chunkRadius = 45;
+  readonly nearUniform = { value: 50 };
   update(cam: THREE.Vector3) {
     this.nearUniform.value = this.nearDist;
     const r = this.nearDist + this.chunkRadius;
@@ -116,7 +116,7 @@ export function scatterModel(track: Track, model: THREE.Object3D, items: Scatter
   collideRadius?: number;
 }) {
   if (!items.length) return;
-  const chunk = opts.chunk ?? 120;
+  const chunk = opts.chunk ?? 60;
   const parts = collectParts(model);
   const imp = opts.impostor ? makeImpostor(opts.impostor.renderer, model, opts.impostor.env) : null;
   const groups = new Map<string, ScatterItem[]>();

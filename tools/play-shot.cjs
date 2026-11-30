@@ -10,6 +10,7 @@ const { chromium } = require('playwright');
   await p.goto('http://localhost:5173/dev/play.html?' + query);
   await p.waitForFunction(() => window.ready, null, { timeout: 180000 });
   await p.evaluate((n) => { window.manual = true; window.stepFrames(n); }, +frames);
+  if (process.env.EVAL) { const r = await p.evaluate(process.env.EVAL); console.log('eval', JSON.stringify(r)); await p.evaluate(() => window.stepFrames(1)); }
   await p.waitForTimeout(300);
   const info = await p.evaluate(() => document.getElementById('info').textContent);
   console.log(info);

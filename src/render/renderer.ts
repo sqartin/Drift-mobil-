@@ -66,7 +66,7 @@ export class Renderer {
     if (this.sun.shadow.mapSize.x !== sz) { this.sun.shadow.mapSize.set(sz, sz); this.sun.shadow.map?.dispose(); (this.sun.shadow as any).map = null; }
     const pool = s.quality === 'low' ? 2 : s.quality === 'medium' ? 4 : 6;
     while (this.lightPool.length > pool) { const l = this.lightPool.pop()!; this.scene.remove(l); }
-    while (this.lightPool.length < pool) { const l = new THREE.PointLight(0xffc080, 0, 30, 1.6); this.lightPool.push(l); this.scene.add(l); }
+    while (this.lightPool.length < pool) { const l = new THREE.PointLight(0xffc080, 0, 30, 2); this.lightPool.push(l); this.scene.add(l); }
     this.buildComposer(s);
     this.resize();
     // materials need recompilation when shadow settings change
@@ -125,7 +125,7 @@ export class Renderer {
     this.envMap = pm.texture;
     this.scene.environment = pm.texture;
     this.scene.environmentIntensity = env.hdriIntensity;
-    if (env.background === 'hdri') { this.scene.background = hdr; this.scene.backgroundIntensity = env.hdriIntensity * (env.time === 'night' ? 1.4 : 1); this.scene.backgroundBlurriness = env.bgBlur; }
+    if (env.background === 'hdri') { this.scene.background = hdr; this.scene.backgroundIntensity = env.time === 'night' ? env.hdriIntensity * 0.5 : env.hdriIntensity; this.scene.backgroundBlurriness = env.bgBlur; }
     else this.scene.background = new THREE.Color(env.bgColor);
     this.scene.fog = new THREE.FogExp2(env.fogColor, env.fogDensity);
     this.sun.color.set(env.sunColor); this.sun.intensity = env.sunIntensity;

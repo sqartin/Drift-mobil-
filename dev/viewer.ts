@@ -10,12 +10,12 @@ r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x6a7078);
 scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture;
 const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 100);
-const views: Record<string, [number, number, number]> = { side: [9, 1.5, 0], front: [0, 1.2, 10], back: [0, 1.2, -10], q: [6, 3, 7], top: [0, 12, 0.01], under: [5, -2, 4] };
-cam.position.set(...views[view]); cam.lookAt(0, 0.6, 0);
+const views: Record<string, [number, number, number]> = { far: [14, 6, 14], tall: [22, 7, 0.01], side: [9, 1.5, 0], front: [0, 1.2, 10], back: [0, 1.2, -10], q: [6, 3, 7], top: [0, 12, 0.01], under: [5, -2, 4] };
+cam.position.set(...views[view]); cam.lookAt(0, +(q.get('ly') || 0.6), 0);
 scene.add(new THREE.GridHelper(10, 20));
 // arrow for +Z
 scene.add(new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 2, 0), 2, 0xff0000));
-new GLTFLoader().load(q.get("raw") ? `/_raw/${car}.glb` : `/cars/${car}.glb`, (g) => {
+new GLTFLoader().load(q.get("url") ? "/" + q.get("url") : q.get("raw") ? `/_raw/${car}.glb` : `/cars/${car}.glb`, (g) => {
   scene.add(g.scene);
   const mats: string[] = [];
   g.scene.traverse((o: any) => {
