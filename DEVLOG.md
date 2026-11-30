@@ -171,6 +171,21 @@ multipliers are gone, so the peak lateral grip is now a realistic ~1 g (v1.5 fak
 6.0–7.8 s with aids (5.6–7.4 s without). `src/sim/handling.test.ts` turns the acceptance criteria into tests (21 tests pass). Physics step
 cost unchanged (2.3 µs/step).
 
+## Playtest round 5 (player: "still slides like it's on oil - make it normal car physics, like DRIFT86")
+- The v1.6 tyres were road tyres: ~1 g peak, a soft slip curve (peak at 7-8 deg) and long relaxation lengths,
+  so the car felt floaty. Now crisp performance tyres (still the same tyre model): μ 1.38-1.43 front /
+  1.48-1.55 rear (rear grippier = stable at the limit), peak slip 4.6-5.8 deg, 90 % of grip kept when sliding,
+  relaxation 0.15 / 0.2 m. Steering range and the braking assist's corner speed follow the new grip.
+- To still drift with grippy rears, the drift aid uses the real technique: a **clutch kick** (dip the clutch,
+  revs flare, drop it). The clutch model now slips through friction when it is let out instead of snapping the
+  engine to wheel speed. The drift governor uses the actual rate of change of the slide angle (it used yaw
+  rate, which in a steady drift is the car's turning, and so cut power for no reason). No kickdown mid-slide.
+- Glancing wall hits yaw the car less in assisted mode.
+- Measured: steady cornering 1.13-1.18 g at 1-2 deg slip, full-gas cornering 1.16-1.31 g at 1-3 deg slip
+  (real car geometry, feel rig); full input at 100 km/h + trail braking 1.2-1.56 g, rear slip <= 5.5 deg,
+  no wheel lift; full swipe at 80 km/h with gas held peaks at 2-7 deg; 0-100 km/h 4.8-7.4 s; E-BRAKE drifts held
+  at 22-31 deg on all five cars with no spins (`perf/physics-after.txt`, 21 tests pass).
+
 ## Known limitations / next steps
 - **Real-device FPS not yet measured**: the container renders with SwiftShader (CPU), so frame rates here
   are meaningless. Test on target phones and tune the presets (render scale and tree density are the

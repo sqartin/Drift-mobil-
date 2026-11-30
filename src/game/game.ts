@@ -30,7 +30,7 @@ export interface HudState {
 
 /** lateral acceleration the braking assist / guide line plan corners with: the tyres give ~1.0 g on
  *  the physics test track, minus a margin for camber, bumps and a touch player's line */
-const CORNER_ACC = 0.9 * 9.81;
+const CORNER_ACC = 1.15 * 9.81;
 
 export class Game {
   vehicle!: Vehicle;
@@ -165,7 +165,7 @@ export class Game {
     const dt = Math.min(dtReal, 0.1);
     const v = this.vehicle;
     if (!this.paused) {
-      const inp = this.input.update(dt, v.rearSlip, v.speed, v.spec.maxSteer * Math.PI / 180, v.frontTravel, v.yawRate);
+      const inp = this.input.update(dt, v.rearSlip, v.speed, v.spec.maxSteer * Math.PI / 180, v.frontTravel, v.slipRate);
       if (this.input.camera) this.cycleCamera();
       if (this.input.reset) this.respawn();
       if (this.input.lights) this.lightsOn = !this.lightsOn;

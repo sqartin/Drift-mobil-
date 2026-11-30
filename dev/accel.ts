@@ -21,7 +21,7 @@ for (const spec of CAR_SPECS) {
   for (let i = 0; i < 240 * 25; i++) {
     const time = i * DT;
     input.touch.throttle = time > 0.5 ? 1 : 0;
-    const inp = input.update(DT, v.rearSlip, v.speed, spec.maxSteer * Math.PI / 180, v.frontTravel, v.yawRate);
+    const inp = input.update(DT, v.rearSlip, v.speed, spec.maxSteer * Math.PI / 180, v.frontTravel, v.slipRate);
     // same launch assist as Game
     const sr = Math.max(v.wheels[2].slipRatio, v.wheels[3].slipRatio);
     const launching = Math.abs(v.speed) < 13 && Math.abs(v.slipAngle) < 0.12 && v.gear === 1 && !v.clutchSlip;

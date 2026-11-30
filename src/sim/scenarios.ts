@@ -57,7 +57,7 @@ function run(v: Vehicle, world: PhysicsWorld, secs: number, drive: Drive, each?:
   for (let i = 0; i < secs * 240; i++) {
     const t = i * DT;
     drive(t, v, im.touch);
-    const inp = im.update(DT, v.rearSlip, v.speed, lock, v.frontTravel, v.yawRate);
+    const inp = im.update(DT, v.rearSlip, v.speed, lock, v.frontTravel, v.slipRate);
     v.step(DT, inp, world);
     each?.(t, v, inp);
     TRACE?.(t, v, inp);
@@ -135,7 +135,7 @@ export function runScenarios(spec: CarSpec, opts: { assists: boolean; only?: str
   // 7-9. handbrake initiation -> countersteer hold with throttle taps -> recovery
   launchAt(v, 70, 2);
   { let at1s = 0, spun = false, sum = 0, sq = 0, n = 0, recover = -1;
-    const target = 0.6; let foot = 0.6;
+    const target = 0.6; let foot = 0.6, kick = 0, kickCool = 0;
     run(v, flat, 9, tick((t, c, tc) => {
       const b = c.rearSlip;
       if (t < 0.6) { tc.handbrake = t > 0.1 ? 1 : 0; tc.steer = 0.7; tc.throttle = 0.6; }
@@ -149,7 +149,7 @@ export function runScenarios(spec: CarSpec, opts: { assists: boolean; only?: str
           // skilled sim driver (analog controls): countersteers to the front axle's travel direction plus
           // the front tyres' working slip toward the corner, more countersteer when over-rotating, and
           // modulates wheelspin with the throttle (angle beyond target / growing -> less spin)
-          const grow = Math.sign(b) * -c.yawRate;
+          const grow = Math.sign(b) * c.slipRate;
           const err = Math.abs(b) - target + grow * 0.22;
           const into = -Math.sign(b) * 0.11 * Math.max(-1.5, 1 - Math.max(0, err) * 3);
           tc.steer = Math.max(-1, Math.min(1, (c.frontTravel + into) / (c.spec.maxSteer * Math.PI / 180)));
@@ -157,8 +157,11 @@ export function runScenarios(spec: CarSpec, opts: { assists: boolean; only?: str
           const srT = Math.max(0.05, Math.min(0.9, 0.4 - err * 1.6));
           foot += (Math.max(0, Math.min(1, 0.55 + (srT - sr) * 2.5)) - foot) * Math.min(1, DT * 8);
           tc.throttle = foot;
+          // clutch kick when the angle dies with the power already on
+          if (kick > 0) { kick -= DT; tc.clutch = 1; tc.throttle = 1; } else { tc.clutch = 0; kickCool -= DT; }
+          if (kick <= 0 && kickCool <= 0 && grow < -0.2 && Math.abs(b) < 0.65 && foot > 0.8) { kick = 0.12; kickCool = 0.6; }
         }
-      } else { tc.throttle = 0; tc.steer = 0; }
+      } else { tc.throttle = 0; tc.steer = 0; tc.clutch = 0; }
     }), (t, c) => {
       const ab = Math.abs(c.rearSlip);
       if (Math.abs(t - 1.0) < DT) at1s = ab;

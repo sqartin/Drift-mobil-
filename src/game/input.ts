@@ -48,9 +48,9 @@ export class InputManager {
   /**
    * Produce vehicle input. `slipAngle` = rear-axle slip angle (rad, + = sliding left; detects a slide),
    * `travelAngle` = front-axle direction of travel relative to the car (rad; countersteer target),
-   * `yawRate` (rad/s), `speed` (m/s); `lockRad` is the car's steering lock.
+   * `slipRate` (rad/s, rate of change of the slide angle), `speed` (m/s); `lockRad` is the car's steering lock.
    */
-  update(dt: number, slipAngle: number, speed: number, lockRad: number, travelAngle = slipAngle, yawRate = 0): VehicleInput {
+  update(dt: number, slipAngle: number, speed: number, lockRad: number, travelAngle = slipAngle, slipRate = 0): VehicleInput {
     const s = settings();
     const k = this.keys;
     const gp = this.gamepad();
@@ -96,7 +96,7 @@ export class InputManager {
     const assist = s.steerAssist;
     if (assist > 0) {
       const v = Math.max(3, Math.abs(speed));
-      const range = Math.min(lockRad, 2.5 * 9.81 * 1.15 / (v * v) + 0.14);
+      const range = Math.min(lockRad, 2.5 * 9.81 * 1.4 / (v * v) + 0.11);
       const ab = speed > 1 ? Math.abs(slipAngle) : 0;
       const travel = speed > 1 ? travelAngle : 0;
       const slide = Math.min(1, Math.max(0, (ab - 0.07) / 0.12));
@@ -106,7 +106,7 @@ export class InputManager {
       // working slip angle toward the corner (that front force is what holds a drift's balance; zero
       // input keeps the drift, steering away straightens the car, steering in adds angle)
       // over-rotation (angle beyond ~35 deg or growing fast) turns it into extra countersteer
-      const grow = Math.sign(slipAngle) * -yawRate;
+      const grow = Math.sign(slipAngle) * slipRate;
       const over = Math.max(0, ab - 0.6 + grow * 0.22);
       const into = -Math.sign(slipAngle) * 0.11 * Math.max(-1.5, 1 - over * 3);
       const beta = travel + into * sw;

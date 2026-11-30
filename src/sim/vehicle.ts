@@ -139,6 +139,7 @@ export class Vehicle {
    *  mode traction control and stability braking stand back and only an angle governor trims throttle. */
   driftLatch = 0;
   private tcsGain = 1;
+  private kickT = 0; private kickCool = 0;
   /** aid-processed controls actually fed to the car this step (telemetry / HUD) */
   readonly aidInput: VehicleInput = { throttle: 0, brake: 0, handbrake: 0, steer: 0, shiftUp: false, shiftDown: false, clutch: 0 };
   /** carrier (average rear wheel) speed, rad/s */
@@ -155,7 +156,9 @@ export class Vehicle {
   readonly localVel = new Vector3();
   slipAngle = 0;           // body slip angle at the CG (rad), + = velocity points left of the nose
   rearSlip = 0;            // slip angle of the rear axle (rad): the "drift angle" (no geometric part)
-  frontTravel = 0;         // direction of travel of the front axle relative to the car (rad)
+  frontTravel = 0;
+  /** d(rearSlip)/dt, filtered (rad/s): how fast the slide angle is changing */
+  slipRate = 0;         // direction of travel of the front axle relative to the car (rad)
   yawRate = 0;
   steerAngle = 0;          // rad at road wheel (center)
   airborne = false;
@@ -205,7 +208,7 @@ export class Vehicle {
     this.quaternion.setFromAxisAngle(_v1.set(0, 1, 0), heading);
     this.velocity.set(0, 0, 0); this.angVel.set(0, 0, 0);
     this.engineOmega = this.spec.idleRpm * Math.PI / 30;
-    this.gear = 1; this.pendingGear = 1; this.shiftTimer = 0; this.boost = 0; this.driftLatch = 0; this.tcsGain = 1;
+    this.gear = 1; this.pendingGear = 1; this.shiftTimer = 0; this.boost = 0; this.driftLatch = 0; this.tcsGain = 1; this.kickT = 0; this.kickCool = 0;
     for (const w of this.wheels) { w.omega = 0; w.slipRatio = 0; w.tanSlip = 0; w.compression = w.prevCompression = w.staticComp; w.compRate = 0; w.contact = false; w.absFactor = 1; w.aidBrake = 0; }
   }
 
@@ -342,7 +345,7 @@ export class Vehicle {
       const absVx = Math.abs(vx);
       const wheelV = w.omega * w.radius;
       // relaxation-length transient slip (stable at standstill)
-      const relaxL = 0.2, relaxY = 0.32;
+      const relaxL = 0.15, relaxY = 0.2;
       w.slipRatio += ((wheelV - vx) - absVx * w.slipRatio) / relaxL * dt;
       w.tanSlip += (vy - absVx * w.tanSlip) / relaxY * dt;
       w.slipRatio = Math.max(-1.5, Math.min(6, w.slipRatio));
@@ -417,7 +420,7 @@ export class Vehicle {
 
     this.collideBody(world, dt);
     this.antiTip(dt);
-    this.updateTelemetry();
+    this.updateTelemetry(dt);
     void _m3; void _wn;
   }
 
@@ -482,7 +485,7 @@ export class Vehicle {
           const thresh = input.brake > 0.2 ? spec.redline * 0.62 : spec.redline * 0.45;
           if (rpmLower < thresh && coupledRpm < spec.redline * 0.5) this.requestGear(this.gear - 1);
           // kickdown: full throttle well below the power band drops a gear if it lands safely under redline
-          else if (this.pedal > 0.9 && rpm < spec.redline * 0.5 && rpmLower < spec.redline * 0.82 && this.shiftCooldown <= 0) { this.requestGear(this.gear - 1); this.shiftCooldown = 1.2; }
+          else if (this.pedal > 0.9 && Math.abs(this.rearSlip) < 0.15 && rpm < spec.redline * 0.5 && rpmLower < spec.redline * 0.82 && this.shiftCooldown <= 0) { this.requestGear(this.gear - 1); this.shiftCooldown = 1.2; }
         }
       }
       // reverse handling: hold brake when (nearly) stopped -> reverse; throttle when stopped in reverse -> 1st
@@ -557,13 +560,16 @@ export class Vehicle {
     if (G === 0 || clutchIn < 0.05) {
       // neutral / shifting / clutch pressed: engine free-revving
       this.engineOmega += this.engineTorqueOut / spec.engineInertia * dt;
+      // a pressed clutch in gear counts as slipping, so letting it out engages through friction (clutch kick)
+      if (G !== 0) this.clutchSlip = true;
     } else {
       const coupled = wc * G; // engine speed if locked
       // auto clutch: slips at launch (holding launch rpm) or when the handbrake is pulled hard
       const launchW = idleW * (1.3 + 2.6 * this.throttleApplied);
       const hbSlip = input.handbrake > 0.5;
       const lowGear = this.gear === 1 || this.gear === -1;
-      const stillSyncing = this.clutchWasSlipping && Math.abs(this.engineOmega - coupled) > 12 && Math.abs(coupled) < launchW * 1.6;
+      // a slipping clutch keeps slipping until engine and gearbox speeds meet (also after a clutch kick)
+      const stillSyncing = this.clutchWasSlipping && Math.abs(this.engineOmega - coupled) > 12;
       const launching = lowGear && this.throttleApplied > 0.3;
       const slipUntil = launching ? launchW * 0.85 : idleW * 1.6;
       const mustSlip = (Math.abs(coupled) < slipUntil && (lowGear || coupled < idleW)) || stillSyncing || hbSlip || clutchIn < 0.95;
@@ -572,7 +578,7 @@ export class Vehicle {
         const cap = (torqueAt(spec, spec.redline * 0.7) * 1.6) * clutchIn * (hbSlip ? 0.15 : 1);
         const slip = this.engineOmega - coupled;
         let Tc: number;
-        if (slip > 0 && !hbSlip && clutchIn >= 0.95) {
+        if (slip > 0 && !hbSlip && clutchIn >= 0.95 && Math.abs(coupled) < launchW * 1.6) {
           // auto launch clutch: hold the engine at the launch rpm (driver feathering the clutch)
           Tc = this.engineTorqueOut + (this.engineOmega - launchW * 0.75) * 8;
           const rearLoad = Math.max(rl.load + rr.load, spec.mass * GRAV * (1 - spec.frontWeight));
@@ -634,6 +640,7 @@ export class Vehicle {
    */
   private driverAids(raw: VehicleInput, dt: number): VehicleInput {
     const o = this.aidInput;
+    this.kickT -= dt; this.kickCool -= dt;
     o.throttle = raw.throttle; o.brake = raw.brake; o.handbrake = raw.handbrake; o.steer = raw.steer;
     o.shiftUp = raw.shiftUp; o.shiftDown = raw.shiftDown; o.clutch = raw.clutch;
     const W = this.wheels;
@@ -676,16 +683,24 @@ export class Vehicle {
         // slide angle (beyond ~35 deg, or growing fast) lowers the rear slip target so the tyres regain
         // side grip; a collapsing angle raises it so the rear keeps sliding. Throttle then follows the
         // slip error - revs stay up instead of dropping off boost.
-        const yawGrow = Math.sign(beta) * -this.yawRate; // rad/s, > 0 while the slide angle grows
+        const yawGrow = Math.sign(beta) * this.slipRate; // rad/s, > 0 while the slide angle grows
         const err = ab - 0.6 + yawGrow * 0.22;
         const srAvg = (W[2].slipRatio + W[3].slipRatio) / 2;
         const srT = Math.max(0.05, Math.min(0.9, 0.4 - err * 1.6));
         gain = Math.max(0, Math.min(1, 0.55 + (srT - srAvg) * 2.5));
+        // clutch kick: the rear has regripped and the angle is dying - dip the clutch, let the revs flare and
+        // drop it again; the slipping clutch spins the rear tyres back up (the real drift technique)
+        // (power already full but the slide angle is shrinking, or the rear has fully regripped)
+        const dying = yawGrow < -0.2 && ab < 0.65 && this.tcsGain > 0.8;
+        if (this.kickCool <= 0 && raw.throttle > 0.5 && (dying || (srAvg < 0.12 && err < -0.08)) && v > 7 && this.rpm < this.spec.redline * 0.85) {
+          this.kickT = 0.15; this.kickCool = 0.65;
+        }
       }
     }
     // smooth (actuator rate) and apply
     this.tcsGain += (gain - this.tcsGain) * Math.min(1, dt * (gain < this.tcsGain ? 25 : 6));
     o.throttle = raw.throttle * (1 - a + a * this.tcsGain);
+    if (this.kickT > 0) { o.clutch = Math.max(o.clutch, a); o.throttle = raw.throttle; }
     // stability braking (not in drift mode, not while the player is braking hard)
     if (!drift && v > 8 && ab > 0.05 && raw.brake < 0.5) {
       const k = Math.min(1, (ab - 0.05) / 0.15);
@@ -743,7 +758,7 @@ export class Vehicle {
       _v1.set(0, 1, 0).applyQuaternion(this.quaternion);
       const yawPart = _v3.dot(_v1);
       // wall hits only yaw the car (rails are at bumper height; roll/pitch kicks tipped cars over)
-      this.angVel.addScaledVector(_v1, yawPart * (1 - 0.65 * this.arcade));
+      this.angVel.addScaledVector(_v1, yawPart * (1 - 0.85 * this.arcade));
       if (-vn > this.lastImpact) this.lastImpact = -vn;
     }
     // chassis vs ground (rollover / bottoming): only needed when the car isn't sitting normally on four
@@ -783,7 +798,7 @@ export class Vehicle {
     void dt;
   }
 
-  private updateTelemetry() {
+  private updateTelemetry(dt: number) {
     _carFwd.set(0, 0, 1).applyQuaternion(this.quaternion);
     _v1.copy(this.velocity).applyQuaternion(_q.copy(this.quaternion).invert());
     this.localVel.copy(_v1);
@@ -795,9 +810,11 @@ export class Vehicle {
     if (planar > 1.5) {
       const vz = Math.abs(_v1.z), sg = Math.sign(_v1.z || 1);
       const zr = this.wheels[2].mount.z - this.cgLocal.z, zf = this.wheels[0].mount.z - this.cgLocal.z;
+      const prev = this.rearSlip;
       this.rearSlip = Math.atan2(_v1.x + this.yawRate * zr, vz) * sg;
+      this.slipRate += ((this.rearSlip - prev) / dt - this.slipRate) * 0.08;
       this.frontTravel = Math.atan2(_v1.x + this.yawRate * zf, vz) * sg;
-    } else this.rearSlip = this.frontTravel = 0;
+    } else this.rearSlip = this.frontTravel = this.slipRate = 0;
     this.airborne = this.groundedWheels === 0;
   }
 

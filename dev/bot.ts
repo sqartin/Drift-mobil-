@@ -19,7 +19,7 @@ const mode = q.get('mode') || 'lap';     // lap | accel
 const style = q.get('style') || 'smooth'; // smooth | twitchy (over-steers like a nervous touch player)
 const path = game.track.path;
 let idx = 0, progress = 0, offTime = 0, wallHits = 0, spins = 0, respawns = 0, maxKmh = 0, t100 = -1;
-let lastWall = false, spun = false, driftT = 0, maxBeta = 0;
+let sinceWall = 99; let lastWall = false, spun = false, driftT = 0, maxBeta = 0;
 const res: any = {};
 let first = true;
 function nearest(p: THREE.Vector3) {
@@ -64,6 +64,8 @@ for (let f = 0; f < secs * fps; f++) {
   if (car.wallContact && !lastWall) { wallHits++; if (q.get('walllog') && path.length) { const a = path[idx], b = path[(idx + 3) % path.length], c = path[(idx + 6) % path.length]; const h1 = Math.atan2(b.x - a.x, b.z - a.z), h2 = Math.atan2(c.x - b.x, c.z - b.z); let d = h2 - h1; while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283; const tx = b.x - a.x, tz = b.z - a.z, L = Math.hypot(tx, tz); const lat = ((car.position.x - a.x) * tz - (car.position.z - a.z) * tx) / L; console.log('L W t', (f * dt).toFixed(1), 'kmh', kmh.toFixed(0), 'R', (12 / Math.max(1e-3, Math.abs(d))).toFixed(0), 'lat', lat.toFixed(1), 'beta', (car.slipAngle * 57.3).toFixed(0), 'brake', input.touch.brake, 'thrApplied', car.throttleApplied.toFixed(2)); } } lastWall = car.wallContact;
   const beta = Math.abs(car.slipAngle);
   if (beta > 1.6 && !spun) { spins++; spun = true; }
+  if (q.get('slidelog') && beta > 0.25 && kmh > 25 && f % 6 === 0) console.log('L S t', (f * dt).toFixed(2), 'kmh', kmh.toFixed(0), 'cg', (car.slipAngle * 57.3).toFixed(0), 'rear', (car.rearSlip * 57.3).toFixed(0), 'wall', car.wallContact, 'sinceWall', sinceWall.toFixed(2), 'hb', input.touch.handbrake, 'steer', input.touch.steer.toFixed(2), 'wa', (car.steerAngle * 57.3).toFixed(0), 'thr', car.aidInput.throttle.toFixed(2), 'g', car.gear, 'ground', car.groundedWheels);
+  sinceWall = car.wallContact ? 0 : sinceWall + dt;
   if (beta > 0.25 && kmh > 25) driftT += dt; maxBeta = Math.max(maxBeta, beta); if (beta < 0.5) spun = false;
   if (q.get('trace') && f % fps === 0 && path.length) { const a = path[idx], b = path[(idx + 1) % path.length]; const tx = b.x - a.x, tz = b.z - a.z, L = Math.hypot(tx, tz); const lat = ((car.position.x - a.x) * tz - (car.position.z - a.z) * tx) / L; const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(car.quaternion); const relH = (Math.atan2(fwd.x, fwd.z) - Math.atan2(tx, tz)) * 57.3; console.log('L', (f * dt).toFixed(0), 'idx', idx, 'lat', lat.toFixed(2), 'relHeading', ((relH + 540) % 360 - 180).toFixed(0), 'kmh', kmh.toFixed(0), 'steerIn', input.touch.steer.toFixed(2), 'steerOut', car.steerAngle.toFixed(2), 'wall', car.wallContact); }
   if (q.get('trace') && f % fps === 0) console.log('T', (f * dt).toFixed(0), 'kmh', kmh.toFixed(1), 'g', car.gear, 'rpm', car.rpm.toFixed(0), 'thr', car.throttleApplied.toFixed(2), 'clutchSlip', car.clutchSlip, 'contacts', car.wheels.map((w) => w.contact ? 1 : 0).join(''), 'wall', car.wallContact, 'y', car.position.y.toFixed(1), 'pitch', (Math.asin(new THREE.Vector3(0, 0, 1).applyQuaternion(car.quaternion).y) * 57.3).toFixed(1), 'slipR', car.wheels[2].slipRatio.toFixed(2), 'load', car.wheels.map((w) => w.load.toFixed(0)).join('/'), 'surf', car.wheels.map((w) => w.surface).join(''));
