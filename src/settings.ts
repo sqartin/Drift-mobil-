@@ -1,6 +1,7 @@
 // Persistent player settings (localStorage, failure-tolerant).
 
-export type QualityLevel = 'low' | 'medium' | 'high';
+import { PRESETS, detectPreset, QualityLevel } from './render/presets';
+export type { QualityLevel };
 export type SteeringMode = 'wheel' | 'buttons' | 'tilt';
 export type CameraMode = 'chase' | 'close' | 'hood' | 'cockpit';
 
@@ -47,11 +48,8 @@ export const DEFAULTS: Settings = {
   car: 's15', map: 'touge', paints: {}, rims: {}, liveries: {}, best: {},
 };
 
-export const QUALITY_PRESETS: Record<QualityLevel, Partial<Settings>> = {
-  low: { resolutionScale: 0.65, shadows: false, postFx: false, motionBlur: false, ao: false },
-  medium: { resolutionScale: 0.85, shadows: true, postFx: true, motionBlur: false, ao: false },
-  high: { resolutionScale: 1, shadows: true, postFx: true, motionBlur: true, ao: true },
-};
+/** user-facing toggles each preset sets (the rest of the preset is read from render/presets.ts) */
+export const QUALITY_PRESETS = Object.fromEntries(Object.entries(PRESETS).map(([k, p]) => [k, { resolutionScale: p.resolutionScale, shadows: p.shadows, postFx: p.postFx, motionBlur: p.motionBlur, ao: p.ao }])) as Record<QualityLevel, Partial<Settings>>;
 
 const KEY = 'touge-drift-settings-v3';
 let current: Settings = load();
@@ -68,9 +66,9 @@ function load(): Settings {
     if (!localStorage.getItem(KEY)) {
       const cores = navigator.hardwareConcurrency || 4;
       const mem = (navigator as any).deviceMemory || 4;
-      const touch = matchMedia('(pointer: coarse)').matches;
-      const q: QualityLevel = touch ? (cores >= 8 && mem >= 6 ? 'medium' : 'low') : cores >= 8 ? 'high' : 'medium';
+      const q = detectPreset().level;
       s = { ...s, quality: q, ...QUALITY_PRESETS[q] };
+      void cores; void mem;
     }
   } catch { /* ignore */ }
   return s;

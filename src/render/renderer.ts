@@ -1,10 +1,11 @@
 // Renderer, lighting rig, post-processing and quality management.
 import * as THREE from 'three';
 import {
-  EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, VignetteEffect, ToneMappingEffect, ToneMappingMode, Effect, BlendFunction,
+  EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, FXAAEffect, VignetteEffect, ToneMappingEffect, ToneMappingMode, Effect, BlendFunction,
 } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
-import { settings, Settings, updateSettings } from '../settings';
+import { settings, Settings, updateSettings, QUALITY_PRESETS } from '../settings';
+import { preset } from './presets';
 import type { Track, TrackEnv } from '../world/track';
 import { loadHDR } from './assets';
 
@@ -24,6 +25,25 @@ class SpeedBlurEffect extends Effect {
       }`, { uniforms: new Map([['strength', new THREE.Uniform(0)]]), blendFunction: BlendFunction.NORMAL });
   }
   set strength(v: number) { this.uniforms.get('strength')!.value = v; }
+}
+
+/** Contrast-adaptive sharpening (CAS, the sharpening half of AMD FSR 1): restores detail when the scene is
+ *  rendered below native resolution and upscaled. One 5-tap pass. */
+class SharpenEffect extends Effect {
+  constructor() {
+    super('CAS', `
+      uniform float sharpness;
+      void mainImage(const in vec4 c, const in vec2 uv, out vec4 outputColor) {
+        vec3 b = texture2D(inputBuffer, uv + vec2(0.0, -texelSize.y)).rgb;
+        vec3 d = texture2D(inputBuffer, uv + vec2(-texelSize.x, 0.0)).rgb;
+        vec3 f = texture2D(inputBuffer, uv + vec2(texelSize.x, 0.0)).rgb;
+        vec3 h = texture2D(inputBuffer, uv + vec2(0.0, texelSize.y)).rgb;
+        vec3 mn = min(c.rgb, min(min(b, d), min(f, h))), mx = max(c.rgb, max(max(b, d), max(f, h)));
+        vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, 1e-4), 0.0, 1.0));
+        vec3 w = -amp * mix(0.125, 0.2, sharpness);
+        outputColor = vec4(clamp((c.rgb + (b + d + f + h) * w) / (1.0 + 4.0 * w), 0.0, 1.0), c.a);
+      }`, { uniforms: new Map([['sharpness', new THREE.Uniform(0.6)]]) });
+  }
 }
 
 export class Renderer {
@@ -75,7 +95,7 @@ export class Renderer {
     } else if (this.adaptSteps === 3) {
       this.adaptSteps++;
       const s = settings();
-      if (s.postFx || s.shadows) { updateSettings({ postFx: false, shadows: false, quality: 'low' }); this.applySettings(settings()); }
+      if (s.quality !== 'low') { updateSettings({ quality: 'low', ...QUALITY_PRESETS.low }); this.applySettings(settings()); }
     }
     this.frameAvg = target; // re-measure after a change
   }
@@ -100,15 +120,17 @@ export class Renderer {
 
   applySettings(s: Settings) {
     // absolute pixel-ratio caps: phones have 2.5-3.5x displays that would cost 6-10x the pixels
-    const cap = s.quality === 'low' ? 1 : s.quality === 'medium' ? 1.35 : 2;
+    const P = preset(s.quality);
+    const cap = P.pixelRatioCap;
+    this.camera.far = P.drawDistance; this.camera.updateProjectionMatrix();
     this.basePixelRatio = Math.min(window.devicePixelRatio || 1, cap) * s.resolutionScale;
     this.dynScale = 1;
     this.renderer.setPixelRatio(this.basePixelRatio);
     this.renderer.shadowMap.enabled = s.shadows;
     this.sun.castShadow = s.shadows;
-    const sz = s.quality === 'high' ? 2048 : 1024;
+    const sz = P.shadowMapSize;
     if (this.sun.shadow.mapSize.x !== sz) { this.sun.shadow.mapSize.set(sz, sz); this.sun.shadow.map?.dispose(); (this.sun.shadow as any).map = null; }
-    const pool = s.quality === 'low' ? 2 : s.quality === 'medium' ? 4 : 6;
+    const pool = P.lightPool;
     while (this.lightPool.length > pool) { const l = this.lightPool.pop()!; this.scene.remove(l); }
     while (this.lightPool.length < pool) { const l = new THREE.PointLight(0xffc080, 0, 30, 2); this.lightPool.push(l); this.scene.add(l); }
     this.buildComposer(s);
@@ -125,7 +147,8 @@ export class Renderer {
       return;
     }
     this.renderer.toneMapping = THREE.NoToneMapping;
-    const composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
+    const P = preset(s.quality);
+    const composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: P.aa === 'smaa+msaa' ? Math.min(4, this.renderer.capabilities.maxSamples) : 0 });
     composer.addPass(new RenderPass(this.scene, this.camera));
     if (s.ao) {
       try {
@@ -135,12 +158,16 @@ export class Renderer {
         composer.addPass(ao); this.ao = ao;
       } catch (e) { console.warn('AO unavailable', e); }
     }
-    this.bloom = new BloomEffect({ intensity: this.env?.bloom ?? 0.5, luminanceThreshold: 0.85, luminanceSmoothing: 0.25, mipmapBlur: true, radius: 0.65 });
+    this.bloom = new BloomEffect({ intensity: this.env?.bloom ?? 0.5, luminanceThreshold: 0.85, luminanceSmoothing: 0.25, mipmapBlur: true, radius: 0.65, resolutionScale: P.bloomRes });
     const effects: Effect[] = [this.bloom];
     if (s.motionBlur) { this.speedBlur = new SpeedBlurEffect(); effects.push(this.speedBlur); }
     effects.push(new VignetteEffect({ darkness: 0.42, offset: 0.32 }));
     effects.push(new ToneMappingEffect({ mode: ToneMappingMode.AGX }));
-    if (s.quality === 'high') effects.push(new SMAAEffect());
+    // AA last: FXAA (cheapest) on medium, SMAA on high/ultra (+MSAA on ultra via composer multisampling)
+    // upscaling: sharpen when rendering below native resolution
+    if (s.resolutionScale < 0.99 || P.pixelRatioCap < (window.devicePixelRatio || 1)) effects.push(new SharpenEffect());
+    if (P.aa === 'fxaa') effects.push(new FXAAEffect());
+    else if (P.aa !== 'none') effects.push(new SMAAEffect());
     composer.addPass(new EffectPass(this.camera, ...effects));
     this.composer = composer;
   }
@@ -179,6 +206,17 @@ export class Renderer {
     if (this.bloom) this.bloom.intensity = env.bloom;
   }
 
+  /** free the PMREM environment and HDR background when leaving a course */
+  clearEnv() {
+    this.envMap?.dispose(); this.envMap = null;
+    this.scene.environment = null;
+    if ((this.scene.background as any)?.isTexture) (this.scene.background as THREE.Texture).dispose();
+    this.scene.background = null; this.env = null;
+    // render lists keep the last frame's render items (i.e. the whole old world) alive until the scene is
+    // rendered again; drop them so the course can be garbage-collected right away
+    this.renderer.renderLists.dispose();
+  }
+
   /** Keep the shadow frustum tight around the focus point; move light pool to nearest lamps. */
   update(focus: THREE.Vector3, dt: number, speed: number) {
     const env = this.env;
@@ -187,7 +225,7 @@ export class Renderer {
       this.sun.position.copy(focus).addScaledVector(d, 80);
       this.sun.target.position.copy(focus);
       const cam = this.sun.shadow.camera;
-      const ext = settings().quality === 'high' ? 34 : 26;
+      const ext = preset(settings().quality).shadowExtent;
       if (cam.right !== ext) { cam.left = -ext; cam.right = ext; cam.top = ext; cam.bottom = -ext; cam.near = 1; cam.far = 220; cam.updateProjectionMatrix(); }
       // texel snapping to reduce shimmering
       const texel = (ext * 2) / this.sun.shadow.mapSize.x;
@@ -218,6 +256,8 @@ export class Renderer {
   }
 
   render() {
+    // count the whole frame (shadow + scene + post passes) in renderer.info
+    this.renderer.info.autoReset = false; this.renderer.info.reset();
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
   }

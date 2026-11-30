@@ -2,6 +2,9 @@
 import { CAR_SPECS, specById } from '../sim/specs';
 import { MAPS } from '../world/maps';
 import { RIM_FINISHES } from '../game/carView';
+import { detectPreset } from '../render/presets';
+let _gpu: { level: string; gpu: string } | null = null;
+const gpuInfo = () => (_gpu ??= detectPreset());
 import { settings, updateSettings, QUALITY_PRESETS, Settings, QualityLevel } from '../settings';
 import envCredits from '../../public/env/credits.json';
 import audioCredits from '../../public/audio/credits.json';
@@ -259,7 +262,7 @@ export class Menus {
         rows.push(`<div class="row"><div><label>Keyboard / gamepad</label><div class="hint">W/S or ↑/↓ gas · brake/reverse, A/D steer, Space handbrake, Shift clutch kick, E/Q shift, V camera, R reset, L lights, Esc pause. Gamepad: RT/LT, stick, A handbrake, LB/RB shift.</div></div></div>`);
         break;
       case 'graphics':
-        seg('quality', 'Preset', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'Applies all options below');
+        seg('quality', 'Preset', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], 'Shadows, AA, textures, draw distance, trees, particles. Applies on the next course load');
         slider('resolutionScale', 'Render scale', 0.5, 1, 0.05, 'Lower = faster on high-DPI phones');
         toggle('adaptiveRes', 'Adaptive resolution', 'Lowers resolution automatically when the frame rate drops');
         toggle('shadows', 'Dynamic shadows');
@@ -267,7 +270,8 @@ export class Menus {
         toggle('ao', 'Ambient occlusion', 'High-end devices only');
         toggle('motionBlur', 'Speed motion blur');
         seg('fpsCap', 'Frame cap', [[30, '30'], [60, '60'], [120, '120']], '30 saves battery');
-        toggle('showFps', 'FPS counter');
+        toggle('showFps', 'Performance overlay', 'FPS, CPU time, draw calls, triangles, resolution');
+        rows.push(`<div class="row"><div><label>Detected GPU</label><div class="hint">${gpuInfo().gpu.replace(/[<>&]/g, '') || 'unknown'} → suggested ${gpuInfo().level.toUpperCase()}</div></div></div>`);
         break;
       case 'audio':
         slider('volMaster', 'Master volume', 0, 1, 0.05); slider('volEngine', 'Engine', 0, 1, 0.05); slider('volSfx', 'Effects', 0, 1, 0.05); slider('volAmbience', 'Ambience', 0, 1, 0.05);

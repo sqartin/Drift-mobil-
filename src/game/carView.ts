@@ -1,6 +1,8 @@
 // Visual representation of a car: GLB, paint, rims, wheel animation, lights.
 import * as THREE from 'three';
 import { loadGLTF } from '../render/assets';
+import { settings } from '../settings';
+import { preset } from '../render/presets';
 import type { CarSpec } from '../sim/specs';
 import type { Vehicle, WheelGeom } from '../sim/vehicle';
 
@@ -55,7 +57,7 @@ export class CarView {
           // upgrade to clear-coated car paint
           const p = new THREE.MeshPhysicalMaterial();
           THREE.MeshStandardMaterial.prototype.copy.call(p, c);
-          p.clearcoat = 1; p.clearcoatRoughness = 0.06; p.metalness = 0.35; p.roughness = 0.38;
+          p.clearcoat = preset(settings().quality).clearcoat ? 1 : 0; p.clearcoatRoughness = 0.06; p.metalness = 0.35; p.roughness = p.clearcoat ? 0.38 : 0.3;
           c = p;
         }
         if (role === 'glass') { c.transparent = true; c.opacity = Math.min(c.opacity, 0.55); c.color.multiplyScalar(0.35); c.roughness = 0.05; c.metalness = 0.2; c.depthWrite = false; }
@@ -141,6 +143,12 @@ export class CarView {
       out.push(new THREE.Vector3(w * 0.33, h * 0.5, z), new THREE.Vector3(-w * 0.33, h * 0.5, z));
     }
     return out;
+  }
+
+  /** dispose per-instance (cloned) materials; geometry/textures belong to the cached model */
+  disposeMaterials() {
+    this.root.traverse((o: any) => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) m.dispose(); });
+    for (const l of this.headlights) l.dispose();
   }
 
   wheelGeom(): WheelGeom[] {

@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CarView } from '../game/carView';
-import { specById } from '../sim/specs';
+import { specById, CAR_SPECS } from '../sim/specs';
 import { settings } from '../settings';
+import { releaseAssets, loadGLTF } from '../render/assets';
 
 export class Studio {
   readonly scene = new THREE.Scene();
@@ -66,8 +67,17 @@ export class Studio {
       const view = new CarView(specById(id));
       await view.load(false);
       if (this.carId !== id) return;
-      if (this.car) this.turntable.remove(this.car.root);
+      const prev = this.car;
+      if (prev) { this.turntable.remove(prev.root); prev.disposeMaterials(); }
       this.car = view;
+      // keep at most the shown car + the car used in-game cached; free the others (GPU + CPU)
+      // + the next car in the list, prefetched in the background so browsing feels instant (max 3 cached)
+      const i = CAR_SPECS.findIndex((c) => c.id === id);
+      const next = CAR_SPECS[(i + 1) % CAR_SPECS.length].model;
+      const keep = new Set([specById(id).model, specById(settings().car).model, next]);
+      releaseAssets('cars/', (url) => keep.has(url));
+      const idle = (window as any).requestIdleCallback ?? ((f: () => void) => setTimeout(f, 300));
+      idle(() => { loadGLTF(next).catch(() => {}); });
       this.applyLook();
       view.root.position.y = 0.06;
       this.turntable.add(view.root);

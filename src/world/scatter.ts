@@ -153,6 +153,7 @@ export function scatterModel(track: Track, model: THREE.Object3D, items: Scatter
       });
       im.computeBoundingSphere();
       im.castShadow = shadow; im.receiveShadow = true;
+      im.userData.shadowClass = 'tree';
       track.group.add(im);
       return im;
     };

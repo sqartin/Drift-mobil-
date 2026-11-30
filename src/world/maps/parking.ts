@@ -1,6 +1,6 @@
 // Daikoku Night Lot: Japanese parking area at night — stalls, shop, vending machines, neon, skyline.
 import * as THREE from 'three';
-import { Track, TrackEnv } from '../track';
+import { Track, TrackEnv, stage } from '../track';
 import { loadPBR } from '../../render/assets';
 import { placeProps, canvasTex, wires, lampGlowMaterial, LAMP_FIX } from '../props';
 import { groundSlab, paintDecal, perimeter, building, instances, M4, skyline, windowTexture } from './flat';
@@ -59,21 +59,31 @@ export async function buildParking(ctx: MapContext, env: TrackEnv): Promise<Trac
   track.lamps.push({ pos: new THREE.Vector3(0, 3, -HD + 1.5), color: 0xe8f4ff, intensity: 60, distance: 20 });
   const vms = [-17.5, -16.6, -15.7, 15.7, 16.6].map((x) => ({ pos: new THREE.Vector3(x, 0, -HD - 1.2), yaw: 0 }));
   await placeProps(track, 'env/props/vending_machine_drinks.glb', vms.slice(0, 3), { shadow: true });
+  await stage('props');
   await placeProps(track, 'env/props/vending_machine_snacks.glb', vms.slice(3), { shadow: true });
+  await stage('props');
   // vending machine glow
   const vmGlow = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.6), new THREE.MeshBasicMaterial({ color: 0xdff2ff, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false }));
   vmGlow.rotation.x = -Math.PI / 2; vmGlow.position.set(-16.6, 0.03, -HD + 0.2); track.group.add(vmGlow);
   track.lamps.push({ pos: new THREE.Vector3(-16.6, 1.6, -HD + 0.6), color: 0xdcefff, intensity: 22, distance: 9 });
   await placeProps(track, 'env/props/dumpster.glb', [{ pos: new THREE.Vector3(14, 0, -HD - 0.8), yaw: 0 }], { shadow: true });
+  await stage('props');
   await placeProps(track, 'env/props/aircon_unit.glb', [{ pos: new THREE.Vector3(-8, 0, -HD - 16.3), yaw: Math.PI }, { pos: new THREE.Vector3(6, 0, -HD - 16.3), yaw: Math.PI }], { shadow: false });
+  await stage('props');
   await placeProps(track, 'env/props/trashbag.glb', [0, 1, 2].map((i) => ({ pos: new THREE.Vector3(12 + i * 0.5, 0, -HD - 1.4), yaw: R() * 6 })), {});
+  await stage('props');
 
   // houses / old shops on the west and east sides
   await placeProps(track, 'env/props/shop_old_store.glb', [{ pos: new THREE.Vector3(-HW - 7, 0, -20), yaw: Math.PI / 2 }, { pos: new THREE.Vector3(HW + 7, 0, 22), yaw: -Math.PI / 2 }], { shadow: true });
+  await stage('props');
   await placeProps(track, 'env/props/house_jp_01.glb', [{ pos: new THREE.Vector3(-HW - 8, 0, 14), yaw: Math.PI / 2 }, { pos: new THREE.Vector3(HW + 8, 0, -16), yaw: -Math.PI / 2 }], { shadow: true });
+  await stage('props');
   await placeProps(track, 'env/props/house_jp_03.glb', [{ pos: new THREE.Vector3(-30, 0, HD + 10), yaw: Math.PI }, { pos: new THREE.Vector3(30, 0, HD + 10), yaw: Math.PI }], { shadow: true });
+  await stage('props');
   await placeProps(track, 'env/props/manga_cafe_sign.glb', [{ pos: new THREE.Vector3(-HW - 2.5, 0, -27), yaw: Math.PI / 2 }], {});
+  await stage('props');
   await placeProps(track, 'env/props/izakaya_neon_sign.glb', [{ pos: new THREE.Vector3(HW + 2.9, 1.4, 16), yaw: -Math.PI / 2 }], {});
+  await stage('props');
   // neon blink
   const neon = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 1.1), new THREE.MeshBasicMaterial({ map: canvasTex(512, 128, (g) => {
     g.fillStyle = '#000'; g.fillRect(0, 0, 512, 128); g.shadowColor = '#ff3fa4'; g.shadowBlur = 18; g.fillStyle = '#ff6ec4'; g.font = '900 86px "Noto Sans JP", sans-serif'; g.textAlign = 'center'; g.fillText('居酒屋 風', 256, 98);
@@ -86,6 +96,7 @@ export async function buildParking(ctx: MapContext, env: TrackEnv): Promise<Trac
   const lampItems: { pos: THREE.Vector3; yaw: number }[] = [];
   for (const x of [-48, -16, 16, 48]) for (const z of [-28, 28]) lampItems.push({ pos: new THREE.Vector3(x, 0, z), yaw: z < 0 ? Math.PI : 0 });
   await placeProps(track, 'env/props/street_lamp.glb', lampItems, { shadow: false, collide: { r: 0.2 }, local: LAMP_FIX });
+  await stage('props');
   const bulbs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.06, 0.25), lampGlowMaterial(0xfff2dc, 6), lampItems.length);
   lampItems.forEach((it, i) => {
     const head = new THREE.Vector3(0, LAMP_HEAD.y, LAMP_HEAD.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), it.yaw).add(it.pos);
@@ -97,6 +108,7 @@ export async function buildParking(ctx: MapContext, env: TrackEnv): Promise<Trac
   // utility poles + wires along the south street
   const poles = [-70, -38, -6, 26, 58].map((x) => ({ pos: new THREE.Vector3(x, 0, HD + 3), yaw: Math.PI / 2 }));
   await placeProps(track, 'env/props/utility_pole.glb', poles, { shadow: true, collide: { r: 0.25 } });
+  await stage('props');
   wires(track, poles.map((p) => p.pos), [9.6, 8.4]);
 
   // backdrop: mid-rise blocks with lit windows + far skyline
@@ -107,6 +119,7 @@ export async function buildParking(ctx: MapContext, env: TrackEnv): Promise<Trac
   for (let i = 0; i < 6; i++) building(track, -75 + i * 30, HD + 42 + R() * 15, 18 + R() * 10, 14, 15 + R() * 25, 0, midMat, roof, false);
   skyline(track, 260, 70, 13, true);
 
+  await stage('build');
   track.spawn = { pos: new THREE.Vector3(-55, 0.4, 0), heading: Math.PI / 2 };
   track.respawns = [track.spawn, { pos: new THREE.Vector3(55, 0.4, 0), heading: -Math.PI / 2 }, { pos: new THREE.Vector3(0, 0.4, 0), heading: Math.PI / 2 }];
   void ctx;

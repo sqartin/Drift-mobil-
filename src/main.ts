@@ -17,8 +17,8 @@ import { Hud, TouchControls } from './ui/hud';
 import { Menus } from './ui/menus';
 import { GameAudio } from './audio/GameAudio';
 import { settings, updateSettings, onSettings, Settings } from './settings';
-import { loadGLTF } from './render/assets';
-import { CAR_SPECS, specById } from './sim/specs';
+import { trackProgress } from './render/assets';
+import { specById } from './sim/specs';
 
 const stage = document.getElementById('stage')!;
 const ui = document.getElementById('ui')!;
@@ -132,6 +132,13 @@ function endRun() {
 hud.onPause = () => setPaused(true);
 hud.onCamera = () => game?.cycleCamera();
 hud.onReset = () => game?.respawn();
+hud.perfSource = () => {
+  if (!game) return null;
+  const pf = game.perf, n = Math.max(1, pf.frames), info = renderer.renderer.info.render;
+  const r = { cpu: (pf.physics + pf.logic + pf.render) / n, phys: pf.physics / n, calls: info.calls, tris: info.triangles, res: renderer.dynScale };
+  pf.physics = pf.logic = pf.render = 0; pf.frames = 0; pf.steps = 0;
+  return r;
+};
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'game') setPaused(true); });
 
 // ---------------- main loop ----------------
@@ -181,10 +188,10 @@ requestAnimationFrame(loop);
 // ---------------- boot ----------------
 (async () => {
   bootMsg.textContent = 'Loading garage';
-  let done = 0;
-  const all = CAR_SPECS.map((c) => loadGLTF(c.model).then(() => { done++; bootBar.style.width = Math.round(done / CAR_SPECS.length * 100) + '%'; }));
+  // only the selected car is loaded at boot; others load on demand in car select (and are freed again)
+  trackProgress((d, t) => { bootBar.style.width = Math.round((t ? d / t : 0) * 100) + '%'; });
   await studio.showCar(settings().car);
-  await Promise.all(all);
+  trackProgress(null);
   bootMsg.textContent = '';
   const btn = document.createElement('button');
   btn.className = 'btn red tap-start'; btn.textContent = 'Tap to start';

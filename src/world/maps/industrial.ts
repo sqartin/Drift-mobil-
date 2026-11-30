@@ -1,6 +1,6 @@
 // Wangan Port Yard: dusk harbour drift area — container stacks, warehouses, cone course, quay.
 import * as THREE from 'three';
-import { Track, TrackEnv } from '../track';
+import { Track, TrackEnv, stage } from '../track';
 import { loadPBR } from '../../render/assets';
 import { placeProps, canvasTex, lampGlowMaterial } from '../props';
 import { groundSlab, paintDecal, perimeter, building, instances, M4 } from './flat';
@@ -42,6 +42,7 @@ export async function buildIndustrial(ctx: MapContext, env: TrackEnv): Promise<T
     for (const dx of [-12, 0, 12]) doorItems.push({ pos: new THREE.Vector3(x + dx, 0, z + d / 2 + 0.08), yaw: 0 });
   }
   await placeProps(track, 'env/props/rollershutter_door.glb', doorItems, { shadow: false });
+  await stage('props');
   // company signage on warehouse (fictional)
   const signTex = canvasTex(1024, 192, (g) => {
     g.fillStyle = '#f2f2ee'; g.fillRect(0, 0, 1024, 192); g.fillStyle = '#1d3f8f'; g.font = '900 104px "Noto Sans JP", sans-serif'; g.textAlign = 'center'; g.fillText('湾岸 第三倉庫', 512, 132);
@@ -94,15 +95,18 @@ export async function buildIndustrial(ctx: MapContext, env: TrackEnv): Promise<T
   instances(track, jersey, jMat, jm, true);
   // a few real barrier props as a chicane on the pad
   await placeProps(track, 'env/props/concrete_barrier.glb', [0, 1, 2, 3, 4, 5].map((i) => ({ pos: new THREE.Vector3(-24 + i * 1.6, 0, 30), yaw: 0 })), { shadow: true, collide: { hx: 0.8, hz: 0.25 } });
+  await stage('props');
   const tyres: { pos: THREE.Vector3; yaw: number }[] = [];
   for (const [x, z] of [[-85, -40], [65, -40], [-85, 50], [65, 50]]) for (let i = 0; i < 5; i++) tyres.push({ pos: new THREE.Vector3(x + i * 0.7, 0, z), yaw: R() * 6 });
   await placeProps(track, 'env/props/tyre_stack.glb', tyres, { shadow: true, collide: { r: 0.35 } });
+  await stage('props');
 
   // cone course: two clipping-point circles + a gate
   const cones: { pos: THREE.Vector3; yaw: number }[] = [];
   for (const cx of [-42, 22]) for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; cones.push({ pos: new THREE.Vector3(cx + Math.cos(a) * 6, 0.02, 9 + Math.sin(a) * 6), yaw: 0 }); }
   for (let i = 0; i < 8; i++) cones.push({ pos: new THREE.Vector3(-10 + (i % 2) * 8, 0.02, -28 + Math.floor(i / 2) * 3), yaw: 0 });
   await placeProps(track, 'env/props/traffic_cone.glb', cones, { shadow: true });
+  await stage('props');
 
   // clutter around warehouses
   const clutter = async (url: string, n: number, collide?: { r: number }) => {
@@ -122,6 +126,7 @@ export async function buildIndustrial(ctx: MapContext, env: TrackEnv): Promise<T
   instances(track, headGeo, lampGlowMaterial(0xfff0d0, 3.5), towers.map(([x, z]) => M4(x, 0, z, Math.atan2(-x, -z))));
   towers.forEach(([x, z]) => { track.addPost(x, z, 0.4); track.lamps.push({ pos: new THREE.Vector3(x, 20, z), color: 0xffe3b8, intensity: 340, distance: 55 }); });
 
+  await stage('build');
   track.spawn = { pos: new THREE.Vector3(-10, 0.4, 40), heading: Math.PI };
   track.respawns = [track.spawn, { pos: new THREE.Vector3(-10, 0.4, -20), heading: 0 }, { pos: new THREE.Vector3(-60, 0.4, 10), heading: Math.PI / 2 }, { pos: new THREE.Vector3(40, 0.4, 10), heading: -Math.PI / 2 }];
   return track;

@@ -29,6 +29,18 @@ export interface SpawnPoint { pos: THREE.Vector3; heading: number }
 /** Point lights placed around the track; a small pool of real lights is moved to the nearest ones. */
 export interface LampSpot { pos: THREE.Vector3; color: number; intensity: number; distance: number }
 
+/** Load profiling + cooperative yielding: records the time since the previous mark and gives the browser a
+ *  frame, so map building never blocks the main thread in one multi-second chunk. */
+export const loadProfile: { name: string; ms: number; at: number }[] = [];
+let lastMark = 0;
+export function markStart() { loadProfile.length = 0; lastMark = performance.now(); }
+export async function stage(name: string) {
+  const now = performance.now();
+  loadProfile.push({ name, ms: Math.round(now - lastMark), at: Math.round(now) });
+  await new Promise<void>((r) => requestAnimationFrame(() => r()));
+  lastMark = performance.now();
+}
+
 export enum Surface { Asphalt = 0, Concrete = 1, Gravel = 2, Grass = 3 }
 
 interface Ground { geometry: THREE.BufferGeometry; grip: number; surface: Surface }
@@ -97,8 +109,12 @@ export class Track implements PhysicsWorld {
    * non-instanced casters flips its program state on every draw (measured: ~13 MB/8 s of allocations
    * from program-parameter re-evaluation).
    */
-  finalize() {
+  finalize(shadowCasters: 'none' | 'props' | 'all' = 'all') {
     this.buildGroundBVH();
+    // shadow-caster policy from the graphics preset (the car always casts)
+    if (shadowCasters !== 'all') this.group.traverse((o: any) => { if (o.castShadow && (shadowCasters === 'none' || o.userData.shadowClass === 'tree')) o.castShadow = false; });
+    this.group.updateMatrixWorld(true);
+    this.splitForCulling(320);
     this.group.updateMatrixWorld(true);
     this.group.traverse((o) => { o.matrixAutoUpdate = false; });
     this.group.matrixWorldAutoUpdate = false;
@@ -114,6 +130,82 @@ export class Track implements PhysicsWorld {
     });
     this.ownedMaterials.push(depthInst, depthInstColor);
   }
+  /** stats for the perf report */
+  cullingStats = { meshesSplit: 0, meshCells: 0, instancedSplit: 0, instancedCells: 0 };
+
+  /**
+   * Splits map-spanning meshes into spatial cells so frustum culling (main + shadow pass) can skip them.
+   * Sub-meshes share the original BufferAttributes (uploaded once); only the index is per cell.
+   */
+  private splitForCulling(cell: number) {
+    const meshes: THREE.Mesh[] = [];
+    this.group.traverse((o: any) => { if (o.isMesh && o.frustumCulled !== false && o.geometry?.index) meshes.push(o); });
+    const tmp = new THREE.Vector3();
+    for (const m of meshes) {
+      const geo = m.geometry as THREE.BufferGeometry;
+      if ((m as any).isInstancedMesh) {
+        // the spread of the instances matters here, not the size of one instance's geometry
+        const im = m as THREE.InstancedMesh;
+        if (!im.boundingSphere) im.computeBoundingSphere();
+        // only worth extra draw calls when the batch carries real vertex work (posts/reflectors stay one draw)
+        const trisTotal = (geo.index ? geo.index.count / 3 : geo.getAttribute('position').count / 3) * im.count;
+        if (im.boundingSphere!.radius >= cell * 0.5 && trisTotal > 8000) this.splitInstanced(im, cell * 0.6);
+        continue;
+      }
+      if (!geo.boundingSphere) geo.computeBoundingSphere();
+      if (geo.boundingSphere!.radius < cell * 0.9 || Array.isArray(m.material) || geo.groups.length > 1) continue;
+      if (!m.matrixWorld.equals(new THREE.Matrix4()) && m.parent !== this.group) continue; // world-space geometry only
+      const pos = geo.getAttribute('position'), idx = geo.index!.array;
+      const cells = new Map<string, number[]>();
+      for (let t = 0; t < idx.length; t += 3) {
+        const a = idx[t], b = idx[t + 1], c = idx[t + 2];
+        const cx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3, cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+        const k = `${Math.floor(cx / cell)},${Math.floor(cz / cell)}`;
+        let arr = cells.get(k); if (!arr) { arr = []; cells.set(k, arr); }
+        arr.push(a, b, c);
+      }
+      if (cells.size < 2) continue;
+      const parent = m.parent!;
+      for (const tri of cells.values()) {
+        const sub = new THREE.BufferGeometry();
+        for (const name in geo.attributes) sub.setAttribute(name, geo.attributes[name]);
+        sub.setIndex(new THREE.BufferAttribute(pos.count > 65535 ? new Uint32Array(tri) : new Uint16Array(tri), 1));
+        const box = new THREE.Box3();
+        for (let i = 0; i < tri.length; i++) box.expandByPoint(tmp.fromBufferAttribute(pos, tri[i]));
+        sub.boundingBox = box; sub.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+        const sm = new THREE.Mesh(sub, m.material);
+        sm.castShadow = m.castShadow; sm.receiveShadow = m.receiveShadow; sm.renderOrder = m.renderOrder; sm.name = m.name; sm.userData = m.userData;
+        sm.position.copy(m.position); sm.quaternion.copy(m.quaternion); sm.scale.copy(m.scale);
+        parent.add(sm);
+      }
+      parent.remove(m);
+      this.cullingStats.meshesSplit++; this.cullingStats.meshCells += cells.size;
+    }
+  }
+
+  private splitInstanced(im: THREE.InstancedMesh, cell: number) {
+    if (im.count < 8) return;
+    const groups = new Map<string, number[]>();
+    const mtx = new THREE.Matrix4(), p = new THREE.Vector3();
+    for (let i = 0; i < im.count; i++) {
+      im.getMatrixAt(i, mtx); p.setFromMatrixPosition(mtx);
+      const k = `${Math.floor(p.x / cell)},${Math.floor(p.z / cell)}`;
+      let a = groups.get(k); if (!a) { a = []; groups.set(k, a); } a.push(i);
+    }
+    if (groups.size < 2) return;
+    const parent = im.parent!; const col = new THREE.Color();
+    for (const ids of groups.values()) {
+      const sub = new THREE.InstancedMesh(im.geometry, im.material, ids.length);
+      ids.forEach((id, j) => { im.getMatrixAt(id, mtx); sub.setMatrixAt(j, mtx); if (im.instanceColor) { im.getColorAt(id, col); sub.setColorAt(j, col); } });
+      sub.computeBoundingSphere();
+      sub.castShadow = im.castShadow; sub.receiveShadow = im.receiveShadow; sub.userData = im.userData; sub.renderOrder = im.renderOrder; sub.visible = im.visible;
+      if ((im as any).customDepthMaterial) (sub as any).customDepthMaterial = (im as any).customDepthMaterial;
+      parent.add(sub);
+    }
+    parent.remove(im);
+    this.cullingStats.instancedSplit++; this.cullingStats.instancedCells += groups.size;
+  }
+
   readonly ownedMaterials: THREE.Material[] = [];
   readonly ownedTargets: { dispose(): void }[] = [];
 
@@ -210,6 +302,9 @@ export class Track implements PhysicsWorld {
     this.groundBVH?.geometry.dispose();
     this.group.traverse((o: any) => {
       if (o.isInstancedMesh) o.dispose();
+      // textures are not freed by material.dispose(); cached ones are released by releaseAssets()
+      const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      for (const m of ms) for (const k in m) { const t = m[k]; if (t && t.isTexture) t.dispose(); }
       if (o.geometry) o.geometry.dispose();
       if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
     });

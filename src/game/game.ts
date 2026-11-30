@@ -1,7 +1,7 @@
 // Gameplay session: physics stepping, car visuals, FX, scoring, camera, audio.
 import * as THREE from 'three';
 import { Renderer } from '../render/renderer';
-import { trackProgress } from '../render/assets';
+import { trackProgress, releaseAssets } from '../render/assets';
 import { Vehicle } from '../sim/vehicle';
 import { specById, CarSpec } from '../sim/specs';
 import { CarView } from './carView';
@@ -10,12 +10,12 @@ import { InputManager } from './input';
 import { DriftScorer, DriftEvent } from './drift';
 import { SmokeSystem } from '../fx/smoke';
 import { SkidMarks } from '../fx/skids';
-import { Track, Surface } from '../world/track';
+import { Track, Surface, stage, markStart, loadProfile } from '../world/track';
 import { mapById } from '../world/maps';
 import { LodManager, impostorTargets } from '../world/scatter';
 
-const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 import { settings, updateSettings } from '../settings';
+import { preset } from '../render/presets';
 import type { GameAudio, AudioFrame } from '../audio/GameAudio';
 
 const DT = 1 / 240;
@@ -35,11 +35,12 @@ export class Game {
   readonly rig: CameraRig;
   readonly scorer = new DriftScorer();
   readonly smoke = new SmokeSystem(settingsParticleBudget());
-  readonly skids = new SkidMarks(settings().quality === 'low' ? 1200 : 2400);
+  readonly skids = new SkidMarks(preset(settings().quality).skidQuads);
   private lod = new LodManager();
   private acc = 0;
   private flipTimer = 0;
   private tcs = 1;
+  private particleRate = preset(settings().quality).particleRate;
   private offTimer = 0;
   private stuckTimer = 0;
   paused = false;
@@ -66,21 +67,47 @@ export class Game {
     const map = mapById(mapId);
     this.lod = new LodManager();
     // the env map is needed for impostor baking and mirrors: load env first
+    markStart();
     impostorTargets.length = 0;
-    const track = await map.build({ renderer: this.r.renderer, lod: this.lod, envMap: this.r.envMap, quality: settings().quality });
+    const P = preset(settings().quality);
+    this.lod.nearDist = P.lodNear;
+    const track = await map.build({ renderer: this.r.renderer, lod: this.lod, envMap: this.r.envMap, preset: P });
     track.ownedTargets.push(...impostorTargets.splice(0));
-    await nextFrame();
-    track.finalize();
+    await stage('mapBuild');
+    track.finalize(P.envShadowCasters);
+    await stage('finalize(bvh+static)');
     await this.r.setTrack(track);
+    await stage('environment(hdr+pmrem)');
     this.track = track;
     await this.setCar(carId);
+    await stage('car');
     this.r.scene.add(this.smoke.points, this.skids.mesh);
     this.lightsOn = track.env.headlights;
     this.audio?.setAmbience(track.env.ambience);
     trackProgress(null);
     onProgress(1);
     // warm up shaders
-    this.r.renderer.compile(this.r.scene, this.r.camera);
+    // compile shaders without blocking (KHR_parallel_shader_compile where available)
+    await this.r.renderer.compileAsync(this.r.scene, this.r.camera);
+    await stage('shaders');
+    // upload textures time-sliced during the loading screen (otherwise the first frame uploads all of them
+    // at once: measured 3.9-5.5 s single long task on first load)
+    const texs = new Set<THREE.Texture>();
+    this.r.scene.traverse((o: any) => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k in m) { const t = (m as any)[k]; if (t && t.isTexture) texs.add(t); } });
+    let slice = performance.now();
+    for (const t of texs) {
+      this.r.renderer.initTexture(t);
+      if (performance.now() - slice > 30) { await new Promise<void>((r) => requestAnimationFrame(() => r())); slice = performance.now(); }
+    }
+    await stage('textureUpload');
+    // warm-up render under the loading screen: compiles the shadow-depth and post-processing programs that
+    // compileAsync cannot reach (otherwise the first driving frame hitches)
+    this.restart();
+    this.rig.update(1 / 60, this.vehicle, this.vehicle.position, this.vehicle.quaternion, this.view.size, -1);
+    this.r.update(this.vehicle.position, 0, 0);
+    this.r.render();
+    await stage('warmupRender');
+    (window as any).__loadProfile = loadProfile.slice();
     this.restart();
   }
 
@@ -302,7 +329,8 @@ export class Game {
       // smoke / dust
       const intensity = paved ? Math.max(0, Math.min(1, (slide - 3.5) / 9)) : Math.max(0, Math.min(1, (slide - 1) / 5 + Math.abs(v.speed) / 60));
       if (intensity <= 0) continue;
-      const rate = (paved ? 70 : 40) * intensity * (w.front ? 0.35 : 1) * (settings().quality === 'low' ? 0.5 : 1);
+      // adaptive density: follows the dynamic-resolution scale when the device is struggling
+      const rate = (paved ? 70 : 40) * intensity * (w.front ? 0.35 : 1) * this.particleRate * Math.max(0.5, this.r.dynScale);
       this.emitAcc[i] += rate * dt;
       while (this.emitAcc[i] >= 1) {
         this.emitAcc[i] -= 1;
@@ -320,10 +348,16 @@ export class Game {
 
   dispose() {
     this.r.scene.remove(this.smoke.points, this.skids.mesh);
-    if (this.view) this.r.scene.remove(this.view.root);
+    this.smoke.points.geometry.dispose(); (this.smoke.material.uniforms.uTex.value as THREE.Texture).dispose(); this.smoke.material.dispose();
+    const skidMat = this.skids.mesh.material as THREE.MeshBasicMaterial;
+    this.skids.mesh.geometry.dispose(); skidMat.map?.dispose(); skidMat.dispose();
+    if (this.view) { this.r.scene.remove(this.view.root); this.view.disposeMaterials(); }
     this.r.setTrack(null);
+    this.r.clearEnv();
     this.track?.dispose();
+    // free everything the course loaded (textures, HDR, props) — the next course reloads what it needs
+    releaseAssets('env/');
   }
 }
 
-function settingsParticleBudget() { const q = settings().quality; return q === 'low' ? 220 : q === 'medium' ? 380 : 520; }
+function settingsParticleBudget() { return preset(settings().quality).particles; }

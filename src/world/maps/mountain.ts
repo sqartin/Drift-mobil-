@@ -1,16 +1,17 @@
 // Mountain pass builder shared by the day touge and the night run.
 import * as THREE from 'three';
-import { Track, TrackEnv } from '../track';
+import { Track, TrackEnv, stage } from '../track';
 import { sampleSpline, smoothHeights, buildRoad, StationIndex, Station, SideType } from '../road';
 import { buildTerrain, makeNoise } from '../terrain';
 import { scatterModel, rng, ScatterItem, LodManager } from '../scatter';
 import { chevronSigns, curveMirror, wires, placeProps, lampGlowMaterial, LAMP_FIX } from '../props';
 import { loadPBR, loadGLTF } from '../../render/assets';
 import type { RoadLayout } from './layouts';
+import type { GraphicsPreset } from '../../render/presets';
 
 export const LAMP_HEAD = { y: 8.05, z: 3.7 };
 
-export interface MapContext { renderer: THREE.WebGLRenderer; lod: LodManager; envMap: THREE.Texture | null; quality: 'low' | 'medium' | 'high' }
+export interface MapContext { renderer: THREE.WebGLRenderer; lod: LodManager; envMap: THREE.Texture | null; preset: GraphicsPreset }
 
 export interface MountainOpts {
   layout: RoadLayout;
@@ -31,9 +32,10 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
   const R = rng(o.seed);
   const N = makeNoise(o.seed);
   const [asphalt, gravel, concrete, grass, rock] = await Promise.all([
-    loadPBR(o.night ? 'asphalt_worn' : 'asphalt_clean'), loadPBR('gravel_dirt'), loadPBR('concrete_slab'), loadPBR('grass'), loadPBR('rock_cliff'),
+    loadPBR(o.night ? 'asphalt_worn' : 'asphalt_clean', { rough: true, ao: true }), loadPBR('gravel_dirt'), loadPBR('concrete_slab'), loadPBR('grass', {}), loadPBR('rock_cliff', {}),
   ]);
 
+  await stage('textures');
   // --- mountain centred on the hairpin ladder (highest curvature) ---
   const pts0 = o.layout.pts.map((p) => new THREE.Vector3(p.x, 0, p.z));
   let st = sampleSpline(pts0, true, 2);
@@ -59,15 +61,17 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
   st = sampleSpline(st.filter((_, i) => i % 3 === 0).map((s) => s.p.clone()), true, 2);
   const index = new StationIndex(st, 20);
 
+  await stage('layout');
   // --- terrain ---
   const size = Math.max(box.max.x - box.min.x, box.max.y - box.min.y) + 900;
   const hw = o.width / 2, shoulder = 1.2;
-  const res = ctx.quality === 'low' ? 160 : ctx.quality === 'medium' ? 220 : 260;
+  const res = ctx.preset.terrainRes;
   const terr = buildTerrain(track, {
     center: mid, size, res, height: natural, index, roadHalf: hw + shoulder + 1.5, blend: 24, drop: 0.4,
     grass, rock, grassTint: o.grassTint, rockTint: 0xd8d2c8,
   });
 
+  await stage('terrain');
   // --- sides from terrain relation ---
   const sideType = (_s: number, side: 'left' | 'right', stn: Station): SideType => {
     const sg = side === 'left' ? 1 : -1;
@@ -102,6 +106,7 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
   }
   track.spawn = { pos: st[spawnI].p.clone().add(new THREE.Vector3(0, 0.3, 0)), heading: Math.atan2(st[spawnI].t.x, st[spawnI].t.z) };
 
+  await stage('road');
   // --- corner furniture: chevrons on the outside of tight corners, curve mirrors at hairpin apexes ---
   const chev: { pos: THREE.Vector3; yaw: number }[] = [];
   const mirrors: { pos: THREE.Vector3; yaw: number }[] = [];
@@ -126,6 +131,7 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
   chevronSigns(track, chev);
   for (const m of mirrors) { const g = curveMirror(ctx.envMap); g.position.copy(m.pos); g.rotation.y = m.yaw; track.group.add(g); track.addPost(m.pos.x, m.pos.z, 0.15); }
 
+  await stage('furniture');
   // --- street lamps (light pool positions) ---
   await loadGLTF('env/props/street_lamp.glb');
   const lampItems: { pos: THREE.Vector3; yaw: number }[] = [];
@@ -152,6 +158,7 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
   });
   bulbs.count = lampItems.length; bulbs.computeBoundingSphere(); track.group.add(bulbs);
 
+  await stage('lamps');
   // --- utility poles + wires on the outer side of some sections ---
   await loadGLTF('env/props/utility_pole.glb');
   const polePos: THREE.Vector3[] = [], poleItems: { pos: THREE.Vector3; yaw: number }[] = [];
@@ -175,10 +182,11 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
     if (Number.isNaN(p.x)) { wires(track, runPts, [9.6, 8.4]); runPts = []; } else runPts.push(p);
   }
 
+  await stage('poles');
   // --- trees ---
   const treeModels = ['env/props/tree_conifer_dense.glb', 'env/props/tree_spruce.glb', 'env/props/tree_pine_tall.glb'];
   const lists: ScatterItem[][] = [[], [], []];
-  const tries = Math.round(9000 * o.treeDensity * (ctx.quality === 'low' ? 0.5 : 1));
+  const tries = Math.round(9000 * o.treeDensity * ctx.preset.treeDensity);
   const half = size / 2 - 20;
   for (let i = 0; i < tries; i++) {
     const x = mid.x + (R() * 2 - 1) * half, z = mid.y + (R() * 2 - 1) * half;
@@ -196,9 +204,10 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
   }
   for (let k = 0; k < 3; k++) {
     const model = await loadGLTF(treeModels[k]);
-    scatterModel(track, model, lists[k], { chunk: 60, castShadow: ctx.quality === 'high', impostor: { renderer: ctx.renderer, env: ctx.envMap, lod: ctx.lod }, collideRadius: 0.35 });
+    scatterModel(track, model, lists[k], { chunk: 60, castShadow: true, impostor: { renderer: ctx.renderer, env: ctx.envMap, lod: ctx.lod }, collideRadius: 0.35 });
   }
 
+  await stage('trees');
   // --- rocks on steep cut slopes ---
   const rockItems: { pos: THREE.Vector3; yaw: number; scale: number }[] = [];
   for (let i = 0; i < st.length; i += 11) {
@@ -211,9 +220,10 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
     }
   }
   const rocksA = rockItems.filter((_, i) => i % 2 === 0), rocksB = rockItems.filter((_, i) => i % 2 === 1);
-  await placeProps(track, 'env/props/rock_cliff_a.glb', rocksA, { shadow: ctx.quality !== 'low' });
-  await placeProps(track, 'env/props/rock_cliff_b.glb', rocksB, { shadow: ctx.quality !== 'low' });
+  await placeProps(track, 'env/props/rock_cliff_a.glb', rocksA, { shadow: true });
+  await placeProps(track, 'env/props/rock_cliff_b.glb', rocksB, { shadow: true });
 
+  await stage('rocks');
   // --- start area: roadside rest spot with vending machines, stone lanterns & a torii up the slope ---
   {
     const s = st[Math.floor(st.length * 0.985)];
@@ -232,5 +242,6 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
     await placeProps(track, 'env/props/stone_lantern.glb', lan, { shadow: true, collide: { r: 0.3 } });
     await placeProps(track, 'env/props/road_signs_jp.glb', [{ pos: s.p.clone().addScaledVector(s.l, -side * (hw + shoulder + 1.2)).add(new THREE.Vector3(0, -0.1, 0)), yaw: Math.atan2(s.t.x, s.t.z) + Math.PI }], { shadow: true });
   }
+  await stage('restStop');
   return track;
 }
