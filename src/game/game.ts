@@ -28,6 +28,10 @@ export interface HudState {
   bestCombo: number; driftQuality: number; fps: number; autoShift: boolean; camera: string;
 }
 
+/** lateral acceleration the braking assist / guide line plan corners with: the tyres give ~1.0 g on
+ *  the physics test track, minus a margin for camber, bumps and a touch player's line */
+const CORNER_ACC = 0.9 * 9.81;
+
 export class Game {
   vehicle!: Vehicle;
   view!: CarView;
@@ -40,7 +44,6 @@ export class Game {
   private lod = new LodManager();
   private acc = 0;
   private flipTimer = 0;
-  private tcs = 1;
   private particleRate = preset(settings().quality).particleRate;
   private offTimer = 0;
   private stuckTimer = 0;
@@ -162,19 +165,14 @@ export class Game {
     const dt = Math.min(dtReal, 0.1);
     const v = this.vehicle;
     if (!this.paused) {
-      const inp = this.input.update(dt, v.slipAngle, v.speed, v.spec.maxSteer * Math.PI / 180);
+      const inp = this.input.update(dt, v.rearSlip, v.speed, v.spec.maxSteer * Math.PI / 180, v.frontTravel, v.yawRate);
       if (this.input.camera) this.cycleCamera();
       if (this.input.reset) this.respawn();
       if (this.input.lights) this.lightsOn = !this.lightsOn;
       v.autoShift = settings().autoShift;
       v.arcade = settings().drivingMode === 'arcade' ? 1 : 0;
-      // launch traction assist: smooth slip controller off the line (never while drifting).
-      // It only trims throttle (min 70 %) so the turbo stays spooled and the clutch never bogs.
-      const sr = Math.max(v.wheels[2].slipRatio, v.wheels[3].slipRatio);
-      const launching = settings().launchAssist && Math.abs(v.speed) < 13 && Math.abs(v.slipAngle) < 0.12 && inp.handbrake < 0.1 && v.gear === 1 && !v.clutchSlip;
-      const target = launching && sr > 0.18 ? Math.max(0.45, 1 - (sr - 0.18) * 1.2) : 1;
-      this.tcs += (target - this.tcs) * Math.min(1, dt * 6);
-      inp.throttle *= this.tcs;
+      // driver aids (traction/stability control, ABS, drift throttle governor) run inside the vehicle
+      // step at 240 Hz when v.arcade > 0
       // arcade braking assist: ease off / brake before corners the car can't take at this speed
       if (v.arcade > 0 && v.driftLatch <= 0 && this.track.path.length && settings().brakeAssist) this.brakeAssist(inp);
       this.acc += dt;
@@ -265,7 +263,7 @@ export class Game {
   /** max speed (m/s) that still allows reaching the corner speed at path point i, `dist` metres ahead */
   readonly allowedSpeed = (i: number, dist: number) => {
     const kap = Math.max(1e-4, this.curv ? this.curv[i] : 1e-4);
-    const vSafe = Math.sqrt(1.05 * 9.81 / kap) * 1.1 + 2;
+    const vSafe = Math.sqrt(CORNER_ACC / kap) + 1;
     return Math.sqrt(vSafe * vSafe + 2 * 6.5 * dist);
   };
   readonly racingLine = new RacingLine();
@@ -298,10 +296,8 @@ export class Game {
     for (let k = 1; k < horizon / 2; k++) {
       const j = (i0 + dir * k + n) % n;
       dist += 2;
-      const kap = Math.max(1e-4, this.curv[j]);
-      const vSafe = Math.sqrt(1.05 * 9.81 / kap) * 1.1 + 2;
-      // speed we may have now to reach vSafe at that point with comfortable braking
-      const vAllowed = Math.sqrt(vSafe * vSafe + 2 * 6.5 * dist);
+      // speed we may have now to reach the corner speed at that point with comfortable braking
+      const vAllowed = this.allowedSpeed(j, dist);
       if (vAllowed < need) need = vAllowed;
     }
     if (spd > need) {

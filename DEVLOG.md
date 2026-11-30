@@ -122,6 +122,55 @@ Measured audit + optimization of CPU, physics, rendering, memory and loading wit
   The E-BRAKE drift window still drops the rear to normal grip, so drifting on demand works (≈19° held).
 - After: full-gas cornering 1.33-1.36 g with 3-4° slide; normal cornering 1.15 → 1.39 g; flick peak slide 4-6°.
 
+## Vehicle physics rework (v1.6)
+Audit of `src/sim/vehicle.ts` against a new **physics test track** (`src/sim/scenarios.ts`: 10 scenarios per
+car, headless, through the real touch-input pipeline; `npx tsx tools/physics-report.ts [assists|raw|both]`,
+results in `perf/physics-baseline.txt` → `perf/physics-after.txt`). Root causes found:
+- **Arcade layer fighting the physics**: grip multipliers that switched with a "drift window" (rear ×1.4 →
+  ×1.02), yaw-rate injection toward a target angle, yaw damping, ESC throttle cuts. Raw physics underneath
+  spun in a steady 110 km/h corner (all 5 cars), so the aids were hiding it.
+- **Front/rear grip imbalance**: front μ 1.24–1.27 vs rear 1.05–1.10 → the rear always saturated first.
+- **Welded rear axle** (one wheel speed for both sides) and an incoherent tyre model (×1.22 applied after the
+  friction-circle normalisation, one curve shape for both directions).
+- **Bumps launched the car** (25–34 % airborne, 31–46° pitch, up to 173° heading change on a 6 cm road): the
+  chassis-ground contact applied 5 % of the car's momentum per step as "friction" with no Coulomb limit; the
+  damper used a finite difference of the ray length (spike on first contact).
+- **Gearbox downshifted on locked wheels** under the handbrake; a slow turbo car at low rpm could not
+  re-spin the rear after a handbrake entry.
+
+What changed:
+- **Tyres**: magic formula on combined, peak-normalised slip with a true friction ellipse (μx = 1.06–1.10 μy),
+  separate lateral/longitudinal shapes, load sensitivity on μ, load-dependent peak slip angle. Grip roughly
+  balanced front/rear per car (rear ≥ front on the heavy cars → stable at the limit).
+- **Differential**: independent rear wheels, clutch-pack LSD (preload + power/coast ramp, static/kinetic),
+  engine inertia reflected through the gearbox; per-car diffs (AE86 mild 1.5-way … JZA80 tight 2-way).
+- **Suspension**: compression speed from the mount velocity into the surface, two-stage digressive damper
+  (rebound 1.4–1.6× bump), progressive bump stop; chassis-ground contact is a proper impulse with μ 0.3.
+- **No body forces from aids**: the stability yaw injection, grip switching and drift-hold torque are gone.
+  Driver aids now act only through the controls, like a real car's electronics: TCS (rear slip near the tyre
+  peak), ABS (per wheel), stability control (brakes the outer front wheel + trims power), and in drift mode
+  (E-BRAKE) a governor that modulates **wheelspin** from the slide angle and its rate. Tyre physics are
+  identical with aids on or off.
+- **Steering**: speed-sensitive range (full input = the lock the front tyres can use at that speed), rack speed
+  slows with speed; in a slide the wheels are referenced to the front axle's travel direction plus the front
+  tyres' working slip toward the corner, so neutral input holds a drift, steering away straightens it and
+  over-rotation adds countersteer. Slides are detected from the rear-axle slip (no false triggers from the
+  geometric slip angle of tight low-speed turns).
+- Gearbox: no shifts with the handbrake pulled, kickdown on full pedal below the power band. Brake bias per car
+  so the fronts lock first. Game-level corner-speed model now uses the measured ~1 g of grip.
+
+Measured (assists on = default, `perf/physics-after.txt`): 0 spins in all scenarios; steady 110 km/h corner
+1.7–2.2° slip; full swipe at 80 km/h with gas held peaks at 5–13° and settles in 0.4–1.0 s; braking from
+100 km/h 36–39 m, straight; E-BRAKE drift held at 30–34° mean (σ 3–6°) with the gas held and a little steering,
+grip back ~1 s after lifting; bumps: 0 % airborne, < 2° pitch, < 3° heading change. Raw physics (aids off, a
+skilled analog driver): no spin in the high-speed corner (was: all 5 spun), handbrake drifts held at ~31° on
+4 cars (the 160 Nm AE86 is a momentum car and only stays straight). Feel rig with the real car geometry:
+cornering 0.94–0.99 g at 0° slip, full-gas corner 3–4° slip, drift held 23–29°. Track bots: S15 on Kuroyama
+2.36 km / 90 s with 35 wall contacts and no reset (v1.5: 1.32 km, 102 contacts, 1 reset). The arcade grip
+multipliers are gone, so the peak lateral grip is now a realistic ~1 g (v1.5 faked 1.4 g) and 0–100 km/h is
+6.0–7.8 s with aids (5.6–7.4 s without). `src/sim/handling.test.ts` turns the acceptance criteria into tests (21 tests pass). Physics step
+cost unchanged (2.3 µs/step).
+
 ## Known limitations / next steps
 - **Real-device FPS not yet measured**: the container renders with SwiftShader (CPU), so frame rates here
   are meaningless. Test on target phones and tune the presets (render scale and tree density are the

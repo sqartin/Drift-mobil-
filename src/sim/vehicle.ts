@@ -1,5 +1,8 @@
 // Rigid-body vehicle simulation with raycast suspension, Pacejka-style combined-slip
-// tyres with relaxation length, welded rear differential, clutch/gearbox/engine model.
+// tyres (friction ellipse, load sensitivity, relaxation length), limited-slip rear
+// differential with independent rear wheels, clutch/gearbox/engine model and optional
+// driver aids (traction control, ABS, stability braking) that only act through the
+// controls - never by pushing the car body directly.
 //
 // Frames: world is Y-up. Car local frame: +Z forward, +X left, +Y up.
 // Fixed time step (default 1/240 s) driven by an accumulator in the game loop.
@@ -39,6 +42,8 @@ export class Wheel {
   restLength = 0.32; // ray length from mount (top of travel) to wheel center at rest
   spring = 50000; damper = 4000; travel = 0.14;
   grip = 1.1; slide = 0.75; peakTanAlpha = Math.tan(7 * Math.PI / 180);
+  /** magic-formula shape (C, B) for lateral and longitudinal force */
+  shapeLat: [number, number] = [1.5, 1]; shapeLon: [number, number] = [1.5, 1];
   // dynamic
   steer = 0;            // rad
   omega = 0;            // rad/s
@@ -60,6 +65,9 @@ export class Wheel {
   suspForce = 0;
   locked = false;
   staticComp = 0;
+  compRate = 0;         // m/s suspension compression speed
+  absFactor = 1;        // ABS brake pressure modulation (aids)
+  aidBrake = 0;         // Nm extra brake torque requested by stability control (aids)
 
   constructor(front: boolean, left: boolean) { this.front = front; this.left = left; }
 
@@ -78,6 +86,18 @@ const _fwd = new Vector3(), _side = new Vector3(), _up = new Vector3(), _carFwd 
 const _r = new Vector3(), _vp = new Vector3(), _f = new Vector3(), _dir = new Vector3(), _org = new Vector3();
 const _q = new Quaternion(), _m3 = new Matrix3(), _hit: RayHit = { dist: 0, normal: new Vector3(), grip: 1, surface: 0 };
 const _wn = new Vector3();
+const rearT = [0, 0];
+/** slip ratio at peak longitudinal force */
+const K_PEAK = 0.1;
+/** load sensitivity of the friction coefficient */
+const LOAD_SENS = 0.12;
+
+/** Magic-formula shape for a curve with peak 1 at s = 1 that approaches `slide` (sliding / peak grip). */
+function magicShape(slide: number): [number, number] {
+  const C = 2 - (2 / Math.PI) * Math.asin(Math.min(0.97, slide)); // sin(C*pi/2) = slide
+  return [C, Math.tan(Math.PI / (2 * C))];
+}
+const magic = (s: number, c: [number, number]) => Math.sin(c[0] * Math.atan(c[1] * s));
 
 export class Vehicle {
   readonly spec: CarSpec;
@@ -94,7 +114,6 @@ export class Vehicle {
 
   // drivetrain state
   engineOmega = 0;
-  axleOmega = 0;           // rear axle (welded diff)
   gear = 1;                // -1 reverse, 0 neutral, 1..n
   shiftTimer = 0;
   pendingGear = 1;
@@ -110,10 +129,21 @@ export class Vehicle {
   bovEvent = false;
   limiterHit = false;
   stalledReverseTimer = 0;
-  /** 0 = pure simulation, 1 = arcade driving aids (grippier rear, stability control, drift on demand) */
+  private shiftCooldown = 0;
+  /** driver's throttle pedal before driver aids (gearbox kickdown follows the pedal) */
+  private pedal = 0;
+  /** 0 = raw simulation, 1 = driver aids on (TCS / ABS / stability braking / drift throttle governor).
+   *  The aids only modulate throttle and brakes; tyre grip and body dynamics are identical in both modes. */
   arcade = 0;
-  /** seconds left in a "drift window" opened by the handbrake (arcade); slides are allowed while > 0 */
+  /** driver-aid drift mode timer (s): set by the handbrake, kept while the player holds a slide. In drift
+   *  mode traction control and stability braking stand back and only an angle governor trims throttle. */
   driftLatch = 0;
+  private tcsGain = 1;
+  /** aid-processed controls actually fed to the car this step (telemetry / HUD) */
+  readonly aidInput: VehicleInput = { throttle: 0, brake: 0, handbrake: 0, steer: 0, shiftUp: false, shiftDown: false, clutch: 0 };
+  /** carrier (average rear wheel) speed, rad/s */
+  get axleOmega() { return (this.wheels[2].omega + this.wheels[3].omega) / 2; }
+  set axleOmega(w: number) { this.wheels[2].omega = this.wheels[3].omega = w; }
 
   // body collision
   readonly bodyHalf = new Vector3(0.9, 0.6, 2.2);
@@ -123,7 +153,9 @@ export class Vehicle {
   // derived/telemetry
   speed = 0;               // m/s signed forward
   readonly localVel = new Vector3();
-  slipAngle = 0;           // body slip angle (rad), +left
+  slipAngle = 0;           // body slip angle at the CG (rad), + = velocity points left of the nose
+  rearSlip = 0;            // slip angle of the rear axle (rad): the "drift angle" (no geometric part)
+  frontTravel = 0;         // direction of travel of the front axle relative to the car (rad)
   yawRate = 0;
   steerAngle = 0;          // rad at road wheel (center)
   airborne = false;
@@ -144,6 +176,8 @@ export class Vehicle {
       w.damper = w.front ? spec.damperFront : spec.damperRear;
       w.grip = w.front ? spec.gripFront : spec.gripRear;
       w.slide = w.front ? spec.tyreSlideFront : spec.tyreSlideRear;
+      // tyres keep more of their grip sliding straight (locked / spinning) than sideways
+      w.shapeLat = magicShape(w.slide); w.shapeLon = magicShape(w.slide + 0.06);
       w.peakTanAlpha = Math.tan((w.front ? spec.peakSlipAngleFront : spec.peakSlipAngleRear) * Math.PI / 180);
       w.inertia = w.front ? 1.1 : 1.3;
       return w;
@@ -171,9 +205,12 @@ export class Vehicle {
     this.quaternion.setFromAxisAngle(_v1.set(0, 1, 0), heading);
     this.velocity.set(0, 0, 0); this.angVel.set(0, 0, 0);
     this.engineOmega = this.spec.idleRpm * Math.PI / 30;
-    this.axleOmega = 0; this.gear = 1; this.pendingGear = 1; this.shiftTimer = 0; this.boost = 0; this.driftLatch = 0;
-    for (const w of this.wheels) { w.omega = 0; w.slipRatio = 0; w.tanSlip = 0; w.compression = w.prevCompression = w.staticComp; w.contact = false; }
+    this.gear = 1; this.pendingGear = 1; this.shiftTimer = 0; this.boost = 0; this.driftLatch = 0; this.tcsGain = 1;
+    for (const w of this.wheels) { w.omega = 0; w.slipRatio = 0; w.tanSlip = 0; w.compression = w.prevCompression = w.staticComp; w.compRate = 0; w.contact = false; w.absFactor = 1; w.aidBrake = 0; }
   }
+
+  /** test helper: set rear wheel speed (rad/s) */
+  setRearOmega(w: number) { this.axleOmega = w; }
 
   /** Local -> world point (origin = model ground center). */
   localToWorld(local: Vector3, out: Vector3) { return out.copy(local).applyQuaternion(this.quaternion).add(this.position); }
@@ -198,8 +235,10 @@ export class Vehicle {
     return 0;
   }
 
-  step(dt: number, input: VehicleInput, world: PhysicsWorld) {
+  step(dt: number, rawInput: VehicleInput, world: PhysicsWorld) {
     const spec = this.spec;
+    const input = this.driverAids(rawInput, dt);
+    this.pedal = rawInput.throttle;
     this.forceAcc.set(0, -GRAV * this.mass, 0);
     this.torqueAcc.set(0, 0, 0);
 
@@ -237,16 +276,20 @@ export class Vehicle {
       w.prevCompression = w.compression;
       if (world.raycast(_v1, _dir, maxLen + 0.05, _hit) && _hit.dist <= maxLen) {
         w.contact = true;
-        let comp = maxLen - _hit.dist;
-        if (comp > w.travel + w.restLength * 0) comp = Math.min(comp, w.travel * 1.6); // bump stop region
-        w.compression = comp;
+        w.compression = Math.min(maxLen - _hit.dist, w.travel * 1.6); // beyond: chassis collision takes over
         w.contactNormal.copy(_hit.normal);
         w.contactPoint.copy(_v1).addScaledVector(_dir, _hit.dist);
+        // compression speed from the mount's velocity into the road surface. Unlike a finite difference of
+        // the ray length this has no spike on first contact and correctly includes driving over slopes.
+        this.pointVelocity(_v1, cgW, _vp);
+        const cn = _hit.normal, upN = _up.x * cn.x + _up.y * cn.y + _up.z * cn.z;
+        w.compRate = -(_vp.x * cn.x + _vp.y * cn.y + _vp.z * cn.z) / Math.max(0.3, upN);
         w.surface = _hit.surface; w.surfaceGrip = _hit.grip;
         this.groundedWheels++;
       } else {
         w.contact = false;
-        w.compression = Math.max(0, w.compression - dt * 2.0); // extend
+        w.compRate = 0;
+        w.compression = Math.max(0, w.compression - dt * 2.0); // wheel droops (visual)
       }
     }
     // spring/damper + bump stop + anti-roll bars
@@ -254,9 +297,16 @@ export class Vehicle {
     for (let i = 0; i < 4; i++) {
       const w = this.wheels[i];
       if (!w.contact) { w.suspForce = 0; w.load = 0; continue; }
-      const vComp = (w.compression - w.prevCompression) / dt;
-      let f = w.spring * w.compression + w.damper * vComp;
-      if (w.compression > w.travel) f += (w.compression - w.travel) * w.spring * 8; // bump stop
+      const vComp = w.compRate;
+      // two-stage damper: rebound stiffer than bump; digressive above 0.4 m/s (blow-off) so sharp
+      // bumps are absorbed instead of launching the car
+      const c = vComp > 0 ? w.damper : w.damper * spec.reboundRatio;
+      const av = Math.abs(vComp), knee = 0.4;
+      const damp = Math.sign(vComp) * c * (av < knee ? av : knee + (av - knee) * 0.45);
+      let f = w.spring * w.compression + damp;
+      // progressive rubber bump stop over the last part of travel
+      const bs = w.compression - w.travel;
+      if (bs > 0) f += w.spring * (6 * bs + 400 * bs * bs) + Math.max(0, vComp) * w.damper * 0.5;
       const other = this.wheels[i ^ 1];
       f += (w.compression - (other.contact ? other.compression : 0)) * arb[i >> 1];
       f = Math.max(0, f);
@@ -272,7 +322,7 @@ export class Vehicle {
     this.updateDrivetrain(dt, input);
 
     // ---- tyres ----
-    let rearFx = 0;
+    rearT[0] = rearT[1] = 0;
     for (let i = 0; i < 4; i++) {
       const w = this.wheels[i];
       // wheel heading
@@ -300,28 +350,26 @@ export class Vehicle {
       w.slipAngle = Math.atan(w.tanSlip);
       w.longSlipVel = wheelV - vx; w.latSlipVel = vy;
 
-      // combined slip, normalised to peak
-      const kPeak = 0.11;
-      const sx = w.slipRatio / kPeak;
-      const sy = w.tanSlip / w.peakTanAlpha;
-      const s = Math.sqrt(sx * sx + sy * sy);
-      // arcade: grippy rear normally; inside a handbrake-opened drift window the rear behaves like drift tyres
-      const drifting = this.driftLatch > 0;
-      // arcade: high-grip tyres (rear more than front = stable); inside a handbrake drift window the rear
-      // drops to normal grip so drifting is still possible on demand
-      const rearMul = drifting ? 1 + 0.02 * this.arcade : 1 + 0.4 * this.arcade;
-      const mu0 = w.grip * w.surfaceGrip * (w.front ? 1 + 0.25 * this.arcade : rearMul);
+      // ---- tyre force: Pacejka-style magic formula on combined, peak-normalised slip ----
+      // sx, sy are the slip ratio / slip angle divided by the slip at which this tyre peaks, so the
+      // combined slip s = |(sx, sy)| reaches the friction circle at s = 1. Forces follow the friction
+      // ellipse: max longitudinal = muX*Fz, max lateral = muY*Fz, direction from the slip vector.
       const fz0 = spec.mass * GRAV / 4;
-      const mu = mu0 * (1 - 0.1 * (w.load / fz0 - 1)); // load sensitivity
-      // magic formula with peak at s=1; slide ratio sets C
-      const slideK = Math.min(0.95, w.slide + (w.front ? 0.12 : drifting ? 0.08 : 0.2) * this.arcade);
-      const C = 2 - (2 / Math.PI) * Math.asin(slideK); // sin(C*pi/2) = slide
-      const B = Math.tan(Math.PI / (2 * C));
-      const fNorm = s < 1e-6 ? 0 : Math.sin(C * Math.atan(B * s));
-      const F = mu * w.load * fNorm;
-      // semi-slick drift tyres: more longitudinal than lateral grip (traction / braking)
-      let fx = s < 1e-6 ? 0 : F * sx / s * 1.22;
-      let fy = s < 1e-6 ? 0 : -F * sy / s;
+      const loadRatio = w.load / fz0;
+      // peak slip angle grows a little with load (wider contact patch)
+      const peakTan = w.peakTanAlpha * (0.85 + 0.15 * Math.min(2, loadRatio));
+      const sx = w.slipRatio / K_PEAK;
+      const sy = w.tanSlip / peakTan;
+      const s = Math.sqrt(sx * sx + sy * sy);
+      // load sensitivity: friction coefficient falls as the tyre is loaded harder
+      const muY = w.grip * w.surfaceGrip * Math.max(0.6, 1 - LOAD_SENS * (loadRatio - 1));
+      const muX = muY * spec.longGrip;
+      let fx = 0, fy = 0;
+      if (s > 1e-6) {
+        const fLat = magic(s, w.shapeLat), fLon = magic(s, w.shapeLon);
+        fx = muX * w.load * fLon * sx / s;
+        fy = -muY * w.load * fLat * sy / s;
+      }
       // low-speed damping to settle at rest without jitter
       if (absVx < 1.0) { const k = (1 - absVx) * w.load * 0.04; fy -= vy * k; }
       w.fx = fx; w.fy = fy;
@@ -330,15 +378,15 @@ export class Vehicle {
       _v2.copy(w.contactPoint).addScaledVector(_up, 0.12);
       this.applyForceAt(_f, _v2, cgW);
       // tyre reaction on wheel spin
-      if (i >= 2) rearFx += fx; else {
+      if (i >= 2) rearT[i - 2] = -fx * w.radius; else {
         // free-rolling front wheel with brakes
-        const brakeT = this.footBrake(input) * spec.brakeTorque * spec.brakeBias / 2;
+        const brakeT = this.footBrake(input) * spec.brakeTorque * spec.brakeBias / 2 * w.absFactor + w.aidBrake;
         this.integrateWheel(w, -fx * w.radius, brakeT, dt);
       }
     }
     // front wheels not in contact still need brake/spin decay
     for (let i = 0; i < 2; i++) { const w = this.wheels[i]; if (!w.contact) this.integrateWheel(w, 0, this.footBrake(input) * spec.brakeTorque * spec.brakeBias / 2 + 5, dt); }
-    this.integrateRearAxle(dt, input, rearFx);
+    this.integrateRear(dt, input, rearT[0], rearT[1]);
 
     // ---- aero & rolling resistance ----
     const v2 = this.velocity.lengthSq();
@@ -369,7 +417,6 @@ export class Vehicle {
 
     this.collideBody(world, dt);
     this.antiTip(dt);
-    if (this.arcade > 0) this.stabilityControl(dt, input);
     this.updateTelemetry();
     void _m3; void _wn;
   }
@@ -380,39 +427,9 @@ export class Vehicle {
     return input.brake;
   }
 
-  /** Arcade-safe roll limiter: real cars rarely roll on flat tarmac; tyre-trip on rails/kerbs in a
-   *  simplified sim does. Beyond ~30 deg of roll, damp the roll rate and add a righting torque. */
-  /** Arcade stability: without a drift window the car stays near grip; with one, slides are allowed up to
-   *  ~45 deg and anything beyond is gently caught. Also damps yaw oscillation (the "ice" feeling). */
-  private stabilityControl(dt: number, input: VehicleInput) {
-    const a = this.arcade;
-    const beta = this.slipAngle, ab = Math.abs(beta);
-    if (input.handbrake > 0.5 && Math.abs(this.speed) > 4) this.driftLatch = 2.5;
-    else if (this.driftLatch > 0) {
-      // the window stays open while the player holds the slide, closes after it ends
-      if (ab > 0.2 && input.throttle > 0.3) this.driftLatch = Math.max(this.driftLatch, 0.8);
-      this.driftLatch -= dt;
-    }
-    if (Math.abs(this.speed) < 2 || this.groundedWheels < 3) return;
-    _up.set(0, 1, 0).applyQuaternion(this.quaternion);
-    const betaMax = this.driftLatch > 0 ? 0.8 : 0.12;
-    const excess = ab - betaMax;
-    // positive yaw turns the nose left; beta > 0 means the nose points right of travel -> correct with +sign(beta)
-    if (excess > 0) this.angVel.addScaledVector(_up, Math.sign(beta) * Math.min(excess, 0.6) * 9 * a * dt);
-    // drift hold assist: in a drift window with the gas down, ease the car toward ~35 deg of angle
-    if (this.driftLatch > 0 && input.throttle > 0.4 && ab > 0.08 && ab < 0.68) {
-      this.angVel.addScaledVector(_up, -Math.sign(beta) * (0.68 - ab) * 4.2 * a * dt);
-    }
-    if (this.driftLatch <= 0) {
-      // grip driving: damp yaw rate that isn't explained by the steering (kills fishtailing)
-      const v = Math.max(3, Math.abs(this.speed));
-      const wb = this.wheels[0].mount.z - this.wheels[2].mount.z;
-      const expected = v * Math.tan(this.steerAngle) / wb * Math.sign(this.speed);
-      const yaw = this.angVel.dot(_up);
-      this.angVel.addScaledVector(_up, (expected - yaw) * Math.min(1, 2.2 * a * dt));
-    }
-  }
-
+  /** Rollover guard: real cars rarely roll on flat tarmac, but tyre-trip on rails/kerbs in a simplified
+   *  sim does. Only beyond ~29 deg of roll: damp the roll rate and add a righting torque. Never acts in
+   *  normal driving or drifting (body roll stays well below 10 deg). */
   private antiTip(dt: number) {
     _up.set(0, 1, 0).applyQuaternion(this.quaternion);
     _carFwd.set(0, 0, 1).applyQuaternion(this.quaternion);
@@ -438,6 +455,7 @@ export class Vehicle {
     const spec = this.spec;
     // shifting
     this.justShifted = 0;
+    this.shiftCooldown -= dt;
     if (this.shiftTimer > 0) {
       this.shiftTimer -= dt;
       if (this.shiftTimer <= 0) { this.gear = this.pendingGear; }
@@ -445,7 +463,8 @@ export class Vehicle {
     const rpm = this.engineOmega * 30 / Math.PI;
     if (input.shiftUp && this.shiftTimer <= 0 && this.gear < spec.gears.length) this.requestGear(this.gear + 1);
     if (input.shiftDown && this.shiftTimer <= 0 && this.gear > -1) this.requestGear(this.gear - 1);
-    if (this.autoShift && this.shiftTimer <= 0) {
+    // no automatic shifts with the handbrake pulled: the locked rear wheels say nothing about road speed
+    if (this.autoShift && this.shiftTimer <= 0 && input.handbrake < 0.5) {
       const wheelRpm = Math.abs(this.axleOmega) * 30 / Math.PI;
       if (this.gear >= 1) {
         const ratio = spec.gears[this.gear - 1] * spec.finalDrive;
@@ -457,9 +476,13 @@ export class Vehicle {
         if (this.gear < spec.gears.length && rpm > spec.redline * 0.985 && coupledRpm > spec.redline * 0.95 && roadRpm > spec.redline * 0.72 && input.throttle > 0.3) this.requestGear(this.gear + 1);
         else if (this.gear > 1) {
           const lower = spec.gears[this.gear - 2] * spec.finalDrive;
-          const rpmLower = wheelRpm * lower;
+          // downshift on road speed, or on wheel speed when that is higher (spinning in a drift)
+          const roadW = Math.abs(this.speed) / this.wheels[2].radius * 30 / Math.PI;
+          const rpmLower = Math.max(wheelRpm, roadW) * lower;
           const thresh = input.brake > 0.2 ? spec.redline * 0.62 : spec.redline * 0.45;
           if (rpmLower < thresh && coupledRpm < spec.redline * 0.5) this.requestGear(this.gear - 1);
+          // kickdown: full throttle well below the power band drops a gear if it lands safely under redline
+          else if (this.pedal > 0.9 && rpm < spec.redline * 0.5 && rpmLower < spec.redline * 0.82 && this.shiftCooldown <= 0) { this.requestGear(this.gear - 1); this.shiftCooldown = 1.2; }
         }
       }
       // reverse handling: hold brake when (nearly) stopped -> reverse; throttle when stopped in reverse -> 1st
@@ -472,14 +495,6 @@ export class Vehicle {
     }
     // In reverse the brake pedal acts as throttle (arcade convention on mobile)
     let throttle = input.throttle;
-    if (this.arcade > 0 && this.driftLatch <= 0 && Math.abs(this.speed) > 4 && this.gear > 0) {
-      // traction control: keep rear slip near the grip peak instead of spinning the tyres
-      const sr = Math.max(this.wheels[2].slipRatio, this.wheels[3].slipRatio);
-      if (sr > 0.1) throttle *= Math.max(0.12, 1 - (sr - 0.1) * 4 * this.arcade);
-      // stability control: cut power when the rear starts to step out
-      const ab = Math.abs(this.slipAngle);
-      if (ab > 0.06) throttle *= Math.max(0.1, 1 - (ab - 0.06) * 8 * this.arcade);
-    }
     if (this.gear === -1 && this.autoShift) throttle = input.brake;
 
     // limiter
@@ -515,80 +530,170 @@ export class Vehicle {
     this.shiftTimer = spec.shiftTime;
   }
 
-  private integrateRearAxle(dt: number, input: VehicleInput, rearFx: number) {
+  /**
+   * Rear axle: two independent wheels joined by a limited-slip differential; the carrier is driven by
+   * the engine through clutch and gearbox.
+   *  - sum mode (carrier speed): engine torque (or clutch torque while slipping) + both tyre torques,
+   *    with the engine inertia reflected through the gear ratio when the clutch is locked;
+   *  - difference mode: the LSD clutch pack resists a speed difference between the wheels with up to
+   *    preload + ramp * |drive torque| (static friction: it locks fully when that is enough);
+   *  - brakes / handbrake act per wheel afterwards (friction, never reverse a wheel).
+   */
+  private integrateRear(dt: number, input: VehicleInput, tL: number, tR: number) {
     const spec = this.spec;
     const rl = this.wheels[2], rr = this.wheels[3];
-    const R = (rl.radius + rr.radius) / 2;
-    const tyreT = -rearFx * R;
-    const axleI = rl.inertia + rr.inertia;
+    const Iw = rl.inertia;
     const G = this.gearRatio;
-    const brakeT = this.footBrake(input) * spec.brakeTorque * (1 - spec.brakeBias) + input.handbrake * spec.handbrakeTorque;
+    const footT = this.footBrake(input) * spec.brakeTorque * (1 - spec.brakeBias) / 2;
+    const hbT = input.handbrake * spec.handbrakeTorque / 2;
     const eff = spec.drivetrainEff;
     const idleW = spec.idleRpm * Math.PI / 30;
     const clutchIn = 1 - input.clutch;
     this.clutchWasSlipping = this.clutchSlip;
     this.clutchSlip = false;
+    let wc = (rl.omega + rr.omega) / 2;
+    let Isum = 2 * Iw, Tdrive = 0, engineLocked = false;
 
     if (G === 0 || clutchIn < 0.05) {
       // neutral / shifting / clutch pressed: engine free-revving
       this.engineOmega += this.engineTorqueOut / spec.engineInertia * dt;
-      this.axleFree(tyreT, brakeT, axleI, dt);
     } else {
-      const coupled = this.axleOmega * G; // engine speed if locked
-      // auto clutch: slips below ~1.4x idle (launch) or when the handbrake is pulled hard
-      // launch rpm rises with throttle (≈3.5k rpm at full throttle) so turbo engines make torque off the line
+      const coupled = wc * G; // engine speed if locked
+      // auto clutch: slips at launch (holding launch rpm) or when the handbrake is pulled hard
       const launchW = idleW * (1.3 + 2.6 * this.throttleApplied);
       const hbSlip = input.handbrake > 0.5;
       const lowGear = this.gear === 1 || this.gear === -1;
-      // keep slipping until engine and gearbox speeds meet (no torque cliff on lock-up)
       const stillSyncing = this.clutchWasSlipping && Math.abs(this.engineOmega - coupled) > 12 && Math.abs(coupled) < launchW * 1.6;
-      // launch control: on a full-throttle start the clutch keeps slipping (engine held near launch rpm,
-      // turbo spooling) until the gearbox catches up, instead of locking at low rpm and bogging
       const launching = lowGear && this.throttleApplied > 0.3;
       const slipUntil = launching ? launchW * 0.85 : idleW * 1.6;
       const mustSlip = (Math.abs(coupled) < slipUntil && (lowGear || coupled < idleW)) || stillSyncing || hbSlip || clutchIn < 0.95;
       if (mustSlip) {
         this.clutchSlip = true;
         const cap = (torqueAt(spec, spec.redline * 0.7) * 1.6) * clutchIn * (hbSlip ? 0.15 : 1);
-        // clutch torque from engine to axle (engine side), sign of slip
         const slip = this.engineOmega - coupled;
         let Tc: number;
         if (slip > 0 && !hbSlip && clutchIn >= 0.95) {
           // auto launch clutch: hold the engine at the launch rpm (driver feathering the clutch)
           Tc = this.engineTorqueOut + (this.engineOmega - launchW * 0.75) * 8;
-          // only pass the torque the rear tyres can put down (slipping clutch = traction control)
           const rearLoad = Math.max(rl.load + rr.load, spec.mass * GRAV * (1 - spec.frontWeight));
-          const tractionT = spec.gripRear * rearLoad * R * 1.08 / (Math.abs(G) * eff);
+          const tractionT = spec.gripRear * spec.longGrip * rearLoad * rl.radius * 1.05 / (Math.abs(G) * eff);
           Tc = Math.max(0, Math.min(cap, tractionT, Tc, slip * 40));
           if (this.engineOmega < idleW * 1.05) Tc = 0;
         } else Tc = Math.max(-cap, Math.min(cap, slip * 40));
         // no creep: at (near) standstill with the throttle closed the auto clutch is open
         if (this.throttleApplied < 0.04 && Math.abs(this.speed) < 2.5 && !hbSlip) Tc = 0;
         this.engineOmega += (this.engineTorqueOut - Tc) / spec.engineInertia * dt;
-        this.axleFree(tyreT + Tc * G * eff, brakeT, axleI, dt);
         this.engineOmega = Math.max(idleW * 0.7, this.engineOmega);
+        Tdrive = Tc * G * eff;
       } else {
-        // locked: engine + axle rotate together
-        const Itot = axleI + spec.engineInertia * G * G;
-        const T = tyreT + this.engineTorqueOut * G * eff;
-        this.axleOmega += T / Itot * dt;
-        const dw = brakeT / Itot * dt;
-        if (Math.abs(this.axleOmega) <= dw) this.axleOmega = 0; else this.axleOmega -= Math.sign(this.axleOmega) * dw;
-        this.engineOmega = this.axleOmega * G;
-        if (this.engineOmega < idleW * 0.8) this.engineOmega = idleW * 0.8; // auto clutch will take over next step
+        engineLocked = true;
+        Tdrive = this.engineTorqueOut * G * eff;
+        Isum += spec.engineInertia * G * G;
       }
     }
+    // sum mode
+    wc += (Tdrive + tL + tR) / Isum * dt;
+    // difference mode with LSD clutch pack
+    const d = spec.diff;
+    const ramp = Tdrive * Math.sign(wc || 1) >= 0 ? d.power : d.coast;
+    const lockMax = d.type === 'welded' ? 1e6 : d.type === 'open' ? d.preload : d.preload + ramp * Math.abs(Tdrive);
+    let delta = rl.omega - rr.omega;
+    const Treq = (delta * Iw / dt + (tL - tR)) / 2;
+    const Tlock = Math.max(-lockMax, Math.min(lockMax, Treq));
+    delta += (tL - tR - 2 * Tlock) / Iw * dt;
+    rl.omega = wc + delta / 2; rr.omega = wc - delta / 2;
+    // brakes per wheel (engine inertia shares the load while the clutch is locked)
+    const Ib = Iw + (engineLocked ? spec.engineInertia * G * G / 2 : 0);
+    this.brakeWheel(rl, footT * rl.absFactor + hbT + rl.aidBrake, Ib, dt);
+    this.brakeWheel(rr, footT * rr.absFactor + hbT + rr.aidBrake, Ib, dt);
+    if (engineLocked) {
+      this.engineOmega = this.axleOmega * G;
+      if (this.engineOmega < idleW * 0.8) this.engineOmega = idleW * 0.8; // auto clutch takes over next step
+    }
     this.engineOmega = Math.max(idleW * 0.6, Math.min(this.engineOmega, spec.limiter * 1.03 * Math.PI / 30));
-    rl.omega = rr.omega = this.axleOmega;
-    rl.spin += this.axleOmega * dt; rr.spin = rl.spin;
-    rl.locked = rr.locked = input.handbrake > 0.5 && Math.abs(this.axleOmega) < 0.5;
+    rl.spin += rl.omega * dt; rr.spin += rr.omega * dt;
+    rl.locked = rl.omega === 0 && input.handbrake > 0.5; rr.locked = rr.omega === 0 && input.handbrake > 0.5;
     this.rpm = this.engineOmega * 30 / Math.PI;
   }
 
-  private axleFree(T: number, brakeT: number, I: number, dt: number) {
-    this.axleOmega += T / I * dt;
+  private brakeWheel(w: Wheel, brakeT: number, I: number, dt: number) {
     const dw = brakeT / I * dt;
-    if (Math.abs(this.axleOmega) <= dw) this.axleOmega = 0; else this.axleOmega -= Math.sign(this.axleOmega) * dw;
+    if (Math.abs(w.omega) <= dw) w.omega = 0; else w.omega -= Math.sign(w.omega) * dw;
+  }
+
+  /**
+   * Driver aids (arcade > 0). Like a real car's electronics they only change what reaches the
+   * throttle and brakes; the tyres and body follow the same physics with or without them.
+   *  - TCS: closed-loop on rear slip ratio, holds it near the tyre's peak (no wheelspin snap);
+   *  - ABS: per-wheel brake release when a wheel approaches lock;
+   *  - stability control: brakes the outer front wheel when the rear steps out (a real yaw moment
+   *    from tyre forces) and trims throttle;
+   *  - drift mode (handbrake / held slide): TCS and stability braking stand back so the car can slide,
+   *    and a throttle governor keeps the angle from running away - a binary touch throttle becomes the
+   *    modulated foot a drifter would use.
+   */
+  private driverAids(raw: VehicleInput, dt: number): VehicleInput {
+    const o = this.aidInput;
+    o.throttle = raw.throttle; o.brake = raw.brake; o.handbrake = raw.handbrake; o.steer = raw.steer;
+    o.shiftUp = raw.shiftUp; o.shiftDown = raw.shiftDown; o.clutch = raw.clutch;
+    const W = this.wheels;
+    if (this.arcade <= 0) { for (const w of W) { w.absFactor = 1; w.aidBrake = 0; } this.driftLatch = 0; return o; }
+    const a = this.arcade;
+    const v = Math.abs(this.speed);
+    const beta = this.rearSlip, ab = Math.abs(beta);
+    // drift mode latch
+    if (raw.handbrake > 0.5 && v > 5) this.driftLatch = 1.6;
+    else if (this.driftLatch > 0) {
+      if (ab > 0.14 && raw.throttle > 0.2) this.driftLatch = Math.max(this.driftLatch, 0.5);
+      this.driftLatch -= dt;
+    }
+    const drift = this.driftLatch > 0;
+    // ABS
+    for (const w of W) {
+      const lock = w.contact && v > 3 && w.slipRatio < -K_PEAK * 1.2;
+      w.absFactor += ((lock ? 0.25 : 1) - w.absFactor) * Math.min(1, dt * (lock ? 60 : 12));
+      if (a < 1) w.absFactor = 1 - (1 - w.absFactor) * a;
+      w.aidBrake = 0;
+    }
+    let gain = 1;
+    // with the handbrake pulled the clutch is in: the throttle only revs the engine (left alone)
+    if (this.gear > 0 && raw.throttle > 0 && raw.handbrake < 0.5) {
+      const sr = Math.max(W[2].slipRatio, W[3].slipRatio);
+      if (!drift) {
+        // TCS: allow slip up to just past the peak (off the line the slipping launch clutch manages
+        // traction, and at walking pace the slip ratio is not meaningful)
+        const target = K_PEAK * 1.3;
+        if (sr > target && v > 3) gain = Math.max(0.05, 1 - (sr - target) * 6);
+        // stability: rear stepping out -> trim power and brake the outer front wheel
+        const lim = 0.06;
+        if (ab > lim && v > 6) {
+          gain = Math.min(gain, Math.max(0, 1 - (ab - lim) * 10));
+        }
+      } else {
+        // drift governor: full power up to ~30 deg; beyond, less power so the angle settles; over-rotation
+        // (angle and still growing) cuts power, which lets the rear regain grip
+        // drift governor = what a drifter's right foot does: it modulates *wheelspin*. A PD term on the
+        // slide angle (beyond ~35 deg, or growing fast) lowers the rear slip target so the tyres regain
+        // side grip; a collapsing angle raises it so the rear keeps sliding. Throttle then follows the
+        // slip error - revs stay up instead of dropping off boost.
+        const yawGrow = Math.sign(beta) * -this.yawRate; // rad/s, > 0 while the slide angle grows
+        const err = ab - 0.6 + yawGrow * 0.22;
+        const srAvg = (W[2].slipRatio + W[3].slipRatio) / 2;
+        const srT = Math.max(0.05, Math.min(0.9, 0.4 - err * 1.6));
+        gain = Math.max(0, Math.min(1, 0.55 + (srT - srAvg) * 2.5));
+      }
+    }
+    // smooth (actuator rate) and apply
+    this.tcsGain += (gain - this.tcsGain) * Math.min(1, dt * (gain < this.tcsGain ? 25 : 6));
+    o.throttle = raw.throttle * (1 - a + a * this.tcsGain);
+    // stability braking (not in drift mode, not while the player is braking hard)
+    if (!drift && v > 8 && ab > 0.05 && raw.brake < 0.5) {
+      const k = Math.min(1, (ab - 0.05) / 0.15);
+      // beta > 0: nose is right of travel (rotating right) -> brake the front-left wheel
+      const wi = beta > 0 ? 0 : 1;
+      W[wi].aidBrake = k * this.spec.brakeTorque * 0.22 * a;
+    }
+    return o;
   }
 
   private collideBody(world: PhysicsWorld, dt: number) {
@@ -656,14 +761,22 @@ export class Vehicle {
         const depth = 1.0 - _hit.dist;
         this.position.y += depth * 0.5; cgW.y += depth * 0.5;
         this.pointVelocity(_v2, cgW, _vp);
-        const vn = _vp.dot(_hit.normal);
+        const n = _hit.normal;
+        const vn = _vp.dot(n);
         if (vn < 0) {
+          // rigid contact impulse (restitution 0.1) with Coulomb friction (scraping, mu 0.3)
           _r.subVectors(_v2, cgW);
-          _f.copy(_hit.normal).multiplyScalar(-vn * this.mass * 0.25);
-          _f.addScaledVector(_vp.addScaledVector(_hit.normal, -vn), -this.mass * 0.05);
+          _v3.crossVectors(_r, n);
+          _v1.copy(_v3).applyQuaternion(_q.copy(this.quaternion).invert()).multiply(this.invInertiaLocal).applyQuaternion(this.quaternion);
+          const k = 1 / this.mass + _v3.dot(_v1);
+          const jn = -1.1 * vn / k;
+          _f.copy(n).multiplyScalar(jn);
+          _v3.copy(_vp).addScaledVector(n, -vn);
+          const vt = _v3.length();
+          if (vt > 1e-3) _f.addScaledVector(_v3, -Math.min(0.3 * jn, vt / k) / vt);
           this.velocity.addScaledVector(_f, 1 / this.mass);
           _v3.crossVectors(_r, _f).applyQuaternion(_q.copy(this.quaternion).invert()).multiply(this.invInertiaLocal).applyQuaternion(this.quaternion);
-          this.angVel.addScaledVector(_v3, 1);
+          this.angVel.add(_v3);
         }
       }
     }
@@ -679,6 +792,12 @@ export class Vehicle {
     this.slipAngle = planar > 1.5 ? Math.atan2(_v1.x, Math.abs(_v1.z)) * Math.sign(_v1.z || 1) : 0;
     _v2.set(0, 1, 0).applyQuaternion(this.quaternion);
     this.yawRate = this.angVel.dot(_v2);
+    if (planar > 1.5) {
+      const vz = Math.abs(_v1.z), sg = Math.sign(_v1.z || 1);
+      const zr = this.wheels[2].mount.z - this.cgLocal.z, zf = this.wheels[0].mount.z - this.cgLocal.z;
+      this.rearSlip = Math.atan2(_v1.x + this.yawRate * zr, vz) * sg;
+      this.frontTravel = Math.atan2(_v1.x + this.yawRate * zf, vz) * sg;
+    } else this.rearSlip = this.frontTravel = 0;
     this.airborne = this.groundedWheels === 0;
   }
 

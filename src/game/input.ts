@@ -21,6 +21,7 @@ export class InputManager {
   tilt = 0; private tiltZero: number | null = null;
 
   constructor() {
+    if (typeof window === 'undefined') return; // headless physics tests
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       const k = e.key.toLowerCase();
@@ -45,10 +46,11 @@ export class InputManager {
   private edge(k: string) { const h = this.edges.has(k); return h; }
 
   /**
-   * Produce vehicle input. `slipAngle` (rad, + = car sliding left) and `speed` (m/s) drive assists;
-   * `lockRad` is the car's steering lock.
+   * Produce vehicle input. `slipAngle` = rear-axle slip angle (rad, + = sliding left; detects a slide),
+   * `travelAngle` = front-axle direction of travel relative to the car (rad; countersteer target),
+   * `yawRate` (rad/s), `speed` (m/s); `lockRad` is the car's steering lock.
    */
-  update(dt: number, slipAngle: number, speed: number, lockRad: number): VehicleInput {
+  update(dt: number, slipAngle: number, speed: number, lockRad: number, travelAngle = slipAngle, yawRate = 0): VehicleInput {
     const s = settings();
     const k = this.keys;
     const gp = this.gamepad();
@@ -72,7 +74,7 @@ export class InputManager {
     if (s.steering === 'tilt') analog = this.tilt;
     else if (Math.abs(this.touch.steer) > 0.001) analog = this.touch.steer;
 
-    // target steering in normalised units
+    // target steering in normalised units (driver's request, -1..1)
     let target: number;
     const vKmh = Math.abs(speed) * 3.6;
     const sens = s.steerSensitivity;
@@ -82,31 +84,47 @@ export class InputManager {
     } else {
       target = Math.max(-1, Math.min(1, digital)) * sens;
     }
-    // grip steering limiter: keeps the front tyres within their usable slip angle relative to the
-    // direction of travel. Gripping (slip ~0) this means only as much lock as the tyres can use at this
-    // speed; while drifting the window follows the slide, so countersteer and drift angle stay available
-    // but cranking into a spin is prevented. Strength follows the assist setting (0 = raw input).
-    const v = Math.max(3, Math.abs(speed));
-    const gripLock = Math.min(lockRad, 2.5 * 9.81 * 1.15 / (v * v) + 0.14);
-    const limStrength = Math.min(1, s.steerAssist * 1.8);
-    if (limStrength > 0) {
-      const beta = speed > 1 ? slipAngle : 0;
-      const lo = Math.max(-1, (beta - gripLock) / lockRad), hi = Math.min(1, (beta + gripLock) / lockRad);
-      const clamped = Math.max(lo, Math.min(hi, target));
-      target = target + (clamped - target) * limStrength;
-    }
-    // countersteer assist: wheels follow the velocity vector
+    // Steering model (assist > 0):
+    //  - speed-sensitive range: full input asks for the lock that uses the front tyres' grip at this
+    //    speed (yaw demand L*a/v^2 plus the peak slip angle), so a full swipe at 120 km/h is not a
+    //    spin-inducing 55 deg of lock; at parking speeds full input is full lock;
+    //  - in a slide the wheels are referenced to the direction of travel: the countersteer assist aligns
+    //    them with the velocity (blending in from ~4 deg of slip), and the player's input steers relative
+    //    to that - into the corner tightens the drift, away from it straightens the car;
+    //  - the result stays inside [beta - range, beta + range]: no cranking past the tyres' usable slip.
+    // assist = 0 is raw steering (input * lock).
     const assist = s.steerAssist;
-    if (assist > 0 && vKmh > 12) {
-      const align = slipAngle / lockRad; // + = steer left
-      const userActive = Math.abs(target);
-      // assist pulls toward alignment; user input still dominates when steering into the slide
-      target = target * (1 - assist * 0.35) + align * assist * (1 - Math.min(0.7, userActive * 0.6)) * Math.min(1, vKmh / 30);
+    if (assist > 0) {
+      const v = Math.max(3, Math.abs(speed));
+      const range = Math.min(lockRad, 2.5 * 9.81 * 1.15 / (v * v) + 0.14);
+      const ab = speed > 1 ? Math.abs(slipAngle) : 0;
+      const travel = speed > 1 ? travelAngle : 0;
+      const slide = Math.min(1, Math.max(0, (ab - 0.07) / 0.12));
+      // assist weight; full from assist 0.6
+      const sw = Math.min(1, assist / 0.6) * slide * slide * (3 - 2 * slide) * Math.min(1, vKmh / 25);
+      // countersteer target in a slide: front wheels along the travel direction plus the front tyres'
+      // working slip angle toward the corner (that front force is what holds a drift's balance; zero
+      // input keeps the drift, steering away straightens the car, steering in adds angle)
+      // over-rotation (angle beyond ~35 deg or growing fast) turns it into extra countersteer
+      const grow = Math.sign(slipAngle) * -yawRate;
+      const over = Math.max(0, ab - 0.6 + grow * 0.22);
+      const into = -Math.sign(slipAngle) * 0.11 * Math.max(-1.5, 1 - over * 3);
+      const beta = travel + into * sw;
+      // in a slide the player's input range is relative and narrower (fine control of the angle)
+      const relRange = range * (1 - sw) + Math.min(range, 0.3) * sw;
+      const rel = target * (relRange / lockRad) + (1 - Math.min(1, assist * 1.8)) * target * (1 - relRange / lockRad);
+      let ang = sw * beta + rel * lockRad;
+      const lo = beta - range, hi = beta + range;
+      const k = Math.min(1, assist * 1.8);
+      ang = ang + (Math.max(lo, Math.min(hi, ang)) - ang) * k;
+      target = ang / lockRad;
     }
     target = Math.max(-1, Math.min(1, target));
     // rate limiting: faster self-centering, slower for keyboard/buttons
     const isDigital = Math.abs(analog) < 0.001;
-    const rate = (Math.abs(target) < Math.abs(this.steerState) || Math.sign(target) !== Math.sign(this.steerState) ? 7 : isDigital ? 3.2 : 9) * dt;
+    // steering rack speed: returning is quick, turning in slows a little with speed
+    const rack = 1 - 0.4 * Math.min(1, vKmh / 120);
+    const rate = (Math.abs(target) < Math.abs(this.steerState) || Math.sign(target) !== Math.sign(this.steerState) ? 7 : (isDigital ? 3.2 : 9) * rack) * dt;
     this.steerState += Math.max(-rate, Math.min(rate, target - this.steerState));
 
     const o = this.out;

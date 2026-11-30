@@ -24,7 +24,7 @@ for (const mode of ['sim', 'arcade'] as const) {
       const time = i * DT;
       input.touch.throttle = 1;
       input.touch.steer = time > 0.5 && time < 1.5 ? 1 : 0; // full lock flick, then let go (wheel springs back)
-      const inp = input.update(DT, v.slipAngle, v.speed, spec.maxSteer * Math.PI / 180);
+      const inp = input.update(DT, v.rearSlip, v.speed, spec.maxSteer * Math.PI / 180, v.frontTravel, v.yawRate);
       v.step(DT, inp, t);
       maxBeta = Math.max(maxBeta, Math.abs(v.slipAngle));
       if (Math.abs(v.slipAngle) > 1.4) spun = true;
@@ -39,7 +39,7 @@ for (const mode of ['sim', 'arcade'] as const) {
       in2.touch.throttle = 1;
       in2.touch.handbrake = time > 0.3 && time < 0.75 ? 1 : 0;
       in2.touch.steer = time > 0.3 && time < 0.9 ? 0.8 : time >= 0.9 ? 0.25 : 0;
-      const inp = in2.update(DT, v.slipAngle, v.speed, spec.maxSteer * Math.PI / 180);
+      const inp = in2.update(DT, v.rearSlip, v.speed, spec.maxSteer * Math.PI / 180, v.frontTravel, v.yawRate);
       v.step(DT, inp, t);
       if (time > 1.5 && time < 4) { sum += Math.abs(v.slipAngle); n++; }
       if (Math.abs(v.slipAngle) > 1.4) dSpun = true;
@@ -53,7 +53,7 @@ for (const mode of ['sim', 'arcade'] as const) {
       const time = i * DT;
       in3.touch.throttle = FULLGAS ? 1 : (v.speed * 3.6 < 60 ? 0.6 : 0.15);
       in3.touch.steer = Math.min(1, time * 0.5); // ramp to full input over 2 s, then hold
-      const inp = in3.update(DT, v.slipAngle, v.speed, spec.maxSteer * Math.PI / 180);
+      const inp = in3.update(DT, v.rearSlip, v.speed, spec.maxSteer * Math.PI / 180, v.frontTravel, v.yawRate);
       v.step(DT, inp, t);
       if (time > 3) { latG += Math.abs(v.yawRate * v.speed) / 9.81; slide += Math.abs(v.slipAngle); m3++; }
     }

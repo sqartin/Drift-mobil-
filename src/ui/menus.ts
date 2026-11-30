@@ -246,14 +246,13 @@ export class Menus {
     const slider = (key: keyof Settings, label: string, min: number, max: number, step: number, hint = '') => rows.push(`<div class="row"><div><label>${label}</label>${hint ? `<div class="hint">${hint}</div>` : ''}</div><input class="slider" type="range" min="${min}" max="${max}" step="${step}" value="${s[key]}" data-slider="${key}"></div>`);
     switch (this.settingsTab) {
       case 'controls':
-        seg('drivingMode', 'Driving style', [['arcade', 'Arcade'], ['sim', 'Sim']], 'Arcade: grippy & stable, drift with the E-BRAKE. Sim: raw physics');
+        seg('drivingMode', 'Driver aids', [['arcade', 'Assisted'], ['sim', 'Off (Sim)']], 'Assisted: traction & stability control, ABS and drift throttle control - drift with the E-BRAKE. Off: same tyre physics, no aids');
         toggle('guideLine', 'Guide line', 'Guide line on the road: green = good speed, red = too fast for the next corner');
         toggle('brakeAssist', 'Braking assist', 'Arcade: slows the car automatically before tight corners');
         seg('steering', 'Steering', [['wheel', 'Wheel'], ['buttons', 'Buttons'], ['tilt', 'Tilt']], 'Touch steering wheel, arrow buttons or device tilt');
         slider('steerSensitivity', 'Steering sensitivity', 0.5, 1.5, 0.05);
-        slider('steerAssist', 'Steering assist', 0, 1, 0.05, 'Limits lock while gripping and countersteers in a slide. 0 = raw');
+        slider('steerAssist', 'Steering assist', 0, 1, 0.05, 'Speed-sensitive steering and countersteer in a slide (relative to the direction of travel). 0 = raw');
         toggle('autoShift', 'Automatic gearbox', 'Off: shift with the +/− paddles (E / Q on keyboard)');
-        toggle('launchAssist', 'Launch traction assist', 'Limits wheelspin off the line; never while drifting');
         toggle('analogPedals', 'Analog pedals', 'Press higher on a pedal for more gas/brake. Off = full pedal anywhere');
         slider('controlsOpacity', 'Controls opacity', 0.2, 1, 0.05);
         slider('controlScale', 'Controls size', 0.8, 1.3, 0.05);

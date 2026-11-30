@@ -42,6 +42,13 @@ export interface CarSpec {
   tyreSlideRear: number;
   peakSlipAngleFront: number; // deg
   peakSlipAngleRear: number;
+  /** longitudinal / lateral peak friction ratio (friction ellipse aspect) */
+  longGrip: number;
+  /** rear differential: locking torque = preload + ramp * |input torque| (power / coast side).
+   *  open diff ≈ {preload ~0, ramps 0}; welded = very large preload */
+  diff: { type: 'open' | 'lsd' | 'welded'; preload: number; power: number; coast: number };
+  /** rebound / bump damping ratio */
+  reboundRatio: number;
   // steering & brakes
   maxSteer: number;       // deg at the road wheel (drift lock)
   brakeTorque: number;    // Nm total at full pedal
@@ -78,7 +85,8 @@ export const CAR_SPECS: CarSpec[] = [
     turbo: null,
     gears: [3.587, 2.022, 1.384, 1.0, 0.861], reverse: 3.484, finalDrive: 4.778, shiftTime: 0.16, drivetrainEff: 0.88,
     springFront: 42000, springRear: 34000, damperFront: 3600, damperRear: 3100, arbFront: 14000, arbRear: 6000, suspTravel: 0.16,
-    gripFront: 1.24, gripRear: 1.06, tyreSlideFront: 0.78, tyreSlideRear: 0.7, peakSlipAngleFront: 7.5, peakSlipAngleRear: 7,
+    gripFront: 1.13, gripRear: 1.14, tyreSlideFront: 0.86, tyreSlideRear: 0.84, peakSlipAngleFront: 7.5, peakSlipAngleRear: 6.5,
+    longGrip: 1.06, diff: { type: 'lsd', preload: 50, power: 0.3, coast: 0.15 }, reboundRatio: 1.5,
     maxSteer: 52, brakeTorque: 3300, brakeBias: 0.66, handbrakeTorque: 2600,
     cdA: 0.68, downforce: 0.05,
     stats: { power: 165, torque: 160, weight: 1000, topSpeed: 205, accel: 0.42, handling: 0.9, drift: 0.85 },
@@ -93,8 +101,9 @@ export const CAR_SPECS: CarSpec[] = [
     turbo: { maxBoost: 1.0, spoolRate: 4.2, spoolRpm: 3200 },
     gears: [3.321, 1.902, 1.308, 1.0, 0.759, 0.648], reverse: 3.382, finalDrive: 4.111, shiftTime: 0.14, drivetrainEff: 0.88,
     springFront: 60000, springRear: 52000, damperFront: 4600, damperRear: 4000, arbFront: 20000, arbRear: 9000, suspTravel: 0.14,
-    gripFront: 1.26, gripRear: 1.08, tyreSlideFront: 0.78, tyreSlideRear: 0.72, peakSlipAngleFront: 7, peakSlipAngleRear: 6.5,
-    maxSteer: 58, brakeTorque: 4400, brakeBias: 0.64, handbrakeTorque: 3400,
+    gripFront: 1.16, gripRear: 1.17, tyreSlideFront: 0.85, tyreSlideRear: 0.82, peakSlipAngleFront: 7.5, peakSlipAngleRear: 6.5,
+    longGrip: 1.08, diff: { type: 'lsd', preload: 120, power: 0.5, coast: 0.35 }, reboundRatio: 1.5,
+    maxSteer: 58, brakeTorque: 4400, brakeBias: 0.67, handbrakeTorque: 3400,
     cdA: 0.66, downforce: 0.12,
     stats: { power: 340, torque: 410, weight: 1260, topSpeed: 255, accel: 0.7, handling: 0.85, drift: 0.95 },
     paints: PAINTS, defaultPaint: '#1d4fd8',
@@ -108,8 +117,9 @@ export const CAR_SPECS: CarSpec[] = [
     turbo: { maxBoost: 0.9, spoolRate: 5.0, spoolRpm: 3500 },
     gears: [3.483, 2.015, 1.391, 1.0, 0.762], reverse: 3.288, finalDrive: 4.3, shiftTime: 0.14, drivetrainEff: 0.89,
     springFront: 58000, springRear: 50000, damperFront: 4400, damperRear: 3800, arbFront: 19000, arbRear: 10000, suspTravel: 0.14,
-    gripFront: 1.25, gripRear: 1.05, tyreSlideFront: 0.77, tyreSlideRear: 0.7, peakSlipAngleFront: 7, peakSlipAngleRear: 6.5,
-    maxSteer: 56, brakeTorque: 4500, brakeBias: 0.63, handbrakeTorque: 3300,
+    gripFront: 1.17, gripRear: 1.16, tyreSlideFront: 0.85, tyreSlideRear: 0.8, peakSlipAngleFront: 7, peakSlipAngleRear: 6,
+    longGrip: 1.08, diff: { type: 'lsd', preload: 90, power: 0.45, coast: 0.2 }, reboundRatio: 1.4,
+    maxSteer: 56, brakeTorque: 4500, brakeBias: 0.66, handbrakeTorque: 3300,
     cdA: 0.62, downforce: 0.14,
     stats: { power: 380, torque: 360, weight: 1290, topSpeed: 265, accel: 0.75, handling: 0.88, drift: 0.88 },
     paints: PAINTS, defaultPaint: '#f2b705',
@@ -123,8 +133,9 @@ export const CAR_SPECS: CarSpec[] = [
     turbo: { maxBoost: 1.0, spoolRate: 3.6, spoolRpm: 3600 },
     gears: [3.827, 2.36, 1.685, 1.312, 1.0, 0.793], reverse: 3.28, finalDrive: 3.9, shiftTime: 0.15, drivetrainEff: 0.87,
     springFront: 70000, springRear: 60000, damperFront: 5200, damperRear: 4600, arbFront: 24000, arbRear: 11000, suspTravel: 0.14,
-    gripFront: 1.27, gripRear: 1.1, tyreSlideFront: 0.8, tyreSlideRear: 0.73, peakSlipAngleFront: 7.5, peakSlipAngleRear: 7,
-    maxSteer: 55, brakeTorque: 5600, brakeBias: 0.64, handbrakeTorque: 3900,
+    gripFront: 1.17, gripRear: 1.2, tyreSlideFront: 0.86, tyreSlideRear: 0.84, peakSlipAngleFront: 8, peakSlipAngleRear: 7,
+    longGrip: 1.1, diff: { type: 'lsd', preload: 150, power: 0.4, coast: 0.15 }, reboundRatio: 1.6,
+    maxSteer: 55, brakeTorque: 5600, brakeBias: 0.71, handbrakeTorque: 3900,
     cdA: 0.7, downforce: 0.16,
     stats: { power: 480, torque: 520, weight: 1480, topSpeed: 290, accel: 0.82, handling: 0.75, drift: 0.8 },
     paints: PAINTS, defaultPaint: '#1d4fd8',
@@ -138,8 +149,9 @@ export const CAR_SPECS: CarSpec[] = [
     turbo: { maxBoost: 1.2, spoolRate: 2.8, spoolRpm: 4000 },
     gears: [3.827, 2.36, 1.685, 1.312, 1.0, 0.793], reverse: 3.28, finalDrive: 3.769, shiftTime: 0.16, drivetrainEff: 0.87,
     springFront: 72000, springRear: 64000, damperFront: 5400, damperRear: 4800, arbFront: 25000, arbRear: 10000, suspTravel: 0.14,
-    gripFront: 1.27, gripRear: 1.1, tyreSlideFront: 0.8, tyreSlideRear: 0.72, peakSlipAngleFront: 7.5, peakSlipAngleRear: 7,
-    maxSteer: 55, brakeTorque: 5800, brakeBias: 0.64, handbrakeTorque: 4000,
+    gripFront: 1.18, gripRear: 1.2, tyreSlideFront: 0.86, tyreSlideRear: 0.82, peakSlipAngleFront: 8, peakSlipAngleRear: 7,
+    longGrip: 1.1, diff: { type: 'lsd', preload: 200, power: 0.6, coast: 0.45 }, reboundRatio: 1.5,
+    maxSteer: 55, brakeTorque: 5800, brakeBias: 0.68, handbrakeTorque: 4000,
     cdA: 0.68, downforce: 0.15,
     stats: { power: 560, torque: 650, weight: 1520, topSpeed: 300, accel: 0.9, handling: 0.7, drift: 0.83 },
     paints: PAINTS, defaultPaint: '#b5121b',
