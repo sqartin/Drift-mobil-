@@ -1,4 +1,5 @@
 // Gameplay session: physics stepping, car visuals, FX, scoring, camera, audio.
+import { Cockpit } from './cockpit';
 import * as THREE from 'three';
 import { Renderer } from '../render/renderer';
 import { trackProgress, releaseAssets } from '../render/assets';
@@ -35,6 +36,8 @@ const CORNER_ACC = 1.15 * 9.81;
 export class Game {
   vehicle!: Vehicle;
   view!: CarView;
+  cockpit: Cockpit | null = null;
+  private readonly viewSize = new THREE.Vector3();
   track!: Track;
   spec!: CarSpec;
   readonly rig: CameraRig;
@@ -124,7 +127,11 @@ export class Game {
     view.setPaint(s.paints[carId] ?? this.spec.defaultPaint, !!s.liveries[carId]);
     view.setRims(s.rims[carId] ?? 'stock');
     this.view = view;
+    this.viewSize.copy(view.size);
     this.r.scene.add(view.root);
+    this.cockpit?.dispose();
+    this.cockpit = new Cockpit(view.size, this.spec.redline, this.spec.limiter);
+    view.root.add(this.cockpit.group);
     this.vehicle = new Vehicle(this.spec, view.wheelGeom(), view.size);
     this.vehicle.autoShift = s.autoShift;
     this.audio?.setCar(this.spec.sound, this.spec.idleRpm, this.spec.limiter);
@@ -232,7 +239,8 @@ export class Game {
       v.bovEvent = false;
       v.lastImpact = 0;
     }
-    this.rig.update(dt, v, this.view.root.position, this.view.root.quaternion, this.view.size, -1);
+    this.cockpit?.update(v, this.rig.mode === 'cockpit');
+    this.rig.update(dt, v, this.view.root.position, this.view.root.quaternion, this.viewSize, -1);
     if (!this.simOnly) {
       this.lod.update(this.r.camera.position);
       this.r.update(v.position, dt, Math.abs(v.speed));

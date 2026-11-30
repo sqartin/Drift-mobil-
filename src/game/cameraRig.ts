@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import type { CameraMode } from '../settings';
 import type { Vehicle } from '../sim/vehicle';
+import { eyePosition } from './cockpit';
 
 const _fwd = new THREE.Vector3(), _vel = new THREE.Vector3(), _target = new THREE.Vector3(), _look = new THREE.Vector3(), _up = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _local = new THREE.Vector3();
-const _O = new THREE.Vector3(), _LOOK = new THREE.Vector3(0, -0.05, 1), _UP = new THREE.Vector3(0, 1, 0);
+const _O = new THREE.Vector3(), _LOOK = new THREE.Vector3(0, -0.09, 1), _UP = new THREE.Vector3(0, 1, 0);
 
 export const CAMERA_MODES: CameraMode[] = ['chase', 'close', 'hood', 'cockpit'];
 
@@ -37,43 +38,48 @@ export class CameraRig {
       let velYaw = spd > 3 ? Math.atan2(_vel.x, _vel.z) : heading;
       if (v.speed < -1) velYaw = heading; // reversing: keep behind the car
       let d = velYaw - heading; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-      const blend = this.mode === 'chase' ? 0.55 : 0.45;
+      // show part of the drift angle (not all of it: a camera that swings fully sideways is disorienting)
+      const blend = this.mode === 'chase' ? 0.4 : 0.32;
       const desiredYaw = heading + d * blend * Math.min(1, spd / 8) + this.orbit;
       if (!this.initialized) { this.yaw = desiredYaw; }
       let dy = desiredYaw - this.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
-      this.yaw += dy * Math.min(1, dt * (this.mode === 'chase' ? 4.5 : 6));
-      const dist = (this.mode === 'chase' ? 6.2 : 4.4) + Math.min(1.6, kmh / 110);
-      const height = this.mode === 'chase' ? 2.05 : 1.55;
+      this.yaw += dy * Math.min(1, dt * (this.mode === 'chase' ? 5 : 6.5));
+      // closer and lower than before: the car fills the lower third, road ahead visible over the roof
+      const dist = (this.mode === 'chase' ? 5.0 : 3.7) + Math.min(0.9, kmh / 160);
+      const height = this.mode === 'chase' ? 1.6 : 1.25;
       _target.set(carPos.x - Math.sin(this.yaw) * dist, carPos.y + height, carPos.z - Math.cos(this.yaw) * dist);
       if (!this.initialized) { this.pos.copy(_target); this.lookPos.copy(carPos); this.initialized = true; }
       // springy position follow; vertical slower to soften bumps
       const k = 1 - Math.exp(-dt * 9);
       this.pos.x += (_target.x - this.pos.x) * k; this.pos.z += (_target.z - this.pos.z) * k;
       this.pos.y += (_target.y - this.pos.y) * (1 - Math.exp(-dt * 5));
-      _look.copy(carPos).add(_up.set(0, this.mode === 'chase' ? 0.85 : 0.75, 0)).addScaledVector(_fwd, 1.2);
+      _look.copy(carPos).add(_up.set(0, this.mode === 'chase' ? 1.05 : 0.9, 0)).addScaledVector(_fwd, 3.0);
       this.lookPos.lerp(_look, 1 - Math.exp(-dt * 14));
       cam.position.copy(this.pos);
       cam.up.set(0, 1, 0);
       cam.lookAt(this.lookPos);
-      this.fov += ((this.mode === 'chase' ? 58 : 62) + Math.min(16, kmh / 12) - this.fov) * Math.min(1, dt * 3);
+      this.fov += ((this.mode === 'chase' ? 60 : 64) + Math.min(9, kmh / 20) - this.fov) * Math.min(1, dt * 3);
     } else {
       // hood / cockpit: attached to the body with slight rotational lag
       if (!this.initialized) { this.lagQuat.copy(carQuat); this.initialized = true; }
       this.lagQuat.slerp(carQuat, 1 - Math.exp(-dt * 18));
+      // hood: on the bonnet near the windscreen base, high enough that the hood is a thin strip;
+      // cockpit: the driver's eye (right-hand drive), same point the cockpit kit is built around
       const local = this.mode === 'hood'
-        ? _local.set(0, size.y * 0.86, size.z * 0.12)
-        : _local.set(driverSide * 0.36, size.y * 0.78, -0.12);
+        ? _local.set(0, size.y * 0.82, size.z * 0.3)
+        : eyePosition(size, _local);
+      void driverSide;
       cam.position.copy(local.applyQuaternion(carQuat)).add(carPos);
       _m.lookAt(_O, _LOOK, _UP);
       _q.setFromRotationMatrix(_m);
       cam.quaternion.copy(this.lagQuat).multiply(_q);
       // look into the slide a little
-      cam.rotateY(-v.slipAngle * (this.mode === 'cockpit' ? 0.35 : 0.25));
-      this.fov += ((this.mode === 'hood' ? 70 : 72) + Math.min(10, kmh / 18) - this.fov) * Math.min(1, dt * 3);
+      cam.rotateY(-v.slipAngle * (this.mode === 'cockpit' ? 0.3 : 0.2));
+      this.fov += ((this.mode === 'hood' ? 66 : 68) + Math.min(6, kmh / 30) - this.fov) * Math.min(1, dt * 3);
     }
     // shake: speed rumble + impacts
     this.shake = Math.max(0, this.shake - dt * 2.5);
-    const rumble = Math.max(0, kmh - 90) / 600 + this.shake * 0.08;
+    const rumble = Math.max(0, kmh - 110) / 1400 + this.shake * 0.06;
     if (rumble > 0.0005) {
       const t = performance.now() * 0.001;
       cam.position.x += Math.sin(t * 37.1) * rumble; cam.position.y += Math.sin(t * 43.7) * rumble * 0.7;

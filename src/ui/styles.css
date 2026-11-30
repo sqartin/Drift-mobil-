@@ -281,3 +281,7 @@ input[type=color] { width: 44px; height: 32px; border: 1px solid var(--line-2); 
   #settings .cats button { font-size: 16px; padding: 9px 10px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* mini map (heading-up), top-right under the buttons */
+#hud .minimap { position: absolute; top: calc(66px + var(--safe-t)); right: calc(16px + var(--safe-r)); width: 120px; height: 120px; border-radius: 50%; border: 2px solid rgba(255,255,255,.28); box-shadow: 0 4px 18px rgba(0,0,0,.35); }
+@media (max-height: 380px) { #hud .minimap { width: 100px; height: 100px; top: calc(60px + var(--safe-t)); } }

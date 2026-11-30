@@ -57,7 +57,20 @@ export const PRESETS: Record<QualityLevel, GraphicsPreset> = {
   },
 };
 
-export function preset(q: QualityLevel | string): GraphicsPreset { return PRESETS[(q as QualityLevel)] ?? PRESETS.medium; }
+const isTouch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+/** Phone-safe variants: on touch devices High/Ultra keep their look but drop the settings that exhaust
+ *  mobile GPU memory or break on mobile drivers (multisampled half-float buffers, 4K shadow maps,
+ *  > 1.75x pixel ratio) - the cause of black frames / lost WebGL contexts on Ultra. */
+const MOBILE: Record<QualityLevel, GraphicsPreset> = Object.fromEntries(Object.entries(PRESETS).map(([k, p]) => [k, {
+  ...p,
+  pixelRatioCap: Math.min(p.pixelRatioCap, 1.75),
+  shadowMapSize: Math.min(p.shadowMapSize, 2048),
+  aa: p.aa === 'smaa+msaa' ? 'smaa' : p.aa,
+}])) as any;
+export function preset(q: QualityLevel | string): GraphicsPreset {
+  const t = isTouch ? MOBILE : PRESETS;
+  return t[(q as QualityLevel)] ?? t.medium;
+}
 
 /**
  * Device capability detection → starting preset. Uses the GPU name (WEBGL_debug_renderer_info), CPU cores,

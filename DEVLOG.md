@@ -186,6 +186,25 @@ cost unchanged (2.3 µs/step).
   no wheel lift; full swipe at 80 km/h with gas held peaks at 2-7 deg; 0-100 km/h 4.8-7.4 s; E-BRAKE drifts held
   at 22-31 deg on all five cars with no spins (`perf/physics-after.txt`, 21 tests pass).
 
+## Playtest round 6 (player: cameras bad, steering wheel in the interior view, mini map, Ultra keeps going black, more cars)
+- **Cameras**: chase 5.0 m back / 1.6 m up (was 6.2 / 2.05) aiming 3 m ahead over the roof, so the car sits
+  in the lower third; it shows 40 % of the drift angle instead of 55 %; speed FOV +9 deg max (was +16), less
+  speed shake. Close cam 3.7 / 1.25 m. Hood cam moved forward onto the bonnet (thin strip of hood).
+- **Cockpit**: the car models are merged meshes without a usable interior, so the in-car view now has its own
+  kit at the driver's eye (right-hand drive): a 350 mm deep-dish steering wheel that turns with the steering
+  (7.5:1), dashboard, binnacle and live tachometer/speedometer needles (`src/game/cockpit.ts`).
+- **Mini map** (`src/ui/minimap.ts`): heading-up, centred on the car, 150 m range, top-right. The road ribbon
+  (touge maps) or barriers/containers (open maps) are pre-rendered once; the HUD blits it at 20 Hz.
+- **Ultra black frames**: (1) the adaptive-resolution resize ran right after the frame had rendered, which
+  clears the canvas, so every adjustment showed a black frame - now it runs before rendering; (2) on phones
+  High/Ultra drop the settings that exhaust mobile GPU memory or break on mobile drivers (MSAA on half-float
+  buffers, 4K shadow maps, > 1.75x pixel ratio); (3) a lost WebGL context now steps quality down one level
+  before reloading (no reload loop); (4) a watchdog samples the frame every ~2 s and, if it is pure black twice,
+  turns off MSAA → AO → post-processing in that order and remembers it.
+- **New cars** (Sketchfab, CC-BY 4.0, see CREDITS.md): Silvia S13, 180SX widebody drift build, RX-7 FC3S,
+  350Z (V6 NA). Same pipeline (oriented, scaled, wheels split, materials tagged), own specs (engine, gearing,
+  LSD, suspension, tyres); all pass the handling acceptance tests (33 tests).
+
 ## Known limitations / next steps
 - **Real-device FPS not yet measured**: the container renders with SwiftShader (CPU), so frame rates here
   are meaningless. Test on target phones and tune the presets (render scale and tree density are the

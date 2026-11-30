@@ -198,7 +198,7 @@ export class Menus {
       body.innerHTML = `<div class="eyebrow" style="margin-bottom:12px">Body colour</div>
         <div class="swatches">${sp.paints.map((p) => `<button class="swatch ${!livery && p.toLowerCase() === cur ? 'on' : ''}" style="background:${p}" data-p="${p}" aria-label="Paint ${p}"></button>`).join('')}</div>
         <div class="row"><div><label>Custom</label><div class="hint">Pick any colour</div></div><input type="color" data-m="custom" value="${cur}"></div>
-        <div class="row" data-m="livrow"><div><label>Original livery</label><div class="hint">Model's decal texture (S15 only)</div></div><button class="toggle ${livery ? 'on' : ''}" data-m="liv"></button></div>`;
+        <div class="row" data-m="livrow"><div><label>Original livery</label><div class="hint">Model's original texture (S15, 180SX)</div></div><button class="toggle ${livery ? 'on' : ''}" data-m="liv"></button></div>`;
       body.querySelectorAll<HTMLElement>('[data-p]').forEach((b) => b.addEventListener('click', () => {
         this.api.ui('click'); updateSettings({ paints: { ...settings().paints, [id]: b.dataset.p! }, liveries: { ...settings().liveries, [id]: false } }); this.api.refreshLook(); this.renderGarage();
       }));
@@ -283,7 +283,7 @@ export class Menus {
         break;
       case 'credits':
         rows.push(`<div class="credits"><h3 class="eyebrow">Cars — CC BY 4.0 (Sketchfab), modified</h3>
-          <p>S15: "Nissan Silvia Drift Tuned (S15)" by VuckyZ123 · R34: "Nissan Skyline R34 GT-R" by Lexyc16 · AE86: "Toyota Corolla AE86 Trueno" by Lexyc16 · FD3S: "Mazda RX-7 FD" by Lexyc16 · JZA80: "Toyota Supra MK4 (LowPoly)" by MikeFarrant. Licensed CC BY 4.0. Vehicle names are trademarks of their owners; no affiliation or endorsement.</p>
+          <p>S15: "Nissan Silvia Drift Tuned (S15)" by VuckyZ123 · R34: "Nissan Skyline R34 GT-R" by Lexyc16 · AE86: "Toyota Corolla AE86 Trueno" by Lexyc16 · FD3S: "Mazda RX-7 FD" by Lexyc16 · JZA80: "Toyota Supra MK4 (LowPoly)" by MikeFarrant · S13: "1992 Nissan Silvia S13" by lstance · 180SX: "Nissan 180SX Game Ready" by losson · FC3S: "Mazda RX-7 FC" by Lexyc16 · Z33: "Nissan 350Z" by Blueberry12. Licensed CC BY 4.0. Vehicle names are trademarks of their owners; no affiliation or endorsement (Nissan, Toyota, Mazda).</p>
           <h3 class="eyebrow">Environment</h3><p>${(envCredits as any[]).map((c) => `${c.title} — ${c.author} (${c.license})`).join(' · ')}</p>
           <h3 class="eyebrow">Audio</h3><p>${(audioCredits as any[]).map((c) => `${c.title} — ${c.author} (${c.license})`).join(' · ')}</p>
           <h3 class="eyebrow">Software</h3><p>three.js (MIT), postprocessing (Zlib), three-mesh-bvh (MIT), N8AO (CC0), Barlow Condensed / Noto Sans JP / JetBrains Mono (OFL). Engine sound is synthesised in real time.</p></div>`);

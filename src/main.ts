@@ -93,6 +93,7 @@ async function startGame(mapId: string, carId: string) {
   renderer.resetAdaptive();
   game.rig.mode = settings().camera;
   hud.setCar(g.spec.redline, g.spec.limiter, !!g.spec.turbo);
+  hud.minimap.setTrack(g.track);
   audio.setEngineActive(true);
   boot.classList.add('hide');
   hud.show(true); controls.show(true);
@@ -162,11 +163,14 @@ function loop(now: number) {
   const tf0 = performance.now();
   if ((mode === 'game' || mode === 'paused') && game) {
     if (input.pause && mode === 'game') { setPaused(true); }
-    game.frame(dt);
+    // resolution changes reallocate (and clear) the frame buffers: do them BEFORE this frame renders,
+    // otherwise the cleared canvas is what gets shown (a black flash)
     renderer.adapt(dt);
+    game.frame(dt);
     if (input.pause && mode === 'paused' && menus.current === 'pause') { /* handled by UI */ }
     controls.update(dt);
     hud.update(game.hud, dt);
+    { const v = game.vehicle, q = v.quaternion; hud.minimap.update(dt, v.position.x, v.position.z, Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y))); }
     // launch traction assist is applied inside Game via settings
   } else if (mode === 'menu') {
     const w = stage.clientWidth, hgt = stage.clientHeight;

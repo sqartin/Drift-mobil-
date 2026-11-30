@@ -27,7 +27,10 @@ export interface Settings {
   drivingMode: 'arcade' | 'sim';
   brakeAssist: boolean;
   guideLine: boolean;        // on-road guide line coloured by safe speed (off by default)      // arcade: automatic braking before tight corners  // arcade: driving aids for touch screens     // pedal force from press height
-  adaptiveRes: boolean;      // lower render scale automatically when FPS drops     // traction help off the line (not while drifting)
+  adaptiveRes: boolean;
+  /** GPU safety level set automatically after black frames / context loss: 1 = no MSAA, 2 = + no AO,
+   *  3 = + no post-processing */
+  gpuSafe: number;      // lower render scale automatically when FPS drops     // traction help off the line (not while drifting)
   units: 'kmh' | 'mph';
   camera: CameraMode;
   vibration: boolean;
@@ -43,7 +46,7 @@ export interface Settings {
 export const DEFAULTS: Settings = {
   quality: 'medium', resolutionScale: 0.85, shadows: true, postFx: true, motionBlur: false, ao: false,
   fpsCap: 60, showFps: false,
-  steering: 'wheel', steerSensitivity: 0.85, steerAssist: 0.7, autoShift: true, controlsOpacity: 0.85, leftHanded: false, controlScale: 1, forceTouchControls: false, launchAssist: true, analogPedals: false, adaptiveRes: true, drivingMode: 'arcade', brakeAssist: true, guideLine: false,
+  steering: 'wheel', steerSensitivity: 0.85, steerAssist: 0.7, autoShift: true, controlsOpacity: 0.85, leftHanded: false, controlScale: 1, forceTouchControls: false, launchAssist: true, analogPedals: false, adaptiveRes: true, gpuSafe: 0, drivingMode: 'arcade', brakeAssist: true, guideLine: false,
   units: 'kmh', camera: 'chase', vibration: true,
   volMaster: 0.9, volEngine: 0.85, volSfx: 0.8, volAmbience: 0.5,
   car: 's15', map: 'touge', paints: {}, rims: {}, liveries: {}, best: {},

@@ -14,6 +14,10 @@ pivoted meshes, material splitting for paint/glass/lights, textures recompressed
 | AE86 | "Toyota Corolla AE86 Trueno" | Lexyc16 | https://sketchfab.com/3d-models/toyota-corolla-ae86-trueno-fe02fba6302e450ea8424591493341ea |
 | FD3S | "Mazda RX-7 FD" | Lexyc16 | https://sketchfab.com/3d-models/mazda-rx-7-fd-d35ff630df614771b82e7b2f59035b1e |
 | JZA80 | "Toyota Supra MK4 (LowPoly)" | MikeFarrant | https://sketchfab.com/3d-models/toyota-supra-mk4-lowpoly-36e53ad2f8f04e819baf5519dcb1bf7a |
+| S13 | "1992 Nissan Silvia S13" | lstance | https://sketchfab.com/3d-models/1992-nissan-silvia-s13-6fa8f1948f954e3b980b5e96f203815a |
+| 180SX | "Nissan 180SX Game Ready" | losson | https://sketchfab.com/3d-models/nissan-180sx-game-ready-0d599d12d6fb4b12b4f5497265c6be02 |
+| FC3S | "Mazda RX-7 FC" | Lexyc16 | https://sketchfab.com/3d-models/mazda-rx-7-fc-8ac0df459f514950ab83ac37109a06ab |
+| Z33 | "Nissan 350Z" | Blueberry12 | https://sketchfab.com/3d-models/nissan-350z-0b6b898a28364c389b0ac82e9b476f1a |
 
 Trademark note: the CC licences cover the 3D models' copyright only. Vehicle makes and
 model names are trademarks of their owners; this project is not affiliated with or

@@ -3,6 +3,7 @@ import type { HudState } from '../game/game';
 import type { DriftEvent } from '../game/drift';
 import type { InputManager } from '../game/input';
 import { settings } from '../settings';
+import { Minimap } from './minimap';
 
 const h = (html: string) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild as HTMLElement; };
 const ARC_START = 135, ARC_SWEEP = 270; // tach arc (degrees, SVG coordinates: 0 = right, clockwise)
@@ -20,6 +21,7 @@ export class Hud {
   private lastScore = -1; private lastCombo = -1; private lastGear = '';
   private tachLen = 0;
   private fpsT = 0; private frames = 0;
+  minimap!: Minimap;
   onPause: () => void = () => {};
   onCamera: () => void = () => {};
   onReset: () => void = () => {};
@@ -55,6 +57,7 @@ export class Hud {
       </div>
     </div>`);
     root.appendChild(this.el);
+    this.minimap = new Minimap(this.el);
     this.el.querySelectorAll<HTMLElement>('[data-q]').forEach((e) => (this.q[e.dataset.q!] = e));
     this.q.pauseBtn.style.pointerEvents = this.q.camBtn.style.pointerEvents = this.q.resetBtn.style.pointerEvents = 'auto';
     this.q.resetBtn.addEventListener('click', () => this.onReset());

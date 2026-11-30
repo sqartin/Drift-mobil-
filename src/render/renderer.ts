@@ -113,7 +113,15 @@ export class Renderer {
     this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.03;
     window.addEventListener('resize', () => this.resize());
     // GPU memory pressure on phones can lose the WebGL context (black screen). Recover by reloading.
-    this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.contextLost = true; });
+    // On loss, step the graphics down one level first (remembered), so a reload does not hit the same limit
+    // again and again (the "keeps going black" loop on Ultra).
+    this.canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault(); this.contextLost = true;
+      const s = settings(); const order = ['low', 'medium', 'high', 'ultra'] as const;
+      const i = order.indexOf(s.quality);
+      if (i > 0) updateSettings({ quality: order[i - 1], ...QUALITY_PRESETS[order[i - 1]], gpuSafe: Math.max(s.gpuSafe, 1) });
+      setTimeout(() => location.reload(), 2500);
+    });
     this.canvas.addEventListener('webglcontextrestored', () => location.reload());
     this.applySettings(settings());
   }
@@ -142,15 +150,15 @@ export class Renderer {
   private buildComposer(s: Settings) {
     this.composer?.dispose();
     this.composer = null; this.bloom = null; this.speedBlur = null; this.ao = null;
-    if (!s.postFx) {
+    if (!s.postFx || s.gpuSafe >= 3) {
       this.renderer.toneMapping = THREE.AgXToneMapping;
       return;
     }
     this.renderer.toneMapping = THREE.NoToneMapping;
     const P = preset(s.quality);
-    const composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: P.aa === 'smaa+msaa' ? Math.min(4, this.renderer.capabilities.maxSamples) : 0 });
+    const composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: P.aa === 'smaa+msaa' && s.gpuSafe < 1 ? Math.min(4, this.renderer.capabilities.maxSamples) : 0 });
     composer.addPass(new RenderPass(this.scene, this.camera));
-    if (s.ao) {
+    if (s.ao && s.gpuSafe < 2) {
       try {
         const ao = new N8AOPostPass(this.scene, this.camera, 1, 1);
         ao.configuration.aoRadius = 1.6; ao.configuration.distanceFalloff = 0.6; ao.configuration.intensity = 2.2;
@@ -256,10 +264,35 @@ export class Renderer {
     if (this.speedBlur) this.speedBlur.strength = Math.max(0, (speed - 25) / 60) * 0.035;
   }
 
+  private watchFrame = 0; private blackHits = 0; private readonly px = new Uint8Array(16);
   render() {
     // count the whole frame (shadow + scene + post passes) in renderer.info
     this.renderer.info.autoReset = false; this.renderer.info.reset();
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
+    this.blackWatchdog();
+  }
+
+  /** Black-frame watchdog: some mobile GPU drivers output pure black with particular post-processing
+   *  setups (multisampled float buffers, AO). Every ~2 s read three 2x2 pixel blocks of the final frame;
+   *  if all are exactly black twice in a row, switch off the next suspect feature and remember it. */
+  private blackWatchdog() {
+    if (++this.watchFrame < 120 || this.contextLost) return;
+    this.watchFrame = 0;
+    const gl = this.renderer.getContext();
+    const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+    let sum = 0;
+    for (const [fx, fy] of [[0.5, 0.35], [0.25, 0.6], [0.75, 0.6]]) {
+      gl.readPixels(Math.floor(w * fx), Math.floor(h * fy), 2, 2, gl.RGBA, gl.UNSIGNED_BYTE, this.px);
+      for (let i = 0; i < 16; i += 4) sum += this.px[i] + this.px[i + 1] + this.px[i + 2];
+    }
+    if (sum > 6) { this.blackHits = 0; return; }
+    if (++this.blackHits < 2) return;
+    this.blackHits = 0;
+    const s = settings();
+    if (s.gpuSafe >= 3) return;
+    console.warn('black frames detected: GPU safe level', s.gpuSafe + 1);
+    updateSettings({ gpuSafe: s.gpuSafe + 1 });
+    this.buildComposer(settings()); this.resize();
   }
 }
