@@ -7,6 +7,9 @@ const gltfLoader = new GLTFLoader();
 const texLoader = new THREE.TextureLoader();
 const rgbeLoader = new RGBELoader();
 const cache = new Map<string, Promise<any>>();
+// Some static hosts (e.g. the Claude artifact host) only serve standard web types; the artifact build
+// publishes .glb/.hdr under a served binary extension. Loaders parse bytes, so the name doesn't matter.
+const binUrl = (u: string) => (import.meta.env.VITE_BIN_SUFFIX ? u + import.meta.env.VITE_BIN_SUFFIX : u);
 
 export type Progress = (done: number, total: number) => void;
 let pending = 0, done = 0;
@@ -18,7 +21,7 @@ function track<T>(p: Promise<T>): Promise<T> {
 }
 
 export function loadGLTF(url: string): Promise<THREE.Group> {
-  if (!cache.has(url)) cache.set(url, track(gltfLoader.loadAsync(url)).then((g) => g.scene));
+  if (!cache.has(url)) cache.set(url, track(gltfLoader.loadAsync(binUrl(url))).then((g) => g.scene));
   return cache.get(url)!;
 }
 
@@ -60,6 +63,6 @@ export function pbrRepeat(set: PBRSet, rx: number, ry = rx): PBRSet {
 }
 
 export function loadHDR(url: string): Promise<THREE.DataTexture> {
-  if (!cache.has(url)) cache.set(url, track(rgbeLoader.loadAsync(url)).then((t) => { t.mapping = THREE.EquirectangularReflectionMapping; return t; }));
+  if (!cache.has(url)) cache.set(url, track(rgbeLoader.loadAsync(binUrl(url))).then((t) => { t.mapping = THREE.EquirectangularReflectionMapping; return t; }));
   return cache.get(url)!;
 }
