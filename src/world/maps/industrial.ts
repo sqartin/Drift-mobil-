@@ -1,4 +1,5 @@
 // Wangan Port Yard: dusk harbour drift area — container stacks, warehouses, cone course, quay.
+import { ConeField } from '../cones';
 import * as THREE from 'three';
 import { Track, TrackEnv, stage } from '../track';
 import { loadPBR } from '../../render/assets';
@@ -105,7 +106,7 @@ export async function buildIndustrial(ctx: MapContext, env: TrackEnv): Promise<T
   const cones: { pos: THREE.Vector3; yaw: number }[] = [];
   for (const cx of [-42, 22]) for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; cones.push({ pos: new THREE.Vector3(cx + Math.cos(a) * 6, 0.02, 9 + Math.sin(a) * 6), yaw: 0 }); }
   for (let i = 0; i < 8; i++) cones.push({ pos: new THREE.Vector3(-10 + (i % 2) * 8, 0.02, -28 + Math.floor(i / 2) * 3), yaw: 0 });
-  await placeProps(track, 'env/props/traffic_cone.glb', cones, { shadow: true });
+  await ConeField.build(track, 'env/props/traffic_cone.glb', cones);
   await stage('props');
 
   // clutter around warehouses

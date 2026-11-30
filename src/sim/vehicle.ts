@@ -87,6 +87,7 @@ const _r = new Vector3(), _vp = new Vector3(), _f = new Vector3(), _dir = new Ve
 const _q = new Quaternion(), _m3 = new Matrix3(), _hit: RayHit = { dist: 0, normal: new Vector3(), grip: 1, surface: 0 };
 const _wn = new Vector3();
 const _m4q = new Quaternion();
+const _vCg = new Vector3();
 const rearT = [0, 0];
 /** slip ratio at peak longitudinal force */
 const K_PEAK = 0.1;
@@ -225,6 +226,9 @@ export class Vehicle {
     _r.subVectors(pointWorld, cgWorld);
     this.torqueAcc.add(_v3.crossVectors(_r, force));
   }
+
+  /** Velocity of a world point on the body (public, outside step). */
+  velocityAt(pointWorld: Vector3, out: Vector3) { return this.pointVelocity(pointWorld, this.localToWorld(this.cgLocal, _vCg), out); }
 
   /** Velocity of a world point on the rigid body. */
   private pointVelocity(pointWorld: Vector3, cgWorld: Vector3, out: Vector3) {

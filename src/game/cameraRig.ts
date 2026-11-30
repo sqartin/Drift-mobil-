@@ -6,6 +6,7 @@ import { eyePosition } from './cockpit';
 
 const _fwd = new THREE.Vector3(), _vel = new THREE.Vector3(), _target = new THREE.Vector3(), _look = new THREE.Vector3(), _up = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _local = new THREE.Vector3();
+const _f3 = new THREE.Vector3();
 const _O = new THREE.Vector3(), _LOOK = new THREE.Vector3(0, -0.09, 1), _UP = new THREE.Vector3(0, 1, 0);
 
 export const CAMERA_MODES: CameraMode[] = ['chase', 'close', 'hood', 'cockpit'];
@@ -19,7 +20,21 @@ export class CameraRig {
   private shake = 0;
   private fov = 60;
   private lagQuat = new THREE.Quaternion();
-  orbit = 0;                 // user orbit offset (rad) for chase cams
+  orbit = 0;                 // user orbit offset (rad) for chase cams (yaw around the car)
+  orbitPitch = 0;            // user elevation offset (rad), + = higher / looking down more
+  /** seconds since the player last dragged the camera; the view eases back behind the car after a pause */
+  sinceDrag = 99;
+  private slope = 0;         // smoothed road slope under the car (rad, + = nose up)
+  /** ground height query (world): keeps the camera above hills behind the car */
+  ground: ((x: number, z: number, yHint: number) => number | null) | null = null;
+
+  /** touch / mouse drag: dx, dy in CSS px */
+  drag(dx: number, dy: number) {
+    this.orbit -= dx * 0.009;
+    while (this.orbit > Math.PI) this.orbit -= 2 * Math.PI; while (this.orbit < -Math.PI) this.orbit += 2 * Math.PI;
+    this.orbitPitch = Math.max(-0.25, Math.min(0.9, this.orbitPitch + dy * 0.006));
+    this.sinceDrag = 0;
+  }
   constructor(readonly camera: THREE.PerspectiveCamera) {}
 
   reset() { this.initialized = false; }
@@ -33,6 +48,14 @@ export class CameraRig {
     const spd = _vel.length();
     const kmh = spd * 3.6;
 
+    // let go of the camera -> after 1.5 s it swings back behind the car
+    this.sinceDrag += dt;
+    if (this.sinceDrag > 1.5) { const k = Math.min(1, dt * 2.5); this.orbit -= this.orbit * k; this.orbitPitch -= this.orbitPitch * k; }
+    // road slope under the car (pitch of the body, smoothed): the camera keeps its height RELATIVE to the
+    // car, so on a downhill it rises with the road behind instead of dropping below it
+    const fy = Math.max(-0.6, Math.min(0.6, _f3.set(0, 0, 1).applyQuaternion(carQuat).y));
+    this.slope += (Math.asin(fy) - this.slope) * Math.min(1, dt * 4);
+
     if (this.mode === 'chase' || this.mode === 'close') {
       // follow direction: blend heading with velocity direction when sliding (shows the drift angle)
       let velYaw = spd > 3 ? Math.atan2(_vel.x, _vel.z) : heading;
@@ -40,20 +63,33 @@ export class CameraRig {
       let d = velYaw - heading; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
       // show part of the drift angle (not all of it: a camera that swings fully sideways is disorienting)
       const blend = this.mode === 'chase' ? 0.4 : 0.32;
-      const desiredYaw = heading + d * blend * Math.min(1, spd / 8) + this.orbit;
+      const desiredYaw = heading + d * blend * Math.min(1, spd / 8) * (this.sinceDrag > 1.5 ? 1 : 0) + this.orbit;
       if (!this.initialized) { this.yaw = desiredYaw; }
       let dy = desiredYaw - this.yaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
-      this.yaw += dy * Math.min(1, dt * (this.mode === 'chase' ? 5 : 6.5));
+      this.yaw += dy * Math.min(1, dt * (this.sinceDrag < 0.3 ? 14 : this.mode === 'chase' ? 5 : 6.5));
       // closer and lower than before: the car fills the lower third, road ahead visible over the roof
       const dist = (this.mode === 'chase' ? 5.0 : 3.7) + Math.min(0.9, kmh / 160);
       const height = this.mode === 'chase' ? 1.6 : 1.25;
-      _target.set(carPos.x - Math.sin(this.yaw) * dist, carPos.y + height, carPos.z - Math.cos(this.yaw) * dist);
+      // camera offset in the slope frame (only while looking from behind: when orbited sideways the slope
+      // doesn't apply), plus the player's elevation; distance kept constant on the sphere
+      const behind = Math.max(0, Math.cos(this.orbit));
+      const tilt = this.slope * behind;
+      const elev = this.orbitPitch;
+      const ce = Math.cos(elev), se = Math.sin(elev);
+      const hd = dist * Math.cos(tilt) * ce;                       // horizontal distance
+      const vy = height + dist * se - dist * Math.sin(tilt) * ce;  // downhill (tilt < 0) -> higher
+      _target.set(carPos.x - Math.sin(this.yaw) * hd, carPos.y + vy, carPos.z - Math.cos(this.yaw) * hd);
+      // never inside the hillside behind the car
+      if (this.ground) { const gy = this.ground(_target.x, _target.z, _target.y); if (gy !== null && _target.y < gy + 0.9) _target.y = gy + 0.9; }
       if (!this.initialized) { this.pos.copy(_target); this.lookPos.copy(carPos); this.initialized = true; }
       // springy position follow; vertical slower to soften bumps
       const k = 1 - Math.exp(-dt * 9);
       this.pos.x += (_target.x - this.pos.x) * k; this.pos.z += (_target.z - this.pos.z) * k;
       this.pos.y += (_target.y - this.pos.y) * (1 - Math.exp(-dt * 5));
-      _look.copy(carPos).add(_up.set(0, this.mode === 'chase' ? 1.05 : 0.9, 0)).addScaledVector(_fwd, 3.0);
+      // look ahead along the slope (down the hill when descending)
+      _look.copy(carPos).add(_up.set(0, this.mode === 'chase' ? 1.05 : 0.9, 0)).addScaledVector(_fwd, 3.0 * Math.cos(tilt));
+      _look.y += 3.0 * Math.sin(tilt);
+      if (this.sinceDrag < 1.5 || Math.abs(this.orbit) > 0.3) { _look.copy(carPos); _look.y += 0.8; } // orbiting: look at the car
       this.lookPos.lerp(_look, 1 - Math.exp(-dt * 14));
       cam.position.copy(this.pos);
       cam.up.set(0, 1, 0);
@@ -75,6 +111,8 @@ export class CameraRig {
       cam.quaternion.copy(this.lagQuat).multiply(_q);
       // look into the slide a little
       cam.rotateY(-v.slipAngle * (this.mode === 'cockpit' ? 0.3 : 0.2));
+      // look around in the car by dragging (head turn / tilt)
+      cam.rotateY(this.orbit * 0.9); cam.rotateX(-this.orbitPitch * 0.5);
       this.fov += ((this.mode === 'hood' ? 66 : 68) + Math.min(6, kmh / 30) - this.fov) * Math.min(1, dt * 3);
     }
     // shake: speed rumble + impacts

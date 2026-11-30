@@ -1,3 +1,4 @@
+import type { ConeHitter } from '../world/cones';
 import { NetSession, CarSnapshot, PlayerInfo } from '../net/session';
 import { RemoteCar } from '../net/remoteCar';
 // Gameplay session: physics stepping, car visuals, FX, scoring, camera, audio.
@@ -81,6 +82,8 @@ export class Game {
 
   constructor(readonly r: Renderer, readonly input: InputManager, readonly audio: GameAudio | null) {
     this.rig = new CameraRig(r.camera);
+    const hit = { dist: 0, normal: new THREE.Vector3(), grip: 1, surface: 0 }, o = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0);
+    this.rig.ground = (x, z, yHint) => (this.track && this.track.raycast(o.set(x, yHint + 30, z), down, 80, hit) ? yHint + 30 - hit.dist : null);
   }
 
   async load(mapId: string, carId: string, onProgress: (f: number) => void) {
@@ -162,6 +165,7 @@ export class Game {
       this.vehicle.reset(p, sp.heading);
     } else this.vehicle.reset(sp.pos, sp.heading);
     this.scorer.reset();
+    this.track.cones?.reset();
     this.smoke.clear(); this.skids.clear();
     this.rig.reset();
     this.sessionTime = 0;
@@ -238,6 +242,7 @@ export class Game {
       this.scorer.wallDistance = this.wallDistance();
       this.scorer.update(dt, v);
       this.updateOnline(dt, inp.brake);
+      this.updateCones(dt);
       for (const e of this.scorer.events) this.onEvent(e);
       if (v.lastImpact > 1.5) { this.rig.bump(Math.min(1, v.lastImpact / 12)); if (settings().vibration && navigator.vibrate) navigator.vibrate(Math.min(80, v.lastImpact * 6)); }
 
@@ -391,6 +396,26 @@ export class Game {
     this.remote?.dispose(this.r.scene); this.remote = null;
     this.net = null; this.scorer.proximityTargets = []; this.hud.friend = null;
   }
+
+  private coneHitters: ConeHitter[] = [];
+  private updateCones(dt: number) {
+    const cones = this.track.cones;
+    if (!cones) return;
+    const v = this.vehicle, h = this.coneHitters;
+    h.length = 0;
+    h.push(this.localHitter ??= { position: v.position, quaternion: v.quaternion, half: v.bodyHalf, velocityAt: (p, o) => this.vehicle.velocityAt(p, o) });
+    this.localHitter.position = v.position; this.localHitter.quaternion = v.quaternion; this.localHitter.half = v.bodyHalf;
+    const rc = this.remote;
+    if (rc && rc.visible) h.push({ position: rc.position, quaternion: rc.quaternion, half: this.remoteHalf, velocityAt: (_p, o) => o.copy(rc.velocity) });
+    const before = cones.hits;
+    cones.update(dt, h);
+    if (cones.hits > before && cones.lastHitter === 0) {
+      // light thump (camera / vibration / impact sound) and a tiny speed loss for our car
+      v.lastImpact = Math.max(v.lastImpact, 1.6 + Math.min(1.4, cones.lastHit * 0.06));
+      v.velocity.multiplyScalar(0.996);
+    }
+  }
+  private localHitter: ConeHitter | null = null;
 
   /** network only (while paused) */
   netTick(dt: number) { this.updateOnline(dt, 0); }

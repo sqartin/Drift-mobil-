@@ -67,6 +67,21 @@ const menus = new Menus(ui, {
   revEngine: (on) => { revving = on; audio.setEngineActive(true); },
 });
 
+// ---------------- camera drag (look around) ----------------
+// a finger (or mouse) dragged on the open 3D view - not on the wheel/pedals, which capture their own
+// touches - orbits the chase camera / turns the head in the car; it eases back behind after 1.5 s
+{
+  const cv = renderer.canvas; cv.style.touchAction = 'none';
+  let id: number | null = null, lx = 0, ly = 0;
+  cv.addEventListener('pointerdown', (e) => { if (mode !== 'game' || !game || id !== null) return; id = e.pointerId; lx = e.clientX; ly = e.clientY; cv.setPointerCapture?.(e.pointerId); });
+  cv.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== id || !game) return;
+    game.rig.drag(e.clientX - lx, e.clientY - ly); lx = e.clientX; ly = e.clientY;
+  });
+  const up = (e: PointerEvent) => { if (e.pointerId === id) id = null; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+}
+
 // ---------------- online (2 players) ----------------
 const net = new NetSession(menus.localInfo());
 menus.net = net;

@@ -65,6 +65,8 @@ export class Track implements PhysicsWorld {
   env!: TrackEnv;
   /** Optional per-frame animation hooks (e.g. blinking signs). */
   updaters: ((t: number) => void)[] = [];
+  /** knock-over traffic cones (maps that have them) */
+  cones: import('./cones').ConeField | null = null;
   bounds = new THREE.Box3();
 
   addGround(geometry: THREE.BufferGeometry, grip: number, surface: Surface) {

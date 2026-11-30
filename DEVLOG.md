@@ -227,6 +227,20 @@ cost unchanged (2.3 µs/step).
   networks. Without a TURN relay, some mobile-data (CGNAT) connections cannot go direct - same Wi-Fi or one
   phone's hotspot always works.
 
+## Playtest round 7 (player: cones don't move; free camera; camera too low downhill) - v1.10
+- **Cones**: they were instanced decoration with no collision at all. Now `src/world/cones.ts`: 3 kg bodies hit by
+  the car's body box (local car and the online friend's car): thrown with the contact-point velocity + bounce,
+  lift and tumble, bounce/slide with ground friction, settle lying on the side (or stand back up after a nudge),
+  sleep when still (zero cost). Light thump for our car (camera/vibration/impact sound, 0.4 % speed loss).
+  Reset on restart. Test (`tools/conetest.cjs`): hit at 50 km/h → cones fly 0.4-0.7 m, land lying, none
+  below ground, restart puts them back.
+- **Camera follows the slope**: the chase offset is built in the (smoothed) slope frame, so on a downhill the
+  camera rises with the road behind instead of staying at car height; it looks down the hill; never below the
+  ground behind (terrain raycast, 0.9 m clearance). 16 % downhill on Kuroyama: camera 1.7 → 2.5 m above the car,
+  road ahead visible (`tools/slopecam.cjs`).
+- **Look around**: drag a finger (or mouse) on the open screen to orbit the chase camera / turn the head in
+  hood and cockpit views; it swings back behind the car 1.5 s after letting go.
+
 ## Known limitations / next steps
 - **Real-device FPS not yet measured**: the container renders with SwiftShader (CPU), so frame rates here
   are meaningless. Test on target phones and tune the presets (render scale and tree density are the
