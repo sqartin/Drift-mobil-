@@ -31,17 +31,19 @@ export interface CameraWorld {
 }
 
 interface ChaseProfile {
-  dist: number; height: number;  // m behind / above the car
-  lookH: number;                 // look target height above the car origin
+  dist: number;                  // m behind the car
+  roof: number;                  // camera height ABOVE THE CAR'S ROOF (m): elevated rear view
+  lookFrac: number;              // look target height as a fraction of the car's height (upper-middle)
   lookAhead: number;             // m the look target leads along the travel direction (at speed)
   fov: number;                   // base vertical FOV (deg)
   drift: number;                 // fraction of the slip angle the camera yaw follows
   yawTime: number;               // yaw smoothing time (s)
 }
 const PROFILES: Record<'chase' | 'close' | 'far', ChaseProfile> = {
-  chase: { dist: 5.6, height: 1.75, lookH: 1.05, lookAhead: 3.0, fov: 60, drift: 0.42, yawTime: 0.22 },
-  close: { dist: 4.1, height: 1.38, lookH: 0.95, lookAhead: 2.2, fov: 64, drift: 0.5, yawTime: 0.18 },
-  far: { dist: 8.6, height: 2.7, lookH: 1.25, lookAhead: 4.5, fov: 64, drift: 0.34, yawTime: 0.28 },
+  // pitch down to the look target ~11-12 deg for all three (elevated rear three-quarter view)
+  chase: { dist: 6.3, roof: 1.45, lookFrac: 0.72, lookAhead: 2.0, fov: 60, drift: 0.42, yawTime: 0.22 },
+  close: { dist: 4.7, roof: 0.85, lookFrac: 0.7, lookAhead: 1.5, fov: 64, drift: 0.5, yawTime: 0.18 },
+  far: { dist: 9.0, roof: 2.3, lookFrac: 0.75, lookAhead: 3.0, fov: 64, drift: 0.34, yawTime: 0.28 },
 };
 
 // ---------------- critically damped springs (frame-rate independent) ----------------
@@ -174,7 +176,11 @@ export class CameraRig {
     const rawAcc = (fwdSpeed - this.lastSpeed) / dt; this.lastSpeed = fwdSpeed;
     if (!this.initialized) { this.accel.snap(0); this.driftAmt.snap(0); }
     const acc = this.accel.step(Math.max(-15, Math.min(15, rawAcc)), 0.35, dt);
-    const drift = this.driftAmt.step(smooth01(0.06, 0.35, Math.abs(slip)) * (spd > 4 ? 1 : 0), 0.25, dt);
+    // drift framing reacts only to REAL sliding (rear-axle slip), not to the geometric angle of an ordinary
+    // corner - otherwise every normal turn swings the camera and the car looks like it is sliding
+    const realSlide = smooth01(0.08, 0.22, Math.abs(v.rearSlip));
+    const slipF = slip * realSlide;
+    const drift = this.driftAmt.step(smooth01(0.08, 0.35, Math.abs(v.rearSlip)) * (spd > 4 ? 1 : 0), 0.25, dt);
     // drag-to-look: hold while dragging, ease back 1.5 s after release
     this.sinceDrag += dt;
     if (this.sinceDrag > 1.5) { this.orbit = 0; this.orbitPitch = 0; }
@@ -195,7 +201,7 @@ export class CameraRig {
       const P = PROFILES[m];
       // ---- yaw: between the nose and the travel direction while drifting ----
       const driftK = Math.min(1.5, S.camDrift);
-      const yawTarget = heading + slip * P.drift * driftK + orbit;
+      const yawTarget = heading + slipF * P.drift * driftK + orbit;
       // tighter follow at speed, softer at parking speeds; rotation setting scales the tightness;
       // a rate limit prevents snaps when the slide flips direction
       const speedK = 1.35 - 0.55 * smooth01(10, 120, kmh);
@@ -205,9 +211,10 @@ export class CameraRig {
       // ---- distance & height ----
       const baseDist = P.dist * S.camDistance;
       const distTarget = baseDist + 0.7 * smooth01(40, 180, kmh) + Math.max(-0.35, Math.min(0.45, acc * 0.035)) + 0.25 * drift;
-      if (!this.initialized) { this.dist.snap(distTarget); this.height.snap(P.height * S.camHeight); this.carY.snap(carPos.y); this.slope.snap(pitch); }
+      const camH = (size.y + P.roof) * S.camHeight; // above the ground under the car = roofline + margin
+      if (!this.initialized) { this.dist.snap(distTarget); this.height.snap(camH); this.carY.snap(carPos.y); this.slope.snap(pitch); }
       const distS = this.dist.step(distTarget, 0.4 * sm, dt);
-      const heightS = this.height.step(P.height * S.camHeight, 0.35 * sm, dt);
+      const heightS = this.height.step(camH, 0.35 * sm, dt);
       const carYS = this.carY.step(carPos.y, 0.09 * sm, dt); // filters suspension bounce, keeps up with hills
       // slope frame: on a downhill the camera rises with the road behind (only while looking from behind)
       const behind = Math.max(0, Math.cos(orbit));
@@ -217,7 +224,10 @@ export class CameraRig {
       const place = (frac: number) => {
         const d = distS * frac;
         const hd = d * Math.cos(tilt) * ce;
-        const vy = heightS + d * se - d * Math.sin(tilt) * ce + this.raise.x;
+        let vy = heightS + d * se - d * Math.sin(tilt) * ce + this.raise.x;
+        // never below the roofline + 0.5 m (uphill slope frame / smoothing can't drop it to bumper height),
+        // unless the player drags the view down
+        if (orbitPitch >= 0) vy = Math.max(vy, size.y + 0.5);
         _pos.set(_pivot.x - Math.sin(yawS) * hd, _pivot.y + vy, _pivot.z - Math.cos(yawS) * hd);
       };
       // ---- collision / occlusion: test the desired spot, then place at the allowed distance (same frame) ----
@@ -225,8 +235,8 @@ export class CameraRig {
       place(this.collide(_pivot, _pos, distS, dt, sm));
       // ---- look target: ahead along the direction of travel (blend of nose and travel while sliding) ----
       const lead = P.lookAhead * (0.45 + 0.55 * smooth01(5, 90, kmh)) * (1 + 0.4 * drift * driftK);
-      const lookYaw = heading + slip * (0.55 + 0.25 * driftK) * Math.min(1, driftK + 0.3);
-      _look.set(_pivot.x + Math.sin(lookYaw) * lead * Math.cos(tilt), carYS + P.lookH + Math.sin(tilt) * lead, _pivot.z + Math.cos(lookYaw) * lead * Math.cos(tilt));
+      const lookYaw = heading + slipF * (0.55 + 0.25 * driftK) * Math.min(1, driftK + 0.3);
+      _look.set(_pivot.x + Math.sin(lookYaw) * lead * Math.cos(tilt), carYS + size.y * P.lookFrac + Math.sin(tilt) * lead, _pivot.z + Math.cos(lookYaw) * lead * Math.cos(tilt));
       if (Math.abs(orbit) > 0.35) _look.set(_pivot.x, carYS + 0.8, _pivot.z); // orbiting around: look at the car
       if (!this.initialized) this.lookS.snap(_look);
       this.lookS.step(_look, 0.08 * sm, dt, _look);

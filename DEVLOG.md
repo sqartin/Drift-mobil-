@@ -284,6 +284,21 @@ New system:
 - **Quit run → main menu**: the results screen was taller than a landscape phone, so its Menu / Drive again
   buttons were below the bottom edge. Now two columns, buttons always on screen ("Main menu" / "Back to room").
 
+## Regression check: physics + camera height (v1.13)
+- **Physics**: `git diff` v1.7 (b664311, the version that fixed grip) → HEAD: `vehicle.ts` only gained
+  `collideCar` (online, only near a friend's car) and `velocityAt` (read-only); `specs.ts` only gained the four
+  new cars; `input.ts` unchanged. The physics test track gives byte-identical results for the original five cars.
+  In game (`tools/slidecheck.cjs`, same scripted driver, deterministic start, 5 cars, 90 s on Kuroyama): time
+  with > 6 deg rear-axle slide averages 10 % now vs 16 % at v1.7. No physics change was made.
+- **Camera made the car look like it was sliding**: the drift framing reacted to the car-centre velocity angle,
+  which is large in any ordinary tight corner (geometry, not sliding). It now uses the rear-axle slip
+  (fades in from ~5 deg), so the camera stays behind the car while it grips.
+- **Camera height**: the chase camera sat 1.75 m above the ground = 0.4-0.5 m above the roof, pitched < 5 deg.
+  Now height = car roof + 1.45 m (chase) / + 0.85 m (close) / + 2.3 m (far), distance 6.3 / 4.7 / 9.0 m, look
+  target at 72 % of the car's height 2 m ahead → 12-15 deg down; never below roofline + 0.5 m. Measured
+  (`tools/camview.cjs`): 1.27-1.51 m above the roof and 13.2-14.5 deg down when stationary, straight, at speed,
+  in corners and mid-drift (40 deg slide). Only `src/game/cameraRig.ts` changed.
+
 ## Known limitations / next steps
 - **Real-device FPS not yet measured**: the container renders with SwiftShader (CPU), so frame rates here
   are meaningless. Test on target phones and tune the presets (render scale and tree density are the
