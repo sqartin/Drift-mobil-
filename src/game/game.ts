@@ -43,6 +43,8 @@ export class Game {
   view!: CarView;
   cockpit: Cockpit | null = null;
   private readonly viewSize = new THREE.Vector3();
+  private readonly prevPos = new THREE.Vector3(); private readonly prevQuat = new THREE.Quaternion();
+  private readonly renderPos = new THREE.Vector3(); private readonly renderQuat = new THREE.Quaternion();
   track!: Track;
   spec!: CarSpec;
   readonly rig: CameraRig;
@@ -168,6 +170,7 @@ export class Game {
       if (this.track.raycast(new THREE.Vector3(p.x, p.y + 20, p.z), new THREE.Vector3(0, -1, 0), 60, hit)) p.y = p.y + 20 - hit.dist + 0.05;
       this.vehicle.reset(p, sp.heading);
     } else this.vehicle.reset(sp.pos, sp.heading);
+    this.prevPos.copy(this.vehicle.position); this.prevQuat.copy(this.vehicle.quaternion);
     this.scorer.reset();
     this.track.cones?.reset();
     this.smoke.clear(); this.skids.clear();
@@ -180,6 +183,7 @@ export class Game {
     this.offTimer = 0;
     const sp = this.track.nearestRespawn(this.vehicle.position);
     this.vehicle.reset(sp.pos, sp.heading);
+    this.prevPos.copy(this.vehicle.position); this.prevQuat.copy(this.vehicle.quaternion);
     this.vehicle.gear = 1;
     this.skids.break();
     this.rig.reset();
@@ -215,6 +219,8 @@ export class Game {
       let shift: -1 | 0 | 1 = 0;
       const tp0 = performance.now();
       while (this.acc >= DT && steps < 26) {
+        // previous physics pose, for drawing the car between steps (render interpolation)
+        this.prevPos.copy(v.position); this.prevQuat.copy(v.quaternion);
         v.step(DT, inp, this.track);
         const rc = this.remote;
         if (rc && rc.visible) v.collideCar(rc.position, rc.quaternion, this.remoteHalf, rc.velocity);
@@ -236,7 +242,16 @@ export class Game {
         if (d > this.track.roadHalfWidth + 4) { this.offTimer += dt; if (this.offTimer > 2.5 || d > this.track.roadHalfWidth + 25) { this.respawn(); this.offTimer = 0; } } else this.offTimer = 0;
       }
 
-      this.view.sync(v, v.position, v.quaternion, dt);
+      // Draw the car interpolated between the last two physics steps (fixed 240 Hz) by the time left in the
+      // accumulator: the car then moves exactly with real time even when a frame covers 3, 4 or 5 physics
+      // steps (uneven phone frame times) - otherwise it stutters on screen and the camera looks jittery.
+      // Visual only: the physics state is not touched. Big jumps (respawn) are not interpolated.
+      const alpha = Math.max(0, Math.min(1, this.acc / DT));
+      if (this.prevPos.distanceToSquared(v.position) < 25) {
+        this.renderPos.lerpVectors(this.prevPos, v.position, alpha);
+        this.renderQuat.slerpQuaternions(this.prevQuat, v.quaternion, alpha);
+      } else { this.renderPos.copy(v.position); this.renderQuat.copy(v.quaternion); }
+      this.view.sync(v, this.renderPos, this.renderQuat, dt);
       this.view.setLights(this.lightsOn, inp.brake > 0.1 && v.gear !== -1 ? 1 : 0);
       this.updateFx(dt);
       const showLine = settings().guideLine && this.track.path.length > 0;

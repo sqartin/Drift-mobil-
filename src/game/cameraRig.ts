@@ -191,8 +191,10 @@ export class CameraRig {
     // ---- absorb non-physical jumps of the car position (wall push-out); real respawns (> 3 m) cut ----
     if (!this.initialized) { this.prevCar.copy(carPos); this.jx.snap(0); this.jz.snap(0); }
     const ex = carPos.x - (this.prevCar.x + vx * dt), ez = carPos.z - (this.prevCar.z + vz * dt);
-    if (Math.hypot(ex, ez) > 3) { this.jx.snap(0); this.jz.snap(0); }
-    else if (Math.hypot(ex, ez) > 0.02) { this.jx.x -= ex; this.jz.x -= ez; }
+    // only real jumps: frame-time variation (the car's drawn pose vs velocity * frame dt) stays well below this
+    const jerr = Math.hypot(ex, ez), jtol = 0.12 + spd * 0.006;
+    if (jerr > 3) { this.jx.snap(0); this.jz.snap(0); }
+    else if (jerr > jtol) { this.jx.x -= ex; this.jz.x -= ez; }
     this.prevCar.copy(carPos);
     const jox = this.jx.step(0, 0.12, dt), joz = this.jz.step(0, 0.12, dt);
     const m = this.mode;

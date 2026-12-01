@@ -299,6 +299,16 @@ New system:
   (`tools/camview.cjs`): 1.27-1.51 m above the roof and 13.2-14.5 deg down when stationary, straight, at speed,
   in corners and mid-drift (40 deg slide). Only `src/game/cameraRig.ts` changed.
 
+## v1.14: "use the v1.11 physics" + camera jitter
+- Physics: `git checkout 3ff1fa1 -- src/sim/vehicle.ts src/sim/specs.ts src/sim/scenarios.ts src/game/input.ts`
+  produced no change - the files are byte-identical to v1.11 (only the camera changed after v1.11).
+- Camera jitter, measured with `tools/jitter.cjs` (driving with phone-like frame times of 13-22 ms): the physics
+  runs in fixed 1/240 s steps, so a frame moves the car 3, 4 or 5 steps while the camera moves by real time, and
+  the car was drawn at the raw physics pose; the v1.12 jump absorber also mistook that for collision jumps.
+  Fix (visual only): the car is drawn interpolated between the last two physics steps by the accumulator
+  remainder; the jump absorber only reacts to errors > 0.12 m + 0.6 % of speed. Car shake on screen (chase):
+  mean 1.11 → 0.21 px, frames > 3 px 78 → 8 per 1500 (close: 1.29 → 0.28 px, 112 → 16); even 60 fps: 0.16 px.
+
 ## Known limitations / next steps
 - **Real-device FPS not yet measured**: the container renders with SwiftShader (CPU), so frame rates here
   are meaningless. Test on target phones and tune the presets (render scale and tree density are the
