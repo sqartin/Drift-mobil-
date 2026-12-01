@@ -60,6 +60,7 @@ const menus = new Menus(ui, {
     const s = settings();
     const gfx: (keyof Settings)[] = ['quality', 'resolutionScale', 'shadows', 'postFx', 'motionBlur', 'ao'];
     if (gfx.some((k) => prev[k] !== s[k])) renderer.applySettings(s);
+    if (prev.camera !== s.camera && game) game.rig.setMode(s.camera);
     controls.applySettings();
     if (s.steering === 'tilt' && prev.steering !== 'tilt') requestTilt();
   },

@@ -252,6 +252,38 @@ cost unchanged (2.3 µs/step).
 - After: worst dip 1.5 / 1.4 cm, worst step 0.4 / 0.7 cm. Bots: Kuroyama 2.53 → 2.54 km, 55 → 50 wall contacts;
   Hakuro 1.94 → 2.13 km, 95 → 63 wall contacts.
 
+## Camera system redesign (v1.12)
+Causes of the poor camera, found in `src/game/cameraRig.ts`:
+- The chase camera chased a world-space target with an exponential lag, so its distance grew with speed
+  (5 m at rest, 6.6 m at speed, 3.6 m reversing) and snapped closer when braking.
+- The look target was smoothed at a different rate from the position (drift / jitter between them); the drift
+  swing followed the velocity direction through a first-order filter with no rate limit; hard speed thresholds
+  made the target jump; collision push-outs of the car shook the camera; mode switches teleported (`reset()`);
+  only the ground was checked (no walls); the result depended on frame rate (1.24 m between 30 and 60 fps).
+
+New system:
+- Every smoothed value is an exact critically damped spring (frame-rate independent, no overshoot).
+- Chase cameras live in a car-relative frame (pivot = car, offset = smoothed yaw / distance / height / road
+  slope). Yaw follows the nose plus a fraction of the slip angle (shows the car side-on in a drift), with
+  speed-dependent smoothing and a rate limit. The look target leads along the direction of travel. Distance
+  breathes a little with speed and acceleration. Non-physical car jumps (wall push-out) are absorbed.
+- Collision: one wall ray per frame against walls taller than the line of sight (guardrails ~1.15 m and
+  posts don't count), terrain probes at the camera and mid-line, a lift when standing in a low wall, a
+  2.6 m minimum distance (rises instead); pulled in fast, eased back out.
+- Six modes: Chase (default), Close, Far, Hood, Cockpit (head moves subtly with g, eyes into the slide),
+  Cinematic (slow low drone swing with a long lens, favours the outside of a drift, swaps away from walls).
+  Mode switches blend over 0.6 s (0.35 s in/out of the car) from a pose that travels with the car.
+- Dynamic FOV: +7 deg max with speed, +2.5 deg in a drift, eases back down faster (braking).
+- Camera settings tab (saved): mode, distance, height, FOV, rotation follow, drift camera, smoothing,
+  look-around sensitivity, shake; reset to defaults.
+- Measured with `tools/camtest.cjs` (10 scenarios × 6 modes through the real game loop; `perf/camera-before.txt`
+  → `perf/camera-after.txt`): 0 wall / ground / car clipping frames; no snaps except during the 6-mode cycling
+  test; car centred in drifts (mean |x| 0.01-0.02 of the half-screen, was 0.03-0.09); chase distance 5.4-5.6 m in
+  every situation (was 3.6-6.6); mode-switch off-screen frames 120 → 1-5; 30 vs 60 fps difference 1.24 → 0.15 m.
+  Cost 2-16 µs per frame.
+- **Quit run → main menu**: the results screen was taller than a landscape phone, so its Menu / Drive again
+  buttons were below the bottom edge. Now two columns, buttons always on screen ("Main menu" / "Back to room").
+
 ## Known limitations / next steps
 - **Real-device FPS not yet measured**: the container renders with SwiftShader (CPU), so frame rates here
   are meaningless. Test on target phones and tune the presets (render scale and tree density are the

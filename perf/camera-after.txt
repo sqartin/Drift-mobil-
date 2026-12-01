@@ -1,0 +1,72 @@
+=== chase ===
+1 stationary               {"tp":0,"framing":"x 0.00/0.00 y 0.24 off 0","rotDegS":"p95 5 max 9","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":5.6,"kmhEnd":1}
+10 mode switching          {"tp":0,"framing":"x 0.08/1.39 y 2.31 off 4","rotDegS":"p95 174 max 365","snaps":2,"clip":"wall 0 ground 0 car 0","minDist":0.54,"kmhEnd":41}
+2 accel                    {"tp":0,"framing":"x 0.00/0.01 y 0.24 off 0","rotDegS":"p95 27 max 30","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":5.54,"kmhEnd":67}
+3 high speed               {"tp":0,"framing":"x 0.01/0.05 y 0.18 off 0","rotDegS":"p95 64 max 82","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":5.52,"kmhEnd":82}
+4 tight corners            {"tp":0,"framing":"x 0.01/0.05 y 0.22 off 0","rotDegS":"p95 63 max 86","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":5.49,"kmhEnd":70}
+5 sustained drift          {"tp":0,"framing":"x 0.01/0.03 y 0.22 off 0","rotDegS":"p95 57 max 68","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":5.37,"kmhEnd":5}
+6 countersteer/transition  {"tp":0,"framing":"x 0.02/0.04 y 0.22 off 0","rotDegS":"p95 66 max 67","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":5.37,"kmhEnd":30}
+7 handbrake entry          {"tp":0,"framing":"x 0.01/0.02 y 0.22 off 0","rotDegS":"p95 59 max 60","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":5.37,"kmhEnd":59}
+8 collision                {"tp":0,"framing":"x 0.01/0.12 y 0.21 off 0","rotDegS":"p95 104 max 110","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":5.37,"kmhEnd":20}
+9 reverse                  {"tp":0,"framing":"x 0.00/0.02 y 0.24 off 0","rotDegS":"p95 23 max 25","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":5.42,"kmhEnd":-63}
+fps 30 vs 60               {"maxOffsetDiffM":0.148}
+=== close ===
+1 stationary               {"tp":0,"framing":"x 0.00/0.00 y 0.25 off 0","rotDegS":"p95 7 max 12","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":4.09,"kmhEnd":1}
+10 mode switching          {"tp":0,"framing":"x 0.12/1.65 y 2.70 off 5","rotDegS":"p95 186 max 251","snaps":1,"clip":"wall 0 ground 0 car 0","minDist":0.54,"kmhEnd":40}
+2 accel                    {"tp":0,"framing":"x 0.00/0.00 y 0.25 off 0","rotDegS":"p95 27 max 30","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":4.04,"kmhEnd":67}
+3 high speed               {"tp":0,"framing":"x 0.01/0.03 y 0.16 off 0","rotDegS":"p95 66 max 92","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":4.02,"kmhEnd":82}
+4 tight corners            {"tp":0,"framing":"x 0.00/0.03 y 0.21 off 0","rotDegS":"p95 63 max 97","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":3.99,"kmhEnd":70}
+5 sustained drift          {"tp":0,"framing":"x 0.01/0.02 y 0.20 off 0","rotDegS":"p95 60 max 66","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":3.87,"kmhEnd":42}
+6 countersteer/transition  {"tp":0,"framing":"x 0.01/0.04 y 0.20 off 0","rotDegS":"p95 58 max 65","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":3.87,"kmhEnd":110}
+7 handbrake entry          {"tp":0,"framing":"x 0.01/0.02 y 0.21 off 0","rotDegS":"p95 59 max 61","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":3.87,"kmhEnd":61}
+8 collision                {"tp":0,"framing":"x 0.02/0.15 y 0.20 off 0","rotDegS":"p95 77 max 83","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":3.86,"kmhEnd":0}
+9 reverse                  {"tp":0,"framing":"x 0.00/0.03 y 0.25 off 0","rotDegS":"p95 24 max 27","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":3.92,"kmhEnd":-63}
+fps 30 vs 60               {"maxOffsetDiffM":0.154}
+=== far ===
+1 stationary               {"tp":0,"framing":"x 0.00/0.00 y 0.21 off 0","rotDegS":"p95 4 max 6","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":8.59,"kmhEnd":1}
+10 mode switching          {"tp":0,"framing":"x 0.14/1.26 y 2.11 off 10","rotDegS":"p95 200 max 240","snaps":1,"clip":"wall 0 ground 0 car 0","minDist":0.54,"kmhEnd":40}
+2 accel                    {"tp":0,"framing":"x 0.00/0.02 y 0.21 off 0","rotDegS":"p95 26 max 29","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":8.54,"kmhEnd":67}
+3 high speed               {"tp":0,"framing":"x 0.02/0.07 y 0.18 off 0","rotDegS":"p95 59 max 77","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":8.52,"kmhEnd":82}
+4 tight corners            {"tp":0,"framing":"x 0.01/0.07 y 0.20 off 0","rotDegS":"p95 61 max 81","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":8.49,"kmhEnd":70}
+5 sustained drift          {"tp":0,"framing":"x 0.02/0.04 y 0.21 off 0","rotDegS":"p95 59 max 64","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":8.37,"kmhEnd":42}
+6 countersteer/transition  {"tp":0,"framing":"x 0.02/0.08 y 0.21 off 0","rotDegS":"p95 58 max 62","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":8.37,"kmhEnd":110}
+7 handbrake entry          {"tp":0,"framing":"x 0.01/0.03 y 0.21 off 0","rotDegS":"p95 56 max 58","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":8.37,"kmhEnd":61}
+8 collision                {"tp":0,"framing":"x 0.01/0.07 y 0.20 off 0","rotDegS":"p95 66 max 71","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":8.18,"kmhEnd":0}
+9 reverse                  {"tp":0,"framing":"x 0.01/0.02 y 0.22 off 0","rotDegS":"p95 23 max 24","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":8.42,"kmhEnd":-63}
+fps 30 vs 60               {"maxOffsetDiffM":0.136}
+=== hood ===
+1 stationary               {"tp":0,"framing":"x 0.00/0.00 y 0.00 off 0","rotDegS":"p95 1 max 5","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":99,"kmhEnd":1}
+10 mode switching          {"tp":0,"framing":"x 0.24/1.98 y 2.17 off 19","rotDegS":"p95 198 max 233","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":0.52,"kmhEnd":40}
+2 accel                    {"tp":0,"framing":"x 0.00/0.00 y 0.00 off 0","rotDegS":"p95 29 max 30","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":99,"kmhEnd":67}
+3 high speed               {"tp":0,"framing":"x 0.00/0.00 y 0.00 off 0","rotDegS":"p95 76 max 98","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":99,"kmhEnd":82}
+4 tight corners            {"tp":0,"framing":"x 0.00/0.00 y 0.00 off 0","rotDegS":"p95 67 max 104","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":99,"kmhEnd":70}
+5 sustained drift          {"tp":0,"framing":"x 0.00/0.00 y 0.00 off 0","rotDegS":"p95 82 max 102","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":99,"kmhEnd":42}
+6 countersteer/transition  {"tp":0,"framing":"x 0.00/0.00 y 0.00 off 0","rotDegS":"p95 86 max 101","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":99,"kmhEnd":110}
+7 handbrake entry          {"tp":0,"framing":"x 0.00/0.00 y 0.00 off 0","rotDegS":"p95 88 max 89","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":99,"kmhEnd":61}
+8 collision                {"tp":0,"framing":"x 0.00/0.00 y 0.00 off 0","rotDegS":"p95 79 max 90","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":99,"kmhEnd":0}
+9 reverse                  {"tp":0,"framing":"x 0.00/0.00 y 0.00 off 0","rotDegS":"p95 26 max 30","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":99,"kmhEnd":-63}
+fps 30 vs 60               {"maxOffsetDiffM":0}
+=== cockpit ===
+1 stationary               {"tp":0,"framing":"x 0.00/0.00 y 0.00 off 0","rotDegS":"p95 1 max 4","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":99,"kmhEnd":1}
+10 mode switching          {"tp":0,"framing":"x 0.15/1.43 y 2.39 off 5","rotDegS":"p95 184 max 243","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":0.54,"kmhEnd":40}
+2 accel                    {"tp":0,"framing":"x 0.00/0.00 y 0.00 off 0","rotDegS":"p95 28 max 30","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":99,"kmhEnd":67}
+3 high speed               {"tp":0,"framing":"x 0.00/0.00 y 0.00 off 0","rotDegS":"p95 74 max 93","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":99,"kmhEnd":82}
+4 tight corners            {"tp":0,"framing":"x 0.00/0.00 y 0.00 off 0","rotDegS":"p95 71 max 99","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":99,"kmhEnd":70}
+5 sustained drift          {"tp":0,"framing":"x 0.00/0.00 y 0.00 off 0","rotDegS":"p95 75 max 91","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":99,"kmhEnd":42}
+6 countersteer/transition  {"tp":0,"framing":"x 0.00/0.00 y 0.00 off 0","rotDegS":"p95 76 max 90","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":99,"kmhEnd":110}
+7 handbrake entry          {"tp":0,"framing":"x 0.00/0.00 y 0.00 off 0","rotDegS":"p95 79 max 80","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":99,"kmhEnd":61}
+8 collision                {"tp":0,"framing":"x 0.00/0.00 y 0.00 off 0","rotDegS":"p95 80 max 90","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":99,"kmhEnd":0}
+9 reverse                  {"tp":0,"framing":"x 0.00/0.00 y 0.00 off 0","rotDegS":"p95 24 max 28","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":99,"kmhEnd":-63}
+fps 30 vs 60               {"maxOffsetDiffM":0.006}
+=== cinematic ===
+1 stationary               {"tp":0,"framing":"x 0.00/0.00 y 0.14 off 0","rotDegS":"p95 6 max 7","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":7.5,"kmhEnd":1}
+10 mode switching          {"tp":0,"framing":"x 0.10/1.13 y 1.97 off 4","rotDegS":"p95 184 max 400","snaps":2,"clip":"wall 0 ground 0 car 0","minDist":0.54,"kmhEnd":40}
+2 accel                    {"tp":0,"framing":"x 0.07/0.12 y 0.13 off 0","rotDegS":"p95 14 max 19","snaps":0,"clip":"wall 20 ground 0 car 0","minDist":8.07,"kmhEnd":67}
+3 high speed               {"tp":0,"framing":"x 0.08/0.12 y 0.06 off 0","rotDegS":"p95 50 max 51","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":8.7,"kmhEnd":82}
+4 tight corners            {"tp":0,"framing":"x 0.03/0.06 y 0.28 off 0","rotDegS":"p95 48 max 50","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":6.96,"kmhEnd":70}
+5 sustained drift          {"tp":0,"framing":"x 0.06/0.33 y 0.08 off 0","rotDegS":"p95 52 max 55","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":8.24,"kmhEnd":42}
+6 countersteer/transition  {"tp":0,"framing":"x 0.06/0.25 y 0.10 off 0","rotDegS":"p95 48 max 50","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":8.1,"kmhEnd":110}
+7 handbrake entry          {"tp":0,"framing":"x 0.02/0.10 y 0.11 off 0","rotDegS":"p95 45 max 46","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":7.53,"kmhEnd":61}
+8 collision                {"tp":0,"framing":"x 0.04/0.12 y 0.09 off 0","rotDegS":"p95 39 max 51","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":5.71,"kmhEnd":0}
+9 reverse                  {"tp":0,"framing":"x 0.04/0.13 y 0.15 off 0","rotDegS":"p95 17 max 26","snaps":0,"clip":"wall 0 ground 0 car 0","minDist":6.22,"kmhEnd":-63}
+fps 30 vs 60               {"maxOffsetDiffM":1.164}

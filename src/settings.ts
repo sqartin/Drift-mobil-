@@ -3,7 +3,7 @@
 import { PRESETS, detectPreset, QualityLevel } from './render/presets';
 export type { QualityLevel };
 export type SteeringMode = 'wheel' | 'buttons' | 'tilt';
-export type CameraMode = 'chase' | 'close' | 'hood' | 'cockpit';
+export type CameraMode = 'chase' | 'close' | 'far' | 'hood' | 'cockpit' | 'cinematic';
 
 export interface Settings {
   quality: QualityLevel;
@@ -33,6 +33,15 @@ export interface Settings {
   gpuSafe: number;      // lower render scale automatically when FPS drops     // traction help off the line (not while drifting)
   units: 'kmh' | 'mph';
   camera: CameraMode;
+  // camera tuning (multipliers / offsets around the per-mode defaults)
+  camDistance: number;     // 0.75..1.35 x
+  camHeight: number;       // 0.75..1.4 x
+  camSensitivity: number;  // drag-to-look speed 0.4..2
+  camSmoothing: number;    // 0.5 (tight) .. 1.8 (soft) x on all smoothing times
+  camFov: number;          // -10..+15 deg on the mode's base FOV
+  camRotation: number;     // 0..1 how tightly the chase camera follows the car's rotation
+  camDrift: number;        // 0..1.5 drift camera effect (swing to show the angle, look-ahead, FOV)
+  camShake: number;        // 0..1.5 impact / speed shake
   vibration: boolean;
   volMaster: number; volEngine: number; volSfx: number; volAmbience: number;
   car: string;
@@ -48,7 +57,7 @@ export const DEFAULTS: Settings = {
   quality: 'medium', resolutionScale: 0.85, shadows: true, postFx: true, motionBlur: false, ao: false,
   fpsCap: 60, showFps: false,
   steering: 'wheel', steerSensitivity: 0.85, steerAssist: 0.7, autoShift: true, controlsOpacity: 0.85, leftHanded: false, controlScale: 1, forceTouchControls: false, launchAssist: true, analogPedals: false, adaptiveRes: true, gpuSafe: 0, drivingMode: 'arcade', brakeAssist: true, guideLine: false,
-  units: 'kmh', camera: 'chase', vibration: true,
+  units: 'kmh', camera: 'chase', camDistance: 1, camHeight: 1, camSensitivity: 1, camSmoothing: 1, camFov: 0, camRotation: 0.6, camDrift: 1, camShake: 1, vibration: true,
   volMaster: 0.9, volEngine: 0.85, volSfx: 0.8, volAmbience: 0.5,
   car: 's15', map: 'touge', playerName: 'Driver' + Math.floor(100 + Math.random() * 900), paints: {}, rims: {}, liveries: {}, best: {},
 };

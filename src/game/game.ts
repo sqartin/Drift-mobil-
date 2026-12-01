@@ -9,7 +9,7 @@ import { trackProgress, releaseAssets } from '../render/assets';
 import { Vehicle } from '../sim/vehicle';
 import { specById, CarSpec } from '../sim/specs';
 import { CarView } from './carView';
-import { CameraRig, CAMERA_MODES } from './cameraRig';
+import { CameraRig, CAMERA_MODES, CAMERA_LABELS } from './cameraRig';
 import { InputManager } from './input';
 import { DriftScorer, DriftEvent } from './drift';
 import { SmokeSystem } from '../fx/smoke';
@@ -83,7 +83,11 @@ export class Game {
   constructor(readonly r: Renderer, readonly input: InputManager, readonly audio: GameAudio | null) {
     this.rig = new CameraRig(r.camera);
     const hit = { dist: 0, normal: new THREE.Vector3(), grip: 1, surface: 0 }, o = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0);
-    this.rig.ground = (x, z, yHint) => (this.track && this.track.raycast(o.set(x, yHint + 30, z), down, 80, hit) ? yHint + 30 - hit.dist : null);
+    this.rig.world = {
+      ground: (x, z, yHint) => (this.track && this.track.raycast(o.set(x, yHint + 30, z), down, 80, hit) ? yHint + 30 - hit.dist : null),
+      wallRay: (ax, ay, az, bx, by, bz) => (this.track ? this.track.cameraRay(ax, ay, az, bx, by, bz) : 1),
+      wallClear: (x, y, z) => (this.track ? this.track.cameraClearance(x, y, z) : 0),
+    };
   }
 
   async load(mapId: string, carId: string, onProgress: (f: number) => void) {
@@ -184,9 +188,9 @@ export class Game {
 
   cycleCamera() {
     const i = CAMERA_MODES.indexOf(this.rig.mode);
-    this.rig.mode = CAMERA_MODES[(i + 1) % CAMERA_MODES.length];
-    this.rig.reset();
+    this.rig.setMode(CAMERA_MODES[(i + 1) % CAMERA_MODES.length]); // blended, no teleport
     updateSettings({ camera: this.rig.mode });
+    this.onEvent({ kind: 'transition', text: CAMERA_LABELS[this.rig.mode].toUpperCase() + ' CAM' });
   }
 
   frame(dtReal: number) {

@@ -45,7 +45,7 @@ export enum Surface { Asphalt = 0, Concrete = 1, Gravel = 2, Grass = 3 }
 
 interface Ground { geometry: THREE.BufferGeometry; grip: number; surface: Surface }
 
-interface Seg { ax: number; az: number; bx: number; bz: number; nx: number; nz: number; len: number; thick: number; top: number }
+interface Seg { ax: number; az: number; bx: number; bz: number; nx: number; nz: number; len: number; thick: number; top: number; vis: number }
 
 const _ray = new THREE.Ray();
 
@@ -216,10 +216,10 @@ export class Track implements PhysicsWorld {
    * travelling a->b (Y up, so right = forward x up; normal = (-dz, dx)). `thick` is how far behind the
    * wall a point is still pushed back (prevents tunnelling).
    */
-  addWall(ax: number, az: number, bx: number, bz: number, thick = 1.5, top = 1e9) {
+  addWall(ax: number, az: number, bx: number, bz: number, thick = 1.5, top = 1e9, visualTop = 1e9) {
     const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
     if (len < 1e-4) return;
-    const s: Seg = { ax, az, bx, bz, nx: -dz / len, nz: dx / len, len, thick, top };
+    const s: Seg = { ax, az, bx, bz, nx: -dz / len, nz: dx / len, len, thick, top, vis: visualTop };
     const idx = this.segs.push(s) - 1;
     const minX = Math.min(ax, bx) - thick, maxX = Math.max(ax, bx) + thick;
     const minZ = Math.min(az, bz) - thick, maxZ = Math.max(az, bz) + thick;
@@ -249,7 +249,8 @@ export class Track implements PhysicsWorld {
   addPost(cx: number, cz: number, r: number) {
     const n = 8; const pts: number[][] = [];
     for (let i = 0; i < n; i++) { const a = -i / n * Math.PI * 2; pts.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]); }
-    for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; this.addWall(a[0], a[1], b[0], b[1], r, 1e9); }
+    // posts (trees, poles) are too thin to hide the car: they never occlude the camera (visualTop 0)
+    for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; this.addWall(a[0], a[1], b[0], b[1], r, 1e9, 0); }
   }
 
   raycast(origin: THREE.Vector3, dir: THREE.Vector3, maxDist: number, hit: RayHit): boolean {
@@ -282,6 +283,66 @@ export class Track implements PhysicsWorld {
       }
     }
     return bestDepth;
+  }
+
+  private camStamp = new Uint32Array(0); private camStampId = 0;
+  /**
+   * Camera occlusion against walls: first crossing of the segment a->b (world, with heights) with a wall
+   * that is taller than the line at that point (low guardrails do not block a camera above them).
+   * Returns the fraction 0..1 along a->b, or 1 if clear. Only grid cells along the segment are visited.
+   */
+  cameraRay(ax: number, ay: number, az: number, bx: number, by: number, bz: number): number {
+    if (this.camStamp.length < this.segs.length) this.camStamp = new Uint32Array(this.segs.length + 64);
+    const id = ++this.camStampId;
+    const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz);
+    const steps = Math.max(1, Math.ceil(L / (this.cell * 0.5)));
+    let best = 1;
+    for (let k = 0; k <= steps; k++) {
+      const x = ax + dx * k / steps, z = az + dz * k / steps;
+      const arr = this.grid.get(Math.floor(x / this.cell) * 73856093 ^ Math.floor(z / this.cell) * 19349663);
+      if (!arr) continue;
+      for (let i = 0; i < arr.length; i++) {
+        const si = arr[i];
+        if (this.camStamp[si] === id) continue;
+        this.camStamp[si] = id;
+        const s = this.segs[si];
+        // 2D segment intersection: a + t*(b-a) = s.a + u*(s.b-s.a)
+        const ex = s.bx - s.ax, ez = s.bz - s.az;
+        const den = dx * ez - dz * ex;
+        if (Math.abs(den) < 1e-9) continue;
+        const qx = s.ax - ax, qz = s.az - az;
+        const t = (qx * ez - qz * ex) / den, u = (qx * dz - qz * dx) / den;
+        if (t < 0 || t >= best || u < 0 || u > 1) continue;
+        const y = ay + (by - ay) * t;
+        const wallBase = this.groundGuess(s);
+        if (y - wallBase < s.vis) best = t;
+      }
+    }
+    return best;
+  }
+  /** How much higher a camera at (x,y,z) must be to clear a wall it is standing in (0 if clear). */
+  cameraClearance(x: number, y: number, z: number): number {
+    const arr = this.grid.get(Math.floor(x / this.cell) * 73856093 ^ Math.floor(z / this.cell) * 19349663);
+    if (!arr) return 0;
+    let need = 0;
+    for (let i = 0; i < arr.length; i++) {
+      const s = this.segs[arr[i]];
+      if (s.vis > 50 || s.vis <= 0) continue; // tall walls are handled by pulling in; posts never block
+      const px = x - s.ax, pz = z - s.az, t = (px * (s.bx - s.ax) + pz * (s.bz - s.az)) / (s.len * s.len);
+      if (t < 0 || t > 1) continue;
+      const d = px * s.nx + pz * s.nz;
+      if (d > 0.3 || d < -1.2) continue;
+      const h = y - this.groundGuess(s);
+      if (h < s.vis + 0.25) need = Math.max(need, s.vis + 0.25 - h);
+    }
+    return need;
+  }
+  /** ground height near a wall (cached per segment) for its visual height test */
+  private segBase = new Map<Seg, number>();
+  private groundGuess(s: Seg) {
+    let b = this.segBase.get(s);
+    if (b === undefined) { b = this.heightAt((s.ax + s.bx) / 2 + s.nx * 0.5, (s.az + s.bz) / 2 + s.nz * 0.5); this.segBase.set(s, b); }
+    return b;
   }
 
   /** Height of ground at x,z (raycast from above). */

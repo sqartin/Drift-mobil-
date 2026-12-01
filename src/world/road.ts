@@ -286,7 +286,8 @@ export function buildRoad(track: Track, st: Station[], opts: RoadOpts, mats: Roa
         const ax = a.p.x + a.l.x * cOff, az = a.p.z + a.l.z * cOff, bx = b.p.x + b.l.x * cOff, bz = b.p.z + b.l.z * cOff;
         // Track.addWall keeps the free side on the RIGHT of a->b. Left rail: road is to the right of the
         // travel direction -> a->b. Right rail: road is to the left -> b->a.
-        if (sgn > 0) track.addWall(ax, az, bx, bz, 2.5); else track.addWall(bx, bz, ax, az, 2.5);
+        // visual height ~1.2 m (rails and retaining walls): a chase camera above them is not occluded
+        if (sgn > 0) track.addWall(ax, az, bx, bz, 2.5, 1e9, 1.15); else track.addWall(bx, bz, ax, az, 2.5, 1e9, 1.15);
       }
     }
   }

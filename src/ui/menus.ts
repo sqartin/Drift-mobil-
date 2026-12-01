@@ -335,7 +335,7 @@ export class Menus {
   private renderSettings() {
     const el = this.screens.get('settings')!;
     const cats = el.querySelector('[data-m=cats]')!, pane = el.querySelector('[data-m=pane]') as HTMLElement;
-    const tabs: [string, string][] = [['controls', 'Controls'], ['graphics', 'Graphics'], ['audio', 'Audio'], ['gameplay', 'Gameplay'], ['credits', 'Credits']];
+    const tabs: [string, string][] = [['controls', 'Controls'], ['camera', 'Camera'], ['graphics', 'Graphics'], ['audio', 'Audio'], ['gameplay', 'Gameplay'], ['credits', 'Credits']];
     cats.innerHTML = tabs.map(([k, n]) => `<button class="${k === this.settingsTab ? 'on' : ''}" data-k="${k}">${n}</button>`).join('');
     cats.querySelectorAll<HTMLElement>('button').forEach((b) => b.addEventListener('click', () => { this.api.ui('click'); this.settingsTab = b.dataset.k!; this.renderSettings(); }));
     const s = settings();
@@ -377,8 +377,19 @@ export class Menus {
         break;
       case 'gameplay':
         seg('units', 'Speed units', [['kmh', 'km/h'], ['mph', 'mph']]);
-        seg('camera', 'Default camera', [['chase', 'Chase'], ['close', 'Close'], ['hood', 'Hood'], ['cockpit', 'Cockpit']]);
         rows.push(`<div class="row"><div><label>Reset progress</label><div class="hint">Clears best scores and car customisation</div></div><button class="btn ghost" data-m="resetAll" style="height:36px">Reset</button></div>`);
+        break;
+      case 'camera':
+        seg('camera', 'Camera', [['chase', 'Chase'], ['close', 'Close'], ['far', 'Far'], ['hood', 'Hood'], ['cockpit', 'Cockpit'], ['cinematic', 'Cinema']], 'Also switch in game with the camera button. Drag on the screen to look around');
+        slider('camDistance', 'Distance', 0.75, 1.35, 0.05, 'Chase cameras: how far behind the car');
+        slider('camHeight', 'Height', 0.75, 1.4, 0.05, 'Chase cameras: how high above the car');
+        slider('camFov', 'Field of view', -10, 15, 1, 'Added to each camera\'s base view angle');
+        slider('camRotation', 'Rotation follow', 0, 1, 0.05, 'How tightly the camera turns with the car. Low = lazy, cinematic; high = locked behind');
+        slider('camDrift', 'Drift camera', 0, 1.5, 0.05, 'How much the camera swings to show the drift angle and leads into the corner. 0 = off');
+        slider('camSmoothing', 'Smoothing', 0.5, 1.8, 0.05, 'Low = tight and direct, high = soft and floaty');
+        slider('camSensitivity', 'Look-around sensitivity', 0.4, 2, 0.05, 'Drag-to-look speed');
+        slider('camShake', 'Camera shake', 0, 1.5, 0.05, 'Impacts and high-speed rumble. 0 = off');
+        rows.push(`<div class="row"><div><label>Defaults</label><div class="hint">Restore the recommended camera tuning</div></div><button class="btn ghost" data-m="camReset" style="height:36px">Reset</button></div>`);
         break;
       case 'credits':
         rows.push(`<div class="credits"><h3 class="eyebrow">Cars — CC BY 4.0 (Sketchfab), modified</h3>
@@ -395,6 +406,7 @@ export class Menus {
       else this.apply({ [key]: v } as any);
     }));
     pane.querySelectorAll<HTMLInputElement>('[data-slider]').forEach((i) => i.addEventListener('input', () => this.apply({ [i.dataset.slider!]: +i.value } as any, false)));
+    pane.querySelector('[data-m=camReset]')?.addEventListener('click', () => this.apply({ camDistance: 1, camHeight: 1, camSensitivity: 1, camSmoothing: 1, camFov: 0, camRotation: 0.6, camDrift: 1, camShake: 1 }));
     pane.querySelector('[data-m=resetAll]')?.addEventListener('click', () => { if (confirm('Reset best scores and customisation?')) this.apply({ best: {}, paints: {}, rims: {}, liveries: {} }); this.api.refreshLook(); });
   }
   private apply(patch: Partial<Settings>, rerender = true) {
@@ -434,10 +446,15 @@ export class Menus {
       <div class="kv">Max angle <b>${Math.round(s.maxAngle)}°</b></div><div class="kv">Drift distance <b>${(s.distance / 1000).toFixed(2)} km</b></div><div class="kv">Time <b>${t}</b></div>`;
   }
   private buildResults() {
+    // two columns so the buttons are always on screen on a landscape phone (the old single column pushed
+    // them below the bottom edge: "quit run doesn't go back to the menu")
     const el = this.add('results', h(`<div><div class="inner"><div class="card">
-      <div class="eyebrow">Run complete · 結果</div><div class="newbest" data-m="nb"></div>
-      <div class="big tnum" data-m="score">0</div><div data-m="rows" style="margin:18px 0 24px"></div>
-      <div style="display:flex;gap:12px"><button class="btn ghost" data-a="menu">Menu</button><button class="btn red" data-a="again">Drive again</button></div>
+      <div class="rleft">
+        <div class="eyebrow">Run complete · 結果</div><div class="newbest" data-m="nb"></div>
+        <div class="big tnum" data-m="score">0</div>
+        <div class="rbtns"><button class="btn ghost" data-a="menu">Main menu</button><button class="btn red" data-a="again">Drive again</button></div>
+      </div>
+      <div class="rright" data-m="rows"></div>
     </div></div></div>`));
     el.querySelector('[data-a=menu]')!.addEventListener('click', () => { this.api.ui('back'); this.show(this.afterResults()); });
     el.querySelector('[data-a=again]')!.addEventListener('click', () => {
@@ -453,6 +470,7 @@ export class Menus {
     el.querySelector('[data-m=score]')!.textContent = fmt(stats.score);
     el.querySelector('[data-m=nb]')!.textContent = newBest ? 'New personal best' : '';
     el.querySelector('[data-m=rows]')!.innerHTML = this.statRows(stats);
+    (el.querySelector('[data-a=menu]') as HTMLElement).textContent = this.afterResults() === 'online' ? 'Back to room' : 'Main menu';
     this.show('results');
   }
 }
