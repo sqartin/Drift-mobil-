@@ -73,7 +73,7 @@ export class Renderer {
   private adaptTimer = 0;
 
   /** Dynamic resolution: keep the frame time near the target by scaling the render resolution. */
-  private adaptSteps = 0;
+  private adaptSteps = 0; get adaptiveSteps() { return this.adaptSteps; }
   private sessionTime = 0;
   /** Dynamic resolution, step-down only with long cooldowns: every resize reallocates the frame buffers
    *  (a visible black frame on some phones), so it must not oscillate. If the lowest scale is still too
@@ -87,20 +87,23 @@ export class Renderer {
     this.adaptTimer = 0;
     const target = 1 / Math.min(60, settings().fpsCap);
     if (this.frameAvg < target * 1.35) return; // good enough (>~44 fps at a 60 cap)
-    if (this.adaptSteps < 3) {
-      this.adaptSteps++;
-      this.dynScale = Math.max(0.6, this.dynScale * 0.82);
+    // Only DECIDE here. Resizing the drawing buffers mid-race shows black frames on Android, so the lower
+    // resolution is applied at the next race start, behind the loading screen (resetAdaptive).
+    if (this.pendingScale > 0.6) this.pendingScale = Math.max(0.6, this.pendingScale * 0.85);
+    this.frameAvg = target; // re-measure
+  }
+  /** render scale chosen by the adaptive system for the next race (kept for the session) */
+  private pendingScale = 1;
+
+  /** race start (loading screen is up): apply the adaptive render scale decided during the last race */
+  resetAdaptive() {
+    this.adaptSteps = 0; this.sessionTime = 0; this.adaptTimer = 0;
+    if (Math.abs(this.pendingScale - this.dynScale) > 0.01) {
+      this.dynScale = this.pendingScale;
       this.renderer.setPixelRatio(this.basePixelRatio * this.dynScale);
       this.resize();
-    } else if (this.adaptSteps === 3) {
-      this.adaptSteps++;
-      const s = settings();
-      if (s.quality !== 'low') { updateSettings({ quality: 'low', ...QUALITY_PRESETS.low }); this.applySettings(settings()); }
     }
-    this.frameAvg = target; // re-measure after a change
   }
-
-  resetAdaptive() { this.adaptSteps = 0; this.sessionTime = 0; this.adaptTimer = 0; }
 
   constructor(container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false, depth: true });
@@ -132,7 +135,7 @@ export class Renderer {
     const cap = P.pixelRatioCap;
     this.camera.far = P.drawDistance; this.camera.updateProjectionMatrix();
     this.basePixelRatio = Math.min(window.devicePixelRatio || 1, cap) * s.resolutionScale;
-    this.dynScale = 1;
+    this.dynScale = 1; this.pendingScale = 1;
     this.renderer.setPixelRatio(this.basePixelRatio);
     this.renderer.shadowMap.enabled = s.shadows;
     this.sun.castShadow = s.shadows;
@@ -281,13 +284,15 @@ export class Renderer {
     this.watchFrame = 0;
     const gl = this.renderer.getContext();
     const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+    // the WHOLE frame must be black (12 points over the screen, incl. the road and the car's area): a dark
+    // night sky alone must never trigger it (that caused buffer rebuilds = more black flashes)
     let sum = 0;
-    for (const [fx, fy] of [[0.5, 0.35], [0.25, 0.6], [0.75, 0.6]]) {
-      gl.readPixels(Math.floor(w * fx), Math.floor(h * fy), 2, 2, gl.RGBA, gl.UNSIGNED_BYTE, this.px);
+    for (let gy = 0; gy < 3; gy++) for (let gx = 0; gx < 4; gx++) {
+      gl.readPixels(Math.floor(w * (0.15 + gx * 0.233)), Math.floor(h * (0.15 + gy * 0.35)), 2, 2, gl.RGBA, gl.UNSIGNED_BYTE, this.px);
       for (let i = 0; i < 16; i += 4) sum += this.px[i] + this.px[i + 1] + this.px[i + 2];
     }
-    if (sum > 6) { this.blackHits = 0; return; }
-    if (++this.blackHits < 2) return;
+    if (sum > 0) { this.blackHits = 0; return; }
+    if (++this.blackHits < 3) return;
     this.blackHits = 0;
     const s = settings();
     if (s.gpuSafe >= 3) return;

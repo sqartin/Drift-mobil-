@@ -186,7 +186,15 @@ export class CameraRig {
     if (this.sinceDrag > 1.5) { this.orbit = 0; this.orbitPitch = 0; }
     const orbit = this.orbitS.step(this.orbit, this.sinceDrag < 0.2 ? 0.05 : 0.45 * sm, dt);
     const orbitPitch = this.orbitPitchS.step(this.orbitPitch, this.sinceDrag < 0.2 ? 0.05 : 0.45 * sm, dt);
-    this.slope.step(pitch, 0.3 * sm, dt);
+    // road slope from the road surface under the tyres (contact normals), NOT the body pitch: the body rocks
+    // with acceleration squat, gear shifts and small bumps, and at 6 m behind the car every 0.5 deg of that
+    // moved the camera ~5 cm up and down (the shaking at speed)
+    let nSum = 0, nf = 0, groundY = 0;
+    for (const w of v.wheels) if (w.contact) { const n = w.contactNormal; nf += -(n.x * _fwd.x + n.z * _fwd.z) / Math.max(0.3, n.y); groundY += w.contactPoint.y; nSum++; }
+    const roadPitch = nSum ? Math.atan(nf / nSum) : pitch;
+    this.slope.step(Math.max(-0.5, Math.min(0.5, roadPitch)), 0.45 * sm, dt);
+    // road height under the car (wheel contacts), offset to the car origin: no suspension bounce
+    const roadY = nSum ? groundY / nSum : carPos.y;
 
     // ---- absorb non-physical jumps of the car position (wall push-out); real respawns (> 3 m) cut ----
     if (!this.initialized) { this.prevCar.copy(carPos); this.jx.snap(0); this.jz.snap(0); }
@@ -212,12 +220,13 @@ export class CameraRig {
       const yawS = this.yaw.step(yawTarget, yawTime, dt, this.sinceDrag < 0.2 ? 20 : 2.6 + 1.2 * S.camRotation);
       // ---- distance & height ----
       const baseDist = P.dist * S.camDistance;
-      const distTarget = baseDist + 0.7 * smooth01(40, 180, kmh) + Math.max(-0.35, Math.min(0.45, acc * 0.035)) + 0.25 * drift;
+      // distance widens smoothly with speed only (no acceleration term: gear shifts made it pump in and out)
+      const distTarget = baseDist + 0.7 * smooth01(40, 180, kmh) + 0.25 * drift;
       const camH = (size.y + P.roof) * S.camHeight; // above the ground under the car = roofline + margin
-      if (!this.initialized) { this.dist.snap(distTarget); this.height.snap(camH); this.carY.snap(carPos.y); this.slope.snap(pitch); }
+      if (!this.initialized) { this.dist.snap(distTarget); this.height.snap(camH); this.carY.snap(roadY); this.slope.snap(roadPitch); }
       const distS = this.dist.step(distTarget, 0.4 * sm, dt);
       const heightS = this.height.step(camH, 0.35 * sm, dt);
-      const carYS = this.carY.step(carPos.y, 0.09 * sm, dt); // filters suspension bounce, keeps up with hills
+      const carYS = this.carY.step(roadY, 0.16 * sm, dt); // road height under the car: hills yes, bounce no
       // slope frame: on a downhill the camera rises with the road behind (only while looking from behind)
       const behind = Math.max(0, Math.cos(orbit));
       const tilt = this.slope.x * behind;
@@ -240,8 +249,11 @@ export class CameraRig {
       const lookYaw = heading + slipF * (0.55 + 0.25 * driftK) * Math.min(1, driftK + 0.3);
       _look.set(_pivot.x + Math.sin(lookYaw) * lead * Math.cos(tilt), carYS + size.y * P.lookFrac + Math.sin(tilt) * lead, _pivot.z + Math.cos(lookYaw) * lead * Math.cos(tilt));
       if (Math.abs(orbit) > 0.35) _look.set(_pivot.x, carYS + 0.8, _pivot.z); // orbiting around: look at the car
-      if (!this.initialized) this.lookS.snap(_look);
-      this.lookS.step(_look, 0.08 * sm, dt, _look);
+      // smoothed RELATIVE to the car: a world-space spring on a moving target trails it by speed x time
+      // (2-3 m at speed) and jumps on long frames - that was the shaking at speed
+      _tmp.subVectors(_look, _pivot);
+      if (!this.initialized) this.lookS.snap(_tmp);
+      this.lookS.step(_tmp, 0.08 * sm, dt, _tmp); _look.addVectors(_pivot, _tmp);
       cam.position.copy(_pos);
       cam.up.copy(_UP);
       cam.lookAt(_look);
@@ -279,7 +291,7 @@ export class CameraRig {
       if (this.cineFlip > 0) want = -Math.sign(this.cineSide.x || 1);
       const side = this.cineSide.step(want, 1.2 * sm, dt);
       const ang = heading + Math.PI + side * (0.55 + 0.35 * Math.sin(t * 0.21)) + orbit;
-      if (!this.initialized) { this.yaw.snap(ang); this.carY.snap(carPos.y); }
+      if (!this.initialized) { this.yaw.snap(ang); this.carY.snap(roadY); }
       const a = this.yaw.step(ang, 0.9 * sm, dt, 0.9);
       const dist = (7.5 + 1.5 * Math.sin(t * 0.13)) * S.camDistance;
       const carYS = this.carY.step(carPos.y, 0.15 * sm, dt);
@@ -289,8 +301,9 @@ export class CameraRig {
       const fr = this.collide(_pivot, _pos, dist, dt, sm);
       _pos.set(_pivot.x + Math.sin(a) * dist * fr, carYS + ch + this.raise.x, _pivot.z + Math.cos(a) * dist * fr);
       _look.set(_pivot.x + vx * 0.25, carYS + 0.7, _pivot.z + vz * 0.25);
-      if (!this.initialized) this.lookS.snap(_look);
-      this.lookS.step(_look, 0.2 * sm, dt, _look);
+      _tmp.subVectors(_look, _pivot);
+      if (!this.initialized) this.lookS.snap(_tmp);
+      this.lookS.step(_tmp, 0.2 * sm, dt, _tmp); _look.addVectors(_pivot, _tmp);
       cam.position.copy(_pos); cam.up.copy(_UP); cam.lookAt(_look);
       fovTarget = 46 + S.camFov * 0.6 + 4 * smooth01(40, 200, kmh);
     }
@@ -303,7 +316,8 @@ export class CameraRig {
     this.shake = Math.max(0, this.shake - dt * 2.2);
     this.shakeT += dt;
     // low-frequency (8-15 Hz) and small: felt, not a blur; interior views shake less
-    const amp = (this.shake * 0.035 + Math.max(0, kmh - 130) / 4500) * S.camShake * (m === 'cinematic' ? 0.3 : m === 'hood' || m === 'cockpit' ? 0.5 : 1);
+    // impacts only (the old high-speed rumble read as the camera trembling at speed)
+    const amp = (this.shake * 0.035) * S.camShake * (m === 'cinematic' ? 0.3 : m === 'hood' || m === 'cockpit' ? 0.5 : 1);
     if (amp > 1e-4) {
       const t = this.shakeT;
       cam.position.x += (Math.sin(t * 13.7) + Math.sin(t * 8.9) * 0.5) * amp;

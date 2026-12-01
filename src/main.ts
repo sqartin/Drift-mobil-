@@ -59,7 +59,14 @@ const menus = new Menus(ui, {
   settingsChanged: (prev) => {
     const s = settings();
     const gfx: (keyof Settings)[] = ['quality', 'resolutionScale', 'shadows', 'postFx', 'motionBlur', 'ao'];
-    if (gfx.some((k) => prev[k] !== s[k])) renderer.applySettings(s);
+    if (gfx.some((k) => prev[k] !== s[k])) {
+      // choosing a quality yourself clears the automatic GPU safety fallback
+      if (prev.quality !== s.quality && s.gpuSafe) updateSettings({ gpuSafe: 0 });
+      renderer.applySettings(settings());
+      // rebuilding the render buffers clears the screen: while paused the game only draws one frame, so
+      // draw it again - otherwise the view behind the pause/settings menu stays black
+      pausedRendered = false;
+    }
     if (prev.camera !== s.camera && game) game.rig.setMode(s.camera);
     controls.applySettings();
     if (s.steering === 'tilt' && prev.steering !== 'tilt') requestTilt();

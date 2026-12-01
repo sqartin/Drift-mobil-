@@ -309,6 +309,26 @@ New system:
   remainder; the jump absorber only reacts to errors > 0.12 m + 0.6 % of speed. Car shake on screen (chase):
   mean 1.11 → 0.21 px, frames > 3 px 78 → 8 per 1500 (close: 1.29 → 0.28 px, 112 → 16); even 60 fps: 0.16 px.
 
+## v1.15: camera shake at speed + black screen when raising graphics
+Camera shake at speed (measured with `tools/perf/accelcam.ts` 0-220 km/h with phone-like frame times and 45 ms
+hitches, and `tools/jitter.cjs` in game):
+- Main cause: the look-at point was smoothed in WORLD space, so at speed it trailed its target by speed x time
+  (2-3 m) and jumped on long frames. Now smoothed relative to the car. With hitches: max view jump 1.44 → 0.046
+  deg, car shake 0.70 → 0.07 px (max 14 → 0.6 px); normal frames: view jerk 10x lower.
+- Road slope from the tyre contact normals instead of the body pitch (which rocks with squat, gear shifts and
+  bumps); camera height follows the road under the wheels (no suspension bounce); no acceleration term in the
+  distance (pumped with gear shifts); the high-speed rumble removed (impacts only).
+Black screen when raising graphics:
+- Proven with `tools/blackcheck.cjs`: changing graphics while paused rebuilds the render buffers (clears the
+  canvas) and the paused game draws only one frame, so the view stayed black (screen brightness 39 → 13). Now it
+  redraws after a graphics change (stays 39).
+- Adaptive resolution resized the buffers every 4 s mid-race on a phone that couldn't hold the FPS (black flash
+  on Android) and then silently switched to Low. Now it only measures during the race; the lower scale is
+  applied at the next race start behind the loading screen; no forced Low.
+- The black-frame watchdog sampled 3 points in the upper screen - a dark night sky could trip it, rebuild the
+  buffers (another black flash) and permanently disable effects. Now the whole frame (12 points) must be black
+  3 checks in a row, and choosing a quality yourself clears the safety level.
+
 ## Known limitations / next steps
 - **Real-device FPS not yet measured**: the container renders with SwiftShader (CPU), so frame rates here
   are meaningless. Test on target phones and tune the presets (render scale and tree density are the
