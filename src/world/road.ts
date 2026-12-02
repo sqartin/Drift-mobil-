@@ -23,6 +23,8 @@ export interface RoadOpts {
   sides?: (s: number, side: 'left' | 'right', st: Station) => SideType;
   marking: 'touge' | 'highway' | 'none';
   camber?: number;       // max bank angle (rad) into corners
+  surface?: Surface;     // what the tyres feel (default asphalt); gravel = rally stage
+  grip?: number;         // surface grip multiplier (default 1)
 }
 
 export function sampleSpline(points: THREE.Vector3[], closed: boolean, step: number): Station[] {
@@ -229,7 +231,7 @@ export function buildRoad(track: Track, st: Station[], opts: RoadOpts, mats: Roa
   road.receiveShadow = true;
   road.name = 'road';
   track.group.add(road);
-  track.addGround(roadGeo, 1.0, Surface.Asphalt);
+  track.addGround(roadGeo, opts.grip ?? 1.0, opts.surface ?? Surface.Asphalt);
 
   // paved shoulders, flush with the road and running on under the guardrail (+1.2 m), so the edge of the
   // road is a continuous flat surface up to the barrier - no step or trench for the wheels to drop into.
@@ -245,7 +247,7 @@ export function buildRoad(track: Track, st: Station[], opts: RoadOpts, mats: Roa
     const rightEdge = ribbon(st, opts.closed, -out, -out + 0.4, -0.04, -0.004, 1, 3, { camber });
     const g = mergeGeometries([left, leftEdge, right, rightEdge])!;
     const m = new THREE.Mesh(g, gm); m.receiveShadow = true; track.group.add(m);
-    track.addGround(g, 1.0, Surface.Asphalt);
+    track.addGround(g, opts.grip ?? 1.0, opts.surface ?? Surface.Asphalt);
   }
 
   // sides

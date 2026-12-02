@@ -61,6 +61,8 @@ export class Track implements PhysicsWorld {
   /** road centre line (closed loop) for AI/bots and off-road recovery; empty on open-area maps */
   path: THREE.Vector3[] = [];
   roadHalfWidth = 0;
+  /** grip of the main road surface (1 asphalt, ~0.72 gravel): corner speeds for the AI / guide line */
+  roadGrip = 1;
   lamps: LampSpot[] = [];
   env!: TrackEnv;
   /** Optional per-frame animation hooks (e.g. blinking signs). */

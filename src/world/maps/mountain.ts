@@ -1,6 +1,6 @@
 // Mountain pass builder shared by the day touge and the night run.
 import * as THREE from 'three';
-import { Track, TrackEnv, stage } from '../track';
+import { Track, TrackEnv, stage, Surface } from '../track';
 import { sampleSpline, smoothHeights, buildRoad, StationIndex, Station, SideType } from '../road';
 import { buildTerrain, makeNoise } from '../terrain';
 import { scatterModel, rng, ScatterItem, LodManager } from '../scatter';
@@ -24,6 +24,17 @@ export interface MountainOpts {
   lampEvery: number;     // m between street lamps (0 = hairpins only)
   treeDensity: number;
   grassTint: number;
+  /** 'asphalt' touge / circuit, 'gravel' rally stage (loose surface, no markings) */
+  surface?: 'asphalt' | 'gravel';
+  /** roadside: 'auto' guardrails + retaining walls (touge), 'rally' open with rails only above big drops,
+   *  'circuit' concrete walls both sides */
+  sideMode?: 'auto' | 'rally' | 'circuit';
+  relief?: number;        // ridge noise amplitude multiplier (1 = mountain, ~0.1 = flat circuit)
+  rockTint?: number;
+  utilityPoles?: boolean; // default true
+  restStop?: boolean;     // vending machines + torii at the start (default true)
+  marking?: 'touge' | 'highway' | 'none';
+  camber?: number;
 }
 
 export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<Track> {
@@ -31,9 +42,12 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
   track.env = o.env;
   const R = rng(o.seed);
   const N = makeNoise(o.seed);
-  const [asphalt, gravel, concrete, grass, rock] = await Promise.all([
-    loadPBR(o.night ? 'asphalt_worn' : 'asphalt_clean', { rough: true, ao: true }), loadPBR('gravel_dirt'), loadPBR('concrete_slab'), loadPBR('grass', {}), loadPBR('rock_cliff', {}),
+  const rally = o.surface === 'gravel', sideMode = o.sideMode ?? 'auto', relief = o.relief ?? 1;
+  const [asphalt0, gravel, concrete, grass, rock] = await Promise.all([
+    rally ? loadPBR('gravel_dirt') : loadPBR(o.night ? 'asphalt_worn' : 'asphalt_clean', { rough: true, ao: true }), loadPBR('gravel_dirt'), loadPBR('concrete_slab'), loadPBR('grass', {}), loadPBR('rock_cliff', {}),
   ]);
+  const asphalt = asphalt0;
+  track.roadGrip = rally ? 0.72 : 1;
 
   await stage('textures');
   // --- mountain centred on the hairpin ladder (highest curvature) ---
@@ -49,7 +63,7 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
   const natural = (x: number, z: number) => {
     const d2 = (x - peakC.x) ** 2 + (z - peakC.y) ** 2;
     const main = o.peak * Math.exp(-d2 / (2 * o.sigma * o.sigma));
-    const ridges = N.fbm(x * 0.004, z * 0.004, 5) * 45 + N.fbm(x * 0.018, z * 0.018, 3) * 7;
+    const ridges = (N.fbm(x * 0.004, z * 0.004, 5) * 45 + N.fbm(x * 0.018, z * 0.018, 3) * 7) * relief;
     // far mountains rise again toward the edges for a closed-in valley skyline
     const dm = Math.hypot(x - mid.x, z - mid.y);
     const rim = Math.max(0, dm - 650) * 0.35;
@@ -67,8 +81,8 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
   const hw = o.width / 2, shoulder = 1.2;
   const res = ctx.preset.terrainRes;
   const terr = buildTerrain(track, {
-    center: mid, size, res, height: natural, index, roadHalf: hw + shoulder + 1.3, blend: 24, drop: 0.07, roadCamber: 0.035, // just under the flush paved shoulder (no trench)
-    grass, rock, grassTint: o.grassTint, rockTint: 0xd8d2c8,
+    center: mid, size, res, height: natural, index, roadHalf: hw + shoulder + 1.3, blend: 24, drop: 0.07, roadCamber: o.camber ?? 0.035, // just under the flush paved shoulder (no trench)
+    grass, rock, grassTint: o.grassTint, rockTint: o.rockTint ?? 0xd8d2c8,
   });
 
   await stage('terrain');
@@ -77,6 +91,9 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
     const sg = side === 'left' ? 1 : -1;
     const x = stn.p.x + stn.l.x * sg * (hw + 12), z = stn.p.z + stn.l.z * sg * (hw + 12);
     const dh = natural(x, z) - stn.p.y;
+    if (sideMode === 'circuit') return 'wall';
+    // rally: open roadside (the terrain itself), a rail only where the ground falls away steeply
+    if (sideMode === 'rally') return dh < -5 ? 'rail' : 'none';
     if (dh > 3.5) return 'wall';
     return 'rail';
   };
@@ -84,6 +101,7 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
   const raw = { left: st.map((s) => sideType(s.s, 'left', s)), right: st.map((s) => sideType(s.s, 'right', s)) };
   const filt = (arr: SideType[]) => arr.map((_, i) => {
     let w = 0; for (let j = -8; j <= 8; j++) if (arr[(i + j + arr.length) % arr.length] === 'wall') w++;
+    if (sideMode === 'rally') { let r = 0; for (let j = -8; j <= 8; j++) if (arr[(i + j + arr.length) % arr.length] === 'rail') r++; return r > 8 ? 'rail' : 'none'; }
     return w > 8 ? 'wall' : 'rail';
   }) as SideType[];
   const sides = { left: filt(raw.left), right: filt(raw.right) };
@@ -92,7 +110,8 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
   const postMat = new THREE.MeshStandardMaterial({ color: 0xdfe2e4, metalness: 0.5, roughness: 0.4 });
   const reflectorMat = new THREE.MeshStandardMaterial({ color: 0xffa31a, emissive: 0xff8a00, emissiveIntensity: o.night ? 0.6 : 0.1, roughness: 0.3 });
   buildRoad(track, st, {
-    width: o.width, closed: true, shoulder, step: 2, marking: 'touge', camber: 0.035,
+    width: o.width, closed: true, shoulder, step: 2, marking: o.marking ?? (rally ? 'none' : 'touge'), camber: o.camber ?? 0.035,
+    surface: rally ? Surface.Gravel : Surface.Asphalt, grip: rally ? 0.72 : 1,
     sides: (_s, side, stn) => sides[side][stIndexOf.get(stn)!],
   }, { asphalt, gravel, concrete, railMat, postMat, reflectorMat }, o.night);
 
@@ -165,7 +184,7 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
   let lastPole = -1000; let run = 0;
   for (let i = 0; i < st.length; i++) {
     const s = st[i];
-    const along = Math.floor(s.s / 400) % 2 === 0; // alternating stretches
+    const along = o.utilityPoles !== false && Math.floor(s.s / 400) % 2 === 0; // alternating stretches
     if (!along) { if (run) { polePos.push(new THREE.Vector3(NaN)); run = 0; } continue; }
     if (s.s - lastPole > 38 && Math.abs(s.k) < 1 / 60) {
       lastPole = s.s; run++;
@@ -225,7 +244,7 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
 
   await stage('rocks');
   // --- start area: roadside rest spot with vending machines, stone lanterns & a torii up the slope ---
-  {
+  if (o.restStop !== false) {
     const s = st[Math.floor(st.length * 0.985)];
     const side = sides.left[Math.floor(st.length * 0.985)] === 'wall' ? -1 : 1;
     const base = s.p.clone().addScaledVector(s.l, side * (hw + shoulder + 3.2)); base.y = s.p.y - 0.12;

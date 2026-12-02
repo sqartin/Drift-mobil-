@@ -138,6 +138,8 @@ async function startGame(mapId: string, carId: string, online: 'host' | 'guest' 
   const g = new Game(renderer, input, audio);
   g.onEvent = (e) => hud.event(e);
   g.mode = online ? 'free' : settings().playMode;
+  // medal challenge over (time up / lap done): show the results
+  g.onChallengeEnd = () => { if (game === g && (mode === 'game' || mode === 'paused')) endRun(); };
   // guest starts a few car lengths behind the host
   if (online === 'guest') g.spawnOffset = 10;
   try {

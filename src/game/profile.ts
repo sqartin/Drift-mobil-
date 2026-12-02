@@ -2,6 +2,10 @@
 // missions, daily / weekly tasks, login streak, achievements, local records and lifetime stats.
 // Everything is local (localStorage), failure tolerant, and versioned.
 import { CAR_SPECS, CarSpec, specById } from '../sim/specs';
+import type { CarClass } from './challenge';
+
+/** every course id (kept here so the profile doesn't import the map builders) */
+export const ALL_MAPS = ['touge', 'usui', 'night', 'akagi', 'canyon', 'circuit', 'industrial', 'parking'];
 
 // ---------------- economy tables ----------------
 /** cars in unlock order: level needed and price (AE86 and S13 are owned from the start) */
@@ -46,9 +50,14 @@ export function levelFromXp(xp: number) { let l = 1; while (l < 60 && xp >= xpFo
 export interface RunResult {
   map: string; car: string; score: number; bestCombo: number; maxAngle: number; driftKm: number; time: number;
   stars: number[]; conesHit: number; tandemSec: number; transitions: number; zonesDone: number; quit: boolean;
+  /** medal challenge outcome (challenge mode only); value = points or lap seconds, null = not finished */
+  challenge?: { map: string; cls: CarClass; kind: 'score' | 'time'; value: number | null; medal: number; targets: [number, number, number] };
 }
 type MissionCheck = (r: RunResult, p: Profile) => boolean;
 export interface Mission { id: string; text: string; reward: number; check: MissionCheck }
+/** best medal on a course over all classes */
+const medalCount = (p: Profile, map: string) => Math.max(0, ...Object.values(p.medals[map] ?? {}).map((m) => m.medal));
+const totalMedals = (p: Profile, min: number) => Object.values(p.medals).reduce((a, m) => a + Object.values(m).filter((x) => x.medal >= min).length, 0);
 const mapStars = (p: Profile, map: string) => Object.values(p.stars[map] ?? {}).reduce((a, b) => a + b, 0);
 export const MAP_MISSIONS: Record<string, Mission[]> = {
   touge: [
@@ -69,6 +78,26 @@ export const MAP_MISSIONS: Record<string, Mission[]> = {
     { id: 'ind-2', text: 'Knock over 15 cones', reward: 2500, check: (r) => r.conesHit >= 15 },
     { id: 'ind-3', text: 'Collect 7 zone stars at Wangan', reward: 5000, check: (_r, p) => mapStars(p, 'industrial') >= 7 },
     { id: 'ind-4', text: '6 transitions in one run', reward: 4000, check: (r) => r.transitions >= 6 },
+  ],
+  usui: [
+    { id: 'usui-1', text: 'Score 15,000 in one run', reward: 3000, check: (r) => r.score >= 15000 },
+    { id: 'usui-2', text: 'Collect 9 zone stars on Usui', reward: 5000, check: (_r, p) => mapStars(p, 'usui') >= 9 },
+    { id: 'usui-3', text: 'Win a silver medal on Usui', reward: 5000, check: (_r, p) => medalCount(p, 'usui') >= 2 },
+  ],
+  akagi: [
+    { id: 'akagi-1', text: 'Finish the Akagi stage', reward: 3000, check: (r) => r.challenge?.map === 'akagi' && r.challenge.value !== null },
+    { id: 'akagi-2', text: 'Gold on Akagi in any class', reward: 8000, check: (_r, p) => medalCount(p, 'akagi') >= 3 },
+    { id: 'akagi-3', text: 'Drift 1 km on gravel at Akagi', reward: 5000, check: (r) => r.map === 'akagi' && r.driftKm >= 1 },
+  ],
+  canyon: [
+    { id: 'canyon-1', text: 'Finish the Kagami stage', reward: 3000, check: (r) => r.challenge?.map === 'canyon' && r.challenge.value !== null },
+    { id: 'canyon-2', text: 'Gold on Kagami in any class', reward: 8000, check: (_r, p) => medalCount(p, 'canyon') >= 3 },
+    { id: 'canyon-3', text: 'Hold a 50° slide on gravel', reward: 5000, check: (r) => r.map === 'canyon' && r.maxAngle >= 50 },
+  ],
+  circuit: [
+    { id: 'circ-1', text: 'Score 20,000 in one run', reward: 3500, check: (r) => r.score >= 20000 },
+    { id: 'circ-2', text: 'Combo of 10,000 points', reward: 6000, check: (r) => r.bestCombo >= 10000 },
+    { id: 'circ-3', text: 'Gold at Minami in any class', reward: 8000, check: (_r, p) => medalCount(p, 'circuit') >= 3 },
   ],
   parking: [
     { id: 'park-1', text: 'Score 10,000 in one run', reward: 3000, check: (r) => r.score >= 10000 },
@@ -94,7 +123,12 @@ export const ACHIEVEMENTS: { id: string; name: string; desc: string; check: (p: 
   { id: 'tuned', name: 'Fully built', desc: 'Max every part on one car', check: (p) => Object.values(p.upgrades).some((u) => PARTS.every((x) => (u[x.id] ?? 0) >= 3)) },
   { id: 'lvl10', name: 'Rising star', desc: 'Reach level 10', check: (p) => p.level >= 10 },
   { id: 'streak7', name: 'Every day', desc: '7-day login streak', check: (p) => p.daily.streak >= 7 },
-  { id: 'maps', name: 'Road trip', desc: 'Drive on every course', check: (p) => ['touge', 'night', 'industrial', 'parking'].every((m) => p.stats.maps.includes(m)) },
+  { id: 'maps', name: 'Road trip', desc: 'Drive on every course', check: (p) => ALL_MAPS.every((m) => p.stats.maps.includes(m)) },
+  { id: 'medal1', name: 'On the podium', desc: 'Win any medal', check: (p) => totalMedals(p, 1) >= 1 },
+  { id: 'gold1', name: 'Gold standard', desc: 'Win a gold medal', check: (p) => totalMedals(p, 3) >= 1 },
+  { id: 'gold10', name: 'Champion', desc: '10 gold medals', check: (p) => totalMedals(p, 3) >= 10 },
+  { id: 'rally', name: 'Gravel rat', desc: 'Finish a rally stage', check: (p) => ['akagi', 'canyon'].some((m) => Object.values(p.medals[m] ?? {}).some((x) => x.best > 0)) },
+  { id: 'classS', name: 'S-class', desc: 'Win a medal in class S', check: (p) => Object.values(p.medals).some((m) => (m.S?.medal ?? 0) >= 1) },
 ];
 
 // ---------------- daily / weekly ----------------
@@ -121,7 +155,7 @@ function makeDaily(date: string, owned: string[]): DailyTask[] {
 }
 export function weeklyChallenge() {
   const w = weekNo(), r = rng(w * 7919 + 13);
-  const maps = ['touge', 'night', 'industrial', 'parking'];
+  const maps = ['touge', 'usui', 'night', 'circuit', 'industrial', 'parking'];
   const cars = CAR_SPECS.map((c) => c.id);
   return { week: w, map: maps[Math.floor(r() * maps.length)], car: cars[Math.floor(r() * cars.length)], tiers: [15000, 40000, 80000], rewards: [4000, 10000, 25000] };
 }
@@ -139,6 +173,8 @@ export interface Profile {
   daily: { date: string; tasks: DailyTask[]; streak: number; lastLogin: string; loginClaimed: boolean };
   weekly: { week: number; best: number; claimed: number[] };
   records: Record<string, RecordEntry[]>;
+  /** medal challenges: course -> class -> best medal and best value (points, or lap seconds) */
+  medals: Record<string, Partial<Record<CarClass, { medal: number; best: number }>>>;
   stats: { runs: number; driftKm: number; cones: number; tandemSec: number; totalScore: number; maps: string[] };
   tutorialDone: boolean;
 }
@@ -147,7 +183,7 @@ function fresh(): Profile {
   return {
     v: 1, xp: 0, level: 1, money: 5000, owned: ['ae86', 's13'], upgrades: {}, stars: {}, missions: {}, achievements: {},
     daily: { date: '', tasks: [], streak: 0, lastLogin: '', loginClaimed: false }, weekly: { week: 0, best: 0, claimed: [] },
-    records: {}, stats: { runs: 0, driftKm: 0, cones: 0, tandemSec: 0, totalScore: 0, maps: [] }, tutorialDone: false,
+    records: {}, medals: {}, stats: { runs: 0, driftKm: 0, cones: 0, tandemSec: 0, totalScore: 0, maps: [] }, tutorialDone: false,
   };
 }
 let P: Profile = load();
@@ -187,13 +223,26 @@ export function dailyCheck(): { loginReward: number; streak: number } | null {
   return res;
 }
 
-export interface RunRewards { xp: number; money: number; levelUps: number; newLevel: number; missions: Mission[]; achievements: string[]; daily: DailyTask[]; weeklyTiers: number[]; record: boolean }
+export interface RunRewards { medal?: { cls: CarClass; kind: 'score' | 'time'; value: number | null; medal: number; prev: number; reward: number; targets: [number, number, number] }; xp: number; money: number; levelUps: number; newLevel: number; missions: Mission[]; achievements: string[]; daily: DailyTask[]; weeklyTiers: number[]; record: boolean }
 /** apply a finished run: XP, money, stars already recorded by the zone system, missions, tasks, records */
 export function finishRun(r: RunResult): RunRewards {
   const lvl0 = P.level;
   const starsEarned = r.stars.reduce((a, b) => a + b, 0);
-  const xp = Math.round(r.score / 8 + starsEarned * 150 + r.tandemSec * 20);
-  const money = Math.round(r.score / 12 + starsEarned * 120 + r.tandemSec * 15);
+  let xp = Math.round(r.score / 8 + starsEarned * 150 + r.tandemSec * 20);
+  let money = Math.round(r.score / 12 + starsEarned * 120 + r.tandemSec * 15);
+  // medal challenge: a better medal than before pays the difference (more in faster classes)
+  let medal: RunRewards['medal'];
+  if (r.challenge) {
+    const c = r.challenge, slot = ((P.medals[c.map] ??= {})[c.cls] ??= { medal: 0, best: 0 });
+    const prev = slot.medal;
+    const PAY = [0, 1500, 4000, 8000], k = { D: 1, C: 1.2, B: 1.4, A: 1.6, S: 1.8 }[c.cls];
+    const reward = c.medal > prev ? Math.round((PAY[c.medal] - PAY[prev]) * k) : 0;
+    if (c.value !== null) slot.best = slot.best === 0 ? c.value : c.kind === 'score' ? Math.max(slot.best, c.value) : Math.min(slot.best, c.value);
+    slot.medal = Math.max(prev, c.medal);
+    money += reward; xp += reward / 4;
+    medal = { cls: c.cls, kind: c.kind, value: c.value, medal: c.medal, prev, reward, targets: c.targets };
+  }
+  xp = Math.round(xp);
   P.xp += xp; P.money += money; P.level = levelFromXp(P.xp);
   const st = P.stats;
   st.runs++; st.driftKm += r.driftKm; st.cones += r.conesHit; st.tandemSec += r.tandemSec; st.totalScore += r.score;
@@ -229,7 +278,7 @@ export function finishRun(r: RunResult): RunRewards {
   }
   const achievements = checkAchievements(r);
   saveProfile();
-  return { xp, money, levelUps: P.level - lvl0, newLevel: P.level, missions, achievements, daily, weeklyTiers, record };
+  return { medal, xp, money, levelUps: P.level - lvl0, newLevel: P.level, missions, achievements, daily, weeklyTiers, record };
 }
 export function claimDaily(t: DailyTask) { if (!t.done || t.claimed) return false; t.claimed = true; P.money += t.reward; saveProfile(); return true; }
 

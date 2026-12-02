@@ -94,6 +94,9 @@ export class DriftScorer {
     }
   }
 
+  /** bank the running combo now (end of a timed challenge) */
+  finalize() { if (this.current > 0) this.bank(); }
+
   private bank() {
     const value = Math.round(this.current * this.multiplier);
     this.total += value;

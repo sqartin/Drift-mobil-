@@ -2,6 +2,7 @@
 import type { HudState } from '../game/game';
 import type { DriftEvent } from '../game/drift';
 import type { InputManager } from '../game/input';
+import { CLASS_COLOR, MEDAL_ICON, fmtTime } from '../game/challenge';
 import { settings, updateSettings } from '../settings';
 import { Minimap } from './minimap';
 
@@ -33,6 +34,7 @@ export class Hud {
       <div class="fps tnum" data-q="fps"></div>
       <div class="top">
         <div class="score-total">Score <b class="tnum" data-q="score">0</b></div>
+        <div class="chbar" data-q="chbar"><span class="cls" data-q="chcls"></span><span class="clock tnum" data-q="chclock"></span><span class="lap tnum" data-q="chlap"></span><span class="tg" data-q="chtg"></span></div>
         <div class="combo" data-q="combo"><span class="val tnum" data-q="comboVal">0</span><span class="mult" data-q="mult">×1.0</span></div>
         <div class="combo-timer"><i data-q="timer" style="transform:scaleX(0)"></i></div>
         <div class="zonebar" data-q="zonebar"><span class="zn" data-q="zn"></span><span class="zp tnum" data-q="zp"></span><span class="zs" data-q="zs"></span></div>
@@ -96,7 +98,7 @@ export class Hud {
 
   // last written values: DOM/SVG writes trigger style recalculation, so only write on change
   private fT = 0;
-  private w = { zOn: false, zPts: -1, zN: -1, tOn: false, tTxt: '', fOn: false, tach: -1, red: false, redl: false, spd: -1, boost: -1, comboOn: false, timer: -1, angOn: false, ang: 999, deg: -1 };
+  private w = { zOn: false, zPts: -1, zN: -1, tOn: false, tTxt: '', fOn: false, tach: -1, red: false, redl: false, spd: -1, boost: -1, comboOn: false, timer: -1, angOn: false, ang: 999, deg: -1, chOn: false, chClock: '', chLap: '', chKey: '' };
   update(s: HudState, dt: number) {
     const q = this.q, w = this.w;
     // tach (quantised to ~0.4 % of the sweep)
@@ -138,6 +140,21 @@ export class Hud {
         q.zn.textContent = 'ZONE ' + z.n; q.zp.textContent = z.pts.toLocaleString();
         const st = z.pts >= z.t[2] ? 3 : z.pts >= z.t[1] ? 2 : z.pts >= z.t[0] ? 1 : 0;
         q.zs.textContent = '★'.repeat(st) + '☆'.repeat(3 - st);
+      }
+    }
+    // medal challenge: class, clock, lap progress (time attack), medal targets (reached ones light up)
+    const ch = s.challenge;
+    if (!ch) { if (w.chOn) { w.chOn = false; q.chbar.classList.remove('on'); } }
+    else {
+      if (!w.chOn) { w.chOn = true; q.chbar.classList.add('on'); q.chcls.textContent = ch.cls; q.chcls.style.background = CLASS_COLOR[ch.cls]; }
+      const clock = fmtTime(ch.clock);
+      if (clock !== w.chClock) { w.chClock = clock; q.chclock.textContent = clock; q.chclock.classList.toggle('low', ch.kind === 'score' && ch.clock < 10); }
+      const lap = ch.kind === 'time' ? Math.round(ch.lapPct * 100) + '%' : '';
+      if (lap !== w.chLap) { w.chLap = lap; q.chlap.textContent = lap; }
+      const key = ch.medal + '|' + ch.targets.join(',');
+      if (key !== w.chKey) {
+        w.chKey = key;
+        q.chtg.innerHTML = ch.targets.map((t, i) => `<i class="m${i + 1} ${ch.medal > i ? 'got' : ''}">${MEDAL_ICON[i + 1]} ${ch.kind === 'score' ? (t >= 1000 ? (t / 1000).toFixed(t % 1000 ? 1 : 0) + 'k' : t) : fmtTime(t)}</i>`).join('');
       }
     }
     const td = s.tandem;

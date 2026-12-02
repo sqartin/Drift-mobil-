@@ -48,7 +48,7 @@ export interface Settings {
   map: string;
   playerName: string;
   showGhost: boolean;
-  playMode: 'free' | 'tandem';
+  playMode: 'free' | 'tandem' | 'challenge';
   controlLayout: Record<string, { x: number; y: number; s: number }>;
   paints: Record<string, string>;      // carId -> hex
   rims: Record<string, string>;        // carId -> rim finish id

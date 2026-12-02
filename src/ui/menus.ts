@@ -2,7 +2,9 @@
 import type { NetSession } from '../net/session';
 import { CAR_SPECS, specById } from '../sim/specs';
 import { profile, CAR_SHOP, owns, canBuyCar, buyCar, PARTS, partLevel, buyPart, tunedSpec, xpForLevel, MAP_MISSIONS, ACHIEVEMENTS, weeklyChallenge, claimDaily, dev, RunRewards } from '../game/profile';
-import { MAPS } from '../world/maps';
+import { MAPS, MAP_TYPE_NAME } from '../world/maps';
+import { LAYOUTS } from '../world/maps/layouts';
+import { CLASSES, CLASS_COLOR, CarClass, challengeFor, classOf, perfIndex, MEDAL_ICON, MEDAL_NAME, fmtTime, Challenge } from '../game/challenge';
 import { RIM_FINISHES } from '../game/carView';
 import { detectPreset } from '../render/presets';
 let _gpu: { level: string; gpu: string } | null = null;
@@ -112,7 +114,7 @@ export class Menus {
   private toastT: any = 0;
 
   // ---------------- events & missions ----------------
-  private eventsTab: 'daily' | 'weekly' | 'missions' | 'ach' | 'records' = 'daily';
+  private eventsTab: 'daily' | 'medals' | 'weekly' | 'missions' | 'ach' | 'records' = 'daily';
   private buildEvents() {
     const el = this.add('events', h(`<div style="background:var(--ink)">
       <div class="topbar"><button class="back">${BACK}Back</button><div class="title">Events &amp; Missions<span class="kanji">挑戦</span></div><div class="spacer"></div><div class="pchip inline" data-m="pchip"></div></div>
@@ -123,7 +125,7 @@ export class Menus {
   private renderEvents() {
     const el = this.screens.get('events')!, p = profile();
     el.querySelector('[data-m=pchip]')!.innerHTML = this.profileChip();
-    const tabs: [typeof this.eventsTab, string][] = [['daily', 'Daily'], ['weekly', 'Weekly'], ['missions', 'Missions'], ['ach', 'Achievements'], ['records', 'Records']];
+    const tabs: [typeof this.eventsTab, string][] = [['daily', 'Daily'], ['medals', 'Medals'], ['weekly', 'Weekly'], ['missions', 'Missions'], ['ach', 'Achievements'], ['records', 'Records']];
     const cats = el.querySelector('[data-m=cats]')!;
     cats.innerHTML = tabs.map(([k, n]) => `<button class="${k === this.eventsTab ? 'on' : ''}" data-k="${k}">${n}</button>`).join('');
     cats.querySelectorAll<HTMLElement>('button').forEach((b) => b.addEventListener('click', () => { this.api.ui('click'); this.eventsTab = b.dataset.k as any; this.renderEvents(); }));
@@ -135,6 +137,14 @@ export class Menus {
         p.daily.tasks.map((t, i) => `<div class="task"><div><b>${t.text}</b><div class="tbar"><i style="width:${Math.min(100, t.progress / t.target * 100).toFixed(0)}%"></i></div><span class="hint">${t.kind === 'driftKm' ? t.progress.toFixed(1) : Math.round(t.progress)} / ${t.target} · reward ¥ ${fmt(t.reward)}</span></div>
           <button class="btn ${t.done && !t.claimed ? 'red' : 'ghost'} sm" data-claim="${i}" ${t.done && !t.claimed ? '' : 'disabled'}>${t.claimed ? 'Claimed' : t.done ? 'Claim' : 'In progress'}</button></div>`).join('') +
         `<p class="hint">New tasks every day. Progress counts when you finish a run.</p>`;
+    } else if (this.eventsTab === 'medals') {
+      const mine = carClassOf(settings().car);
+      html = `<div class="eyebrow">Medal challenges · your car is class ${mine} · pick "Medal challenge" in course select</div><div class="medalgrid"><div class="h"></div>${CLASSES.map((c) => `<div class="h"><i class="clsbadge" style="background:${CLASS_COLOR[c]}">${c}</i></div>`).join('')}` +
+        MAPS.map((m) => `<div class="nm">${m.name}<small>${MAP_TYPE_NAME[m.type]}</small></div>` + CLASSES.map((c) => {
+          const r = p.medals[m.id]?.[c], ch = challengeFor(m.id, c)!;
+          const best = r && r.best ? (ch.kind === 'time' ? fmtTime(r.best) : fmt(r.best)) : '';
+          return `<div>${r?.medal ? MEDAL_ICON[r.medal] : '—'}<small>${best || (ch.kind === 'time' ? '🥇 ' + fmtTime(ch.targets[2]) : '🥇 ' + fmt(ch.targets[2]))}</small></div>`;
+        }).join('')).join('') + '</div>';
     } else if (this.eventsTab === 'weekly') {
       const w = weeklyChallenge();
       html = `<div class="eyebrow">Weekly challenge</div><div class="task"><div><b>${specById(w.car).name} on ${mapName(w.map)}</b><span class="hint">Best this week: ${fmt(p.weekly.best)} points. Drive this car on this course - tiers pay out automatically.</span></div></div>` +
@@ -246,8 +256,9 @@ export class Menus {
       <div class="topbar"><button class="back">${BACK}Back</button><div class="title">Select Location<span class="kanji">コース</span></div><div class="spacer"></div><span class="chip" data-m="car"></span></div>
       <div class="grid" data-m="grid"></div>
       <div class="bottombar"><button class="btn ghost" data-m="garage">Garage</button>
-        <div class="seg modeseg"><button data-mode="free">Free run</button><button data-mode="tandem">Tandem vs AI</button></div>
+        <div class="seg modeseg"><button data-mode="free">Free run</button><button data-mode="challenge">Medal challenge</button><button data-mode="tandem">Tandem vs AI</button></div>
         <button class="btn ghost sm" data-m="ghost">Ghost</button>
+        <div class="chinfo" data-m="chinfo"></div>
         <div class="spacer"></div><button class="btn red" data-m="go">Start Run</button></div>
     </div>`));
     el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.show(this.onlineMaps ? 'online' : 'menu'); });
@@ -266,19 +277,27 @@ export class Menus {
     const sm = settings();
     el.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === sm.playMode));
     (el.querySelector('.modeseg') as HTMLElement).style.display = this.onlineMaps ? 'none' : '';
-    const gb = el.querySelector('[data-m=ghost]') as HTMLElement; gb.textContent = sm.showGhost ? 'Ghost: on' : 'Ghost: off'; gb.style.display = this.onlineMaps ? 'none' : '';
-    el.querySelector('[data-m=car]')!.textContent = specById(settings().car).name;
+    const gb = el.querySelector('[data-m=ghost]') as HTMLElement; gb.textContent = sm.showGhost ? 'Ghost ✓' : 'Ghost ✗'; gb.style.display = this.onlineMaps ? 'none' : '';
+    const cls = carClassOf(settings().car);
+    el.querySelector('[data-m=car]')!.innerHTML = `<i class="clsbadge" style="background:${CLASS_COLOR[cls]}">${cls}</i>${specById(settings().car).name}`;
+    const selMap = MAPS.find((m) => m.id === this.selectedMap) ?? MAPS[0];
+    const ch = challengeFor(selMap.id, cls);
+    const ci = el.querySelector('[data-m=chinfo]') as HTMLElement;
+    ci.style.display = 'none'; void ch;
     grid.innerHTML = '';
     for (const m of MAPS) {
       const best = settings().best[m.id];
+      const md = profile().medals[m.id]?.[cls]?.medal ?? 0;
       const card = h(`<button class="mapcard ${m.id === this.selectedMap ? 'sel' : ''}">
         <canvas width="300" height="400"></canvas><div class="shade"></div>
         <div class="jp kanji">${m.jp}</div>
         <div class="eyebrow">${m.time}</div>
         <div class="nm">${m.name}</div>
         <div class="meta"><span class="chip">${m.length}</span><span class="chip">${m.subtitle.split('·')[0].trim()}</span></div>
-        <div class="best">${best ? 'BEST ' + fmt(best) : 'NO RECORD'}</div>
-        <div class="mstars">★ ${Object.values(profile().stars[m.id] ?? {}).reduce((a, b) => a + b, 0)} · missions ${(MAP_MISSIONS[m.id] ?? []).filter((x) => profile().missions[x.id]).length}/${(MAP_MISSIONS[m.id] ?? []).length}${m.id === 'industrial' || m.id === 'parking' ? ' · no AI tandem' : ''}</div>
+        ${sm.playMode === 'challenge' && !this.onlineMaps ? '' : `<div class="best">${best ? 'BEST ' + fmt(best) : 'NO RECORD'}</div>`}
+        <div class="mmedal">${md ? MEDAL_ICON[md] + ' ' + MEDAL_NAME[md] : 'No medal'} · class ${cls}</div>
+        ${sm.playMode === 'challenge' && !this.onlineMaps ? `<div class="chinfo">${challengeText(challengeFor(m.id, cls)!, cls, true)}</div>` : ''}
+        <div class="mstars">★ ${Object.values(profile().stars[m.id] ?? {}).reduce((a, b) => a + b, 0)} · missions ${(MAP_MISSIONS[m.id] ?? []).filter((x) => profile().missions[x.id]).length}/${(MAP_MISSIONS[m.id] ?? []).length}${LAYOUTS[m.id] ? '' : ' · no AI tandem'}</div>
       </button>`);
       drawMapArt(card.querySelector('canvas')!, m.id);
       card.addEventListener('click', () => { this.api.ui('click'); this.selectedMap = m.id; this.renderMaps(); });
@@ -331,6 +350,8 @@ export class Menus {
       ['Power', s.power / 600, `${s.power}`], ['Torque', s.torque / 700, `${s.torque}`], ['Weight', s.weight / 1700, `${s.weight}`],
       ['Accel', s.accel, ''], ['Handling', s.handling, ''], ['Drift', s.drift, ''],
     ];
+    const pi = perfIndex(tunedSpec(sp.id)), cls = classOf(pi);
+    q('eng').innerHTML = `<i class="clsbadge" style="background:${CLASS_COLOR[cls]}">${cls} ${pi}</i>${sp.engineLabel}`;
     q('stats').innerHTML = rows.map(([k, v, t]) => `<div class="stat"><span>${k}</span><div class="bar"><i style="width:${Math.round(v * 100)}%"></i></div><span class="v">${t}</span></div>`).join('');
     const shop = CAR_SHOP[sp.id], p = profile(), sel = el.querySelector('[data-m=select]') as HTMLElement;
     if (owns(sp.id)) { q('lock').innerHTML = `<span class="ok">OWNED</span>`; sel.textContent = 'Select'; sel.classList.remove('locked'); }
@@ -577,6 +598,12 @@ export class Menus {
     const el = this.screens.get('results')!;
     const lines: string[] = [];
     if (rw) {
+      if (rw.medal) {
+        const m = rw.medal, v = m.value === null ? (m.kind === 'time' ? 'DNF' : '—') : m.kind === 'time' ? fmtTime(m.value) : fmt(m.value);
+        lines.push(`<span class="rw lvl">${m.medal ? MEDAL_ICON[m.medal] + ' ' + MEDAL_NAME[m.medal].toUpperCase() : 'NO MEDAL'} · CLASS ${m.cls} · ${v}</span>`);
+        if (m.reward) lines.push(`<span class="rw money">New medal +¥ ${fmt(m.reward)}</span>`);
+        else if (m.medal < 3) { const t = m.targets[m.medal]; lines.push(`<span class="rw">Next: ${MEDAL_ICON[m.medal + 1]} ${m.kind === 'time' ? fmtTime(t) : fmt(t)}</span>`); }
+      }
       lines.push(`<span class="rw">+${fmt(rw.xp)} XP</span><span class="rw money">+¥ ${fmt(rw.money)}</span>`);
       if (rw.levelUps > 0) lines.push(`<span class="rw lvl">LEVEL UP → ${rw.newLevel}</span>`);
       for (const m of rw.missions) lines.push(`<span class="rw ok">✔ ${m.text} (+¥ ${fmt(m.reward)})</span>`);
@@ -595,12 +622,22 @@ export class Menus {
   }
 }
 
+function carClassOf(id: string): CarClass { return classOf(perfIndex(tunedSpec(id))); }
+function challengeText(ch: Challenge, cls: CarClass, short = false) {
+  const t = (x: number) => ch.kind === 'time' ? fmtTime(x).replace(/\.0$/, '') : x >= 1000 ? (x / 1000).toFixed(x % 1000 ? 1 : 0) + 'k' : String(x);
+  const head = ch.kind === 'time' ? 'Lap' : `${Math.round(ch.seconds / 60 * 10) / 10} min`;
+  if (short) return `${ch.kind === 'time' ? '⏱ lap' : '⏱ ' + head}<br>${ch.targets.map((x, i) => `${MEDAL_ICON[i + 1]}<b>${t(x)}</b>`).join(' ')}`;
+  return `<i class="clsbadge" style="background:${CLASS_COLOR[cls]}">${cls}</i>${head} ${ch.targets.map((x, i) => `${MEDAL_ICON[i + 1]}<b>${t(x)}</b>`).join(' ')}`;
+}
+
 /** Procedural cover art for map cards: layout silhouette + mood gradient. */
 function drawMapArt(cv: HTMLCanvasElement, id: string) {
   const g = cv.getContext('2d')!; const W = cv.width, H = cv.height;
   const moods: Record<string, [string, string, string]> = {
     touge: ['#2b3a4a', '#c9875a', '#f2d3a0'], night: ['#05070d', '#18233a', '#4a6aa8'],
     industrial: ['#1a1410', '#7a4a2a', '#e0a060'], parking: ['#0a0610', '#3a1a4a', '#ff5a8a'],
+    usui: ['#8f9aa4', '#5d6b5a', '#c9d0d6'], akagi: ['#2a3a24', '#5a6a3a', '#b8a070'],
+    canyon: ['#3a2018', '#b0603a', '#f0b070'], circuit: ['#1a1a24', '#5a3a50', '#ff9a5a'],
   };
   const [a, b, c] = moods[id] ?? moods.touge;
   const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, a); gr.addColorStop(0.6, b); gr.addColorStop(1, c);
@@ -618,7 +655,17 @@ function drawMapArt(cv: HTMLCanvasElement, id: string) {
     g.fillStyle = id === 'parking' ? 'rgba(255,90,138,.7)' : 'rgba(255,190,110,.6)';
     for (let i = 0; i < 40; i++) g.fillRect((i * 71) % W, H * 0.3 + (i * 37) % (H * 0.3), 3, 3);
   }
-  // road stroke
+  // road stroke: the real course outline when there is one
+  const lay = LAYOUTS[id];
+  if (lay) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const p of lay.pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+    const sc = Math.min(W * 0.5 / (x1 - x0), H * 0.3 / (z1 - z0)), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    g.strokeStyle = 'rgba(236,234,228,.42)'; g.lineWidth = 4; g.lineJoin = 'round'; g.beginPath();
+    lay.pts.forEach((p, i) => { const x = W * 0.68 + (p.x - cx) * sc, y = H * 0.36 + (p.z - cz) * sc; i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.closePath(); g.stroke();
+    return;
+  }
   g.strokeStyle = 'rgba(236,234,228,.85)'; g.lineWidth = 3; g.beginPath();
   for (let t = 0; t <= 1; t += 0.01) { const x = W * (0.1 + 0.8 * t), y = H * (0.9 - 0.25 * t) + Math.sin(t * 12 + id.length) * 18; t === 0 ? g.moveTo(x, y) : g.lineTo(x, y); }
   g.stroke();

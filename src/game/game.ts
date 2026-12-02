@@ -2,6 +2,7 @@ import { ZoneSystem } from './zones';
 import { GhostRecorder, GhostCar, loadGhost } from './ghost';
 import { AiLeader } from './ai';
 import { profile, tunedSpec, recordStars, RunResult } from './profile';
+import { Challenge, CarClass, challengeFor, classOf, perfIndex, medalFor } from './challenge';
 import type { ConeHitter } from '../world/cones';
 import { NetSession, CarSnapshot, PlayerInfo } from '../net/session';
 import { RemoteCar } from '../net/remoteCar';
@@ -38,6 +39,8 @@ export interface HudState {
   zone: { n: number; pts: number; t: [number, number, number] } | null;
   /** tandem with the AI leader: distance (m) and tandem seconds this run; null when no AI */
   tandem: { dist: number; sec: number } | null;
+  /** medal challenge: clock (s left for score, elapsed for time attack), current value, targets, medal reached */
+  challenge: { kind: 'score' | 'time'; clock: number; value: number; targets: [number, number, number]; medal: number; cls: CarClass; lapPct: number } | null;
   /** online: friend's name / score / live combo / distance (m), null offline */
   friend: { name: string; score: number; combo: number; dist: number; ping: number; online: boolean } | null;
 }
@@ -71,7 +74,7 @@ export class Game {
   private aiEmit = [0, 0, 0, 0];
   private prevHandbrake = 0;
   private bovCooldown = 0;
-  readonly hud: HudState = { kmh: 0, rpm: 0, redline: 8000, limiter: 8200, gear: 1, boost: 0, turbo: false, angle: 0, score: 0, combo: 0, multiplier: 1, comboTimer: 0, drifting: false, bestCombo: 0, driftQuality: 0, fps: 60, autoShift: true, camera: 'chase', friend: null, zone: null, tandem: null };
+  readonly hud: HudState = { kmh: 0, rpm: 0, redline: 8000, limiter: 8200, gear: 1, boost: 0, turbo: false, angle: 0, score: 0, combo: 0, multiplier: 1, comboTimer: 0, drifting: false, bestCombo: 0, driftQuality: 0, fps: 60, autoShift: true, camera: 'chase', friend: null, zone: null, tandem: null, challenge: null };
   onEvent: (e: DriftEvent) => void = () => {};
   private audioFrame: AudioFrame = { rpm: 0, throttle: 0, load: 0, boost: 0, limiter: false, speed: 0, slip: 0, surface: 'asphalt', shift: 0, bov: false, handbrake: false, impact: 0 };
   private lightsOn = false;
@@ -91,7 +94,13 @@ export class Game {
   // ---- career features ----
   mapId = '';
   /** chosen before load: 'tandem' adds the AI leader (courses with a road) */
-  mode: 'free' | 'tandem' = 'free';
+  mode: 'free' | 'tandem' | 'challenge' = 'free';
+  /** medal challenge for this course and the car's class (mode 'challenge') */
+  challenge: Challenge | null = null;
+  carClass: CarClass = 'D';
+  private chT = 0; private lapProg = 0; private lapIdx = -1; private lapTime: number | null = null; private chDone = false;
+  /** called once when the challenge is over (time up / lap done / DNF) */
+  onChallengeEnd: () => void = () => {};
   zones: ZoneSystem | null = null;
   private ghostRec = new GhostRecorder();
   ghost: GhostCar | null = null;
@@ -184,6 +193,8 @@ export class Game {
   async setCar(carId: string) {
     if (this.view) this.r.scene.remove(this.view.root);
     this.spec = tunedSpec(carId); // performance parts from the garage
+    this.carClass = classOf(perfIndex(this.spec));
+    this.challenge = this.mode === 'challenge' ? challengeFor(this.mapId, this.carClass) : null;
     const view = new CarView(this.spec);
     await view.load(true);
     const s = settings();
@@ -216,6 +227,7 @@ export class Game {
     this.conesAtStart = this.track.cones?.hits ?? 0;
     this.zones?.reset(); this.ghost?.reset(); this.ghostRec.reset();
     this.tandemSec = 0; this.transitions = 0;
+    this.chT = 0; this.lapProg = 0; this.lapIdx = -1; this.lapTime = null; this.chDone = false;
     if (this.ai) { this.distanceToRoad(); this.ai.placeAt(this.pathIdx, 9); }
     this.scorer.proximityTargets = this.ai ? [{ label: 'TANDEM', distanceTo: (x, z) => Math.hypot(this.ai!.vehicle.position.x - x, this.ai!.vehicle.position.z - z) - 2.2 }] : this.scorer.proximityTargets;
     this.smoke.clear(); this.skids.clear();
@@ -327,6 +339,7 @@ export class Game {
         if (d < 9 && this.scorer.active) this.tandemSec += dt;
         this.hud.tandem = { dist: Math.round(d), sec: Math.round(this.tandemSec) };
       } else this.hud.tandem = null;
+      this.updateChallenge(dt);
       this.updateOnline(dt, inp.brake);
       this.updateCones(dt);
       for (const e of this.scorer.events) this.onEvent(e);
@@ -385,7 +398,7 @@ export class Game {
   /** max speed (m/s) that still allows reaching the corner speed at path point i, `dist` metres ahead */
   readonly allowedSpeed = (i: number, dist: number) => {
     const kap = Math.max(1e-4, this.curv ? this.curv[i] : 1e-4);
-    const vSafe = Math.sqrt(CORNER_ACC / kap) + 1;
+    const vSafe = Math.sqrt(CORNER_ACC * this.track.roadGrip / kap) + 1;
     return Math.sqrt(vSafe * vSafe + 2 * 6.5 * dist);
   };
   readonly racingLine = new RacingLine();
@@ -503,6 +516,40 @@ export class Game {
   }
   private localHitter: ConeHitter | null = null;
 
+  private updateChallenge(dt: number) {
+    const c = this.challenge;
+    if (!c) { this.hud.challenge = null; return; }
+    if (!this.chDone) this.chT += dt;
+    let value: number;
+    let lapPct = 0;
+    if (c.kind === 'time') {
+      // lap progress: signed path index steps (driving backwards takes progress away)
+      this.distanceToRoad();
+      const n = this.track.path.length;
+      if (this.lapIdx < 0) this.lapIdx = this.pathIdx;
+      let d = this.pathIdx - this.lapIdx; if (d > n / 2) d -= n; if (d < -n / 2) d += n;
+      this.lapIdx = this.pathIdx; this.lapProg += d;
+      lapPct = Math.max(0, Math.min(1, this.lapProg / n));
+      if (!this.chDone && this.lapProg >= n - 2) { this.lapTime = this.chT; this.finishChallenge(); }
+      if (!this.chDone && this.chT >= c.seconds) this.finishChallenge();
+      value = this.lapTime ?? this.chT;
+    } else {
+      value = this.scorer.total + (this.chDone ? 0 : this.scorer.comboValue);
+      if (!this.chDone && this.chT >= c.seconds) { this.scorer.finalize(); this.finishChallenge(); value = this.scorer.total; }
+    }
+    const medal = c.kind === 'score' ? medalFor(c, value) : this.lapTime !== null ? medalFor(c, this.lapTime) : 0;
+    this.hud.challenge = { kind: c.kind, clock: c.kind === 'score' ? Math.max(0, c.seconds - this.chT) : (this.lapTime ?? this.chT), value, targets: c.targets, medal, cls: this.carClass, lapPct };
+  }
+  private finishChallenge() { this.chDone = true; setTimeout(() => this.onChallengeEnd(), 1200); }
+
+  /** challenge outcome for the results / profile */
+  challengeResult() {
+    const c = this.challenge;
+    if (!c) return undefined;
+    const value = c.kind === 'score' ? (this.chDone ? this.scorer.total : null) : this.lapTime;
+    return { map: this.mapId, cls: this.carClass, kind: c.kind, value, medal: medalFor(c, value), targets: c.targets };
+  }
+
   /** summary of the run for the profile (XP, money, missions, tasks, records) */
   runResult(quit: boolean): RunResult {
     const sc = this.scorer;
@@ -510,6 +557,7 @@ export class Game {
       map: this.mapId, car: this.spec.id, score: sc.total, bestCombo: sc.bestCombo, maxAngle: sc.maxAngle, driftKm: sc.driftDistance / 1000,
       time: this.sessionTime, stars: this.zones ? this.zones.runStars.slice() : [], conesHit: (this.track.cones?.hits ?? 0) - this.conesAtStart,
       tandemSec: this.tandemSec, transitions: this.transitions, zonesDone: this.zones ? this.zones.runStars.filter((x) => x > 0).length : 0, quit,
+      challenge: this.challengeResult(),
     };
   }
   /** keep this run as the course ghost when it is the best */

@@ -364,6 +364,30 @@ run 30 s on touge and night: no stuck recoveries, drifts up to 56° on touge.
   static camber (front 2.5 deg, rear 1.2 deg, top leaning in) is applied outside the spin pivot, so the
   wheel rolls about its own axle.
 
+## v1.18: more courses, car classes, medal challenges
+Courses (8 now), in four types; the mountain builder takes a surface, roadside style and relief:
+- Usui Downhill (touge, misty morning, 2.2 km: flowing esses + hairpin pair).
+- Akagi Forest Stage and Kagami Canyon Stage (gravel rally): loose surface (grip 0.72, gravel sound and dust),
+  no markings, open roadside with rails only above big drops; canyon is dry and sparse with red rock.
+- Minami Circuit: wide (12 m), walled both sides, almost flat, dusk.
+- Layouts are closed by `tools`-style auto-closure (two straights solved so the loop meets itself with
+  >= 26 m between road sections). `tools/roadpoke.cjs`: 0 spots of terrain through the road on all new
+  courses (Low and Ultra). The AI corner-speed model uses the road grip, so it drives the gravel too.
+Car classes (`src/game/challenge.ts`): performance index = kW per tonne x rear grip; D < 150 < C < 200 < B
+< 240 < A < 300 < S. Stock: AE86 D; Z33, FC, S13 C; S15, FD, S180 B; R34, JZA80 A. Upgrades raise the PI
+(a fully built S180 is S). Car select shows class + PI.
+Medal challenges (course select → Medal challenge), per course and class:
+- score challenge on touge / circuit / drift areas: a clock (90-150 s by course) and bronze / silver / gold
+  points; targets x1.2 / 1.4 / 1.6 / 1.85 for C / B / A / S. Set from the scoring formula (short drifts
+  ~2-3k points/min, long linked combos ~15k/min); the scripted bots can't drift, so not bot-calibrated.
+- time attack on the rally stages: one lap from a standing start. AI driver laps (physics only,
+  `tools/calibrate.cjs`): Akagi 104-109 s, Kagami 114-121 s for all classes; class D targets
+  150 / 128 / 112 s and 160 / 136 / 118 s, faster classes x0.97 ... x0.88.
+- HUD: class, clock, lap %, medal targets light up when reached; the run ends at the bell and the results
+  show the medal; a better medal pays ¥ 1,500 / 4,000 / 8,000 x class factor. Events → Medals: course x class
+  table. New missions per course, 5 new achievements.
+Tests: 48 unit tests (classes, targets monotonic by class, medals, rewards), progress e2e 0 errors.
+
 ## Known limitations / next steps
 - **Real-device FPS not yet measured**: the container renders with SwiftShader (CPU), so frame rates here
   are meaningless. Test on target phones and tune the presets (render scale and tree density are the

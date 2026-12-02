@@ -393,3 +393,34 @@ input[type=color] { width: 44px; height: 32px; border: 1px solid var(--line-2); 
 .rewards .rw.lvl { color: var(--ink); background: #ffb21a; border-color: #ffb21a; font-weight: 600; }
 .rewards .rw.ok { color: #7fe08a; }
 .rewards .rw.ach { color: #ffd36b; border-color: rgba(255,211,107,.5); }
+
+/* ---------- medal challenge ---------- */
+#hud .chbar { display: none; margin-top: 4px; gap: 10px; align-items: center; padding: 3px 12px 3px 4px; border-radius: 14px; background: rgba(10,12,16,.6); font-weight: 700; letter-spacing: .04em; font-size: 14px; }
+#hud .chbar.on { display: flex; }
+#hud .chbar .cls { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #0b0c0f; font-weight: 800; font-size: 13px; }
+#hud .chbar .clock { font-size: 18px; min-width: 52px; }
+#hud .chbar .clock.low { color: #ff4a5a; }
+#hud .chbar .lap { color: var(--bone-dim); }
+#hud .chbar .tg { display: flex; gap: 8px; }
+#hud .chbar .tg i { font-style: normal; opacity: .45; font-size: 12px; }
+#hud .chbar .tg i.got { opacity: 1; }
+.clsbadge { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 5px; border-radius: 4px; color: #0b0c0f; font-weight: 800; font-size: 12px; font-style: normal; margin-right: 6px; vertical-align: middle; }
+.mtype { position: absolute; top: 12px; left: 12px; font-size: 10px; letter-spacing: .14em; text-transform: uppercase; padding: 3px 7px; background: rgba(0,0,0,.55); border: 1px solid var(--line-2); color: var(--bone); }
+.mtype.rally { border-color: #c98a62; color: #f0b58a; }
+.mtype.circuit { border-color: #3fa3ff; color: #9fd0ff; }
+.mmedal { font-family: var(--mono); font-size: 11px; color: var(--bone); margin-top: 3px; }
+.chinfo { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 12px; color: var(--bone-dim); white-space: nowrap; }
+.chinfo b { margin-right: 4px; }
+.chinfo b { color: var(--bone); }
+.medalgrid { display: grid; grid-template-columns: minmax(150px, 1.6fr) repeat(5, 1fr); gap: 4px; margin: 8px 0; font-size: 14px; }
+.medalgrid > div { padding: 7px 8px; background: var(--ink-2); border: 1px solid var(--line); text-align: center; }
+.medalgrid > div.h { background: none; border: 0; font-weight: 700; color: var(--bone-dim); }
+.medalgrid > div.nm { text-align: left; font-weight: 700; }
+.medalgrid small { display: block; font-family: var(--mono); font-size: 10px; color: var(--bone-dim); }
+#maps .grid { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: calc((100% - 36px) / 4); overflow-x: auto; overflow-y: hidden; touch-action: pan-x; scroll-snap-type: x proximity; }
+#maps .mapcard { scroll-snap-align: start; }
+#maps .bottombar { gap: 8px; }
+#maps .bottombar .modeseg button { padding: 7px 9px; font-size: 12px; }
+@media (max-width: 900px) { #maps .bottombar [data-m=garage] { padding-left: 14px; padding-right: 14px; } }
+.mapcard .chinfo { flex: none; margin-top: 3px; font-size: 11px; line-height: 1.35; color: var(--bone); white-space: normal; overflow: visible; }
+.mapcard .chinfo .clsbadge { display: none; }
