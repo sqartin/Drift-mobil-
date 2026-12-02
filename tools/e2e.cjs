@@ -27,7 +27,7 @@ const { chromium, devices } = require('playwright');
   await p.tap('#garage .tabs button[data-t=specs]'); await p.waitForTimeout(400);
   await p.screenshot({ path: out + '/06-garage-specs.png' });
   await p.tap('#garage [data-m=done]'); await p.waitForTimeout(800);
-  await p.tap('#menu nav button[data-tab=graphics]'); await p.waitForTimeout(600);
+  await p.tap('#menu nav button[data-go=settings]'); await p.waitForTimeout(600);
   await p.screenshot({ path: out + '/07-settings.png' });
   await p.tap('#settings .back'); await p.waitForTimeout(600);
   await p.tap('#menu nav button.primary'); await p.waitForTimeout(800);

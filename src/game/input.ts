@@ -20,8 +20,9 @@ export class InputManager {
   touchShiftUp = false; touchShiftDown = false;
   tilt = 0; private tiltZero: number | null = null;
 
-  constructor() {
-    if (typeof window === 'undefined') return; // headless physics tests
+  /** listen = false: no keyboard / gamepad / tilt listeners (AI drivers, tests) */
+  constructor(listen = true) {
+    if (!listen || typeof window === 'undefined') return; // headless physics tests / AI
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       const k = e.key.toLowerCase();

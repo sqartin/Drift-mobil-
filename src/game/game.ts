@@ -1,3 +1,7 @@
+import { ZoneSystem } from './zones';
+import { GhostRecorder, GhostCar, loadGhost } from './ghost';
+import { AiLeader } from './ai';
+import { profile, tunedSpec, recordStars, RunResult } from './profile';
 import type { ConeHitter } from '../world/cones';
 import { NetSession, CarSnapshot, PlayerInfo } from '../net/session';
 import { RemoteCar } from '../net/remoteCar';
@@ -7,7 +11,7 @@ import * as THREE from 'three';
 import { Renderer } from '../render/renderer';
 import { trackProgress, releaseAssets } from '../render/assets';
 import { Vehicle } from '../sim/vehicle';
-import { specById, CarSpec } from '../sim/specs';
+import { CarSpec } from '../sim/specs';
 import { CarView } from './carView';
 import { CameraRig, CAMERA_MODES, CAMERA_LABELS } from './cameraRig';
 import { InputManager } from './input';
@@ -30,6 +34,10 @@ export interface HudState {
   kmh: number; rpm: number; redline: number; limiter: number; gear: number; boost: number; turbo: boolean;
   angle: number; score: number; combo: number; multiplier: number; comboTimer: number; drifting: boolean;
   bestCombo: number; driftQuality: number; fps: number; autoShift: boolean; camera: string;
+  /** drift zone the car is in: number (1-based), points so far, star thresholds; null outside */
+  zone: { n: number; pts: number; t: [number, number, number] } | null;
+  /** tandem with the AI leader: distance (m) and tandem seconds this run; null when no AI */
+  tandem: { dist: number; sec: number } | null;
   /** online: friend's name / score / live combo / distance (m), null offline */
   friend: { name: string; score: number; combo: number; dist: number; ping: number; online: boolean } | null;
 }
@@ -60,9 +68,10 @@ export class Game {
   paused = false;
   running = false;
   private emitAcc = [0, 0, 0, 0];
+  private aiEmit = [0, 0, 0, 0];
   private prevHandbrake = 0;
   private bovCooldown = 0;
-  readonly hud: HudState = { kmh: 0, rpm: 0, redline: 8000, limiter: 8200, gear: 1, boost: 0, turbo: false, angle: 0, score: 0, combo: 0, multiplier: 1, comboTimer: 0, drifting: false, bestCombo: 0, driftQuality: 0, fps: 60, autoShift: true, camera: 'chase', friend: null };
+  readonly hud: HudState = { kmh: 0, rpm: 0, redline: 8000, limiter: 8200, gear: 1, boost: 0, turbo: false, angle: 0, score: 0, combo: 0, multiplier: 1, comboTimer: 0, drifting: false, bestCombo: 0, driftQuality: 0, fps: 60, autoShift: true, camera: 'chase', friend: null, zone: null, tandem: null };
   onEvent: (e: DriftEvent) => void = () => {};
   private audioFrame: AudioFrame = { rpm: 0, throttle: 0, load: 0, boost: 0, limiter: false, speed: 0, slip: 0, surface: 'asphalt', shift: 0, bov: false, handbrake: false, impact: 0 };
   private lightsOn = false;
@@ -79,6 +88,17 @@ export class Game {
   private readonly remoteHalf = new THREE.Vector3();
   private remoteEmit = [0, 0, 0, 0];
   private joining = false;
+  // ---- career features ----
+  mapId = '';
+  /** chosen before load: 'tandem' adds the AI leader (courses with a road) */
+  mode: 'free' | 'tandem' = 'free';
+  zones: ZoneSystem | null = null;
+  private ghostRec = new GhostRecorder();
+  ghost: GhostCar | null = null;
+  ai: AiLeader | null = null;
+  tandemSec = 0;
+  transitions = 0;
+  private conesAtStart = 0;
   /** guest spawns a few car lengths behind the host */
   spawnOffset = 0;
 
@@ -109,8 +129,28 @@ export class Game {
     await this.r.setTrack(track);
     await stage('environment(hdr+pmrem)');
     this.track = track;
+    this.mapId = mapId;
     await this.setCar(carId);
     await stage('car');
+    // drift zones (+ the profile's best stars), ghost of the best run, AI tandem leader
+    this.zones = new ZoneSystem(track, profile().stars[mapId] ?? {});
+    this.r.scene.add(this.zones.group);
+    this.zones.onFinish = (e) => {
+      const z = this.zones!.zones[e.zone];
+      const gained = recordStars(this.mapId, e.zone, e.stars);
+      if (gained > 0) z.best = e.stars;
+      this.onEvent({ kind: e.stars > 0 ? 'banked' : 'lost', text: e.stars > 0 ? `ZONE ${e.zone + 1}  ${'★'.repeat(e.stars)}${'☆'.repeat(3 - e.stars)}` : `ZONE ${e.zone + 1}  ☆☆☆`, value: 0 } as DriftEvent);
+    };
+    const gd = settings().showGhost ? loadGhost(mapId) : null;
+    if (gd) { this.ghost = new GhostCar(gd); await this.ghost.load(); this.r.scene.add(this.ghost.view.root); }
+    if (this.mode === 'tandem' && track.path.length) {
+      const owned = profile().owned.filter((c) => c !== carId);
+      const aiCar = owned.length ? owned[Math.floor(Math.random() * owned.length)] : carId;
+      this.ensureCurv();
+      this.ai = new AiLeader(aiCar, '#f2f2f0', track, this.allowedSpeed);
+      await this.ai.load();
+      this.r.scene.add(this.ai.view.root);
+    }
     this.r.scene.add(this.smoke.points, this.skids.mesh, this.racingLine.mesh);
     this.lightsOn = track.env.headlights;
     this.audio?.setAmbience(track.env.ambience);
@@ -143,7 +183,7 @@ export class Game {
 
   async setCar(carId: string) {
     if (this.view) this.r.scene.remove(this.view.root);
-    this.spec = specById(carId);
+    this.spec = tunedSpec(carId); // performance parts from the garage
     const view = new CarView(this.spec);
     await view.load(true);
     const s = settings();
@@ -173,6 +213,11 @@ export class Game {
     this.prevPos.copy(this.vehicle.position); this.prevQuat.copy(this.vehicle.quaternion);
     this.scorer.reset();
     this.track.cones?.reset();
+    this.conesAtStart = this.track.cones?.hits ?? 0;
+    this.zones?.reset(); this.ghost?.reset(); this.ghostRec.reset();
+    this.tandemSec = 0; this.transitions = 0;
+    if (this.ai) { this.distanceToRoad(); this.ai.placeAt(this.pathIdx, 9); }
+    this.scorer.proximityTargets = this.ai ? [{ label: 'TANDEM', distanceTo: (x, z) => Math.hypot(this.ai!.vehicle.position.x - x, this.ai!.vehicle.position.z - z) - 2.2 }] : this.scorer.proximityTargets;
     this.smoke.clear(); this.skids.clear();
     this.rig.reset();
     this.sessionTime = 0;
@@ -214,6 +259,7 @@ export class Game {
       // step at 240 Hz when v.arcade > 0
       // arcade braking assist: ease off / brake before corners the car can't take at this speed
       if (v.arcade > 0 && v.driftLatch <= 0 && this.track.path.length && settings().brakeAssist) this.brakeAssist(inp);
+      if (this.ai) { this.distanceToRoad(); const n = this.track.path.length; const gap = ((this.ai.pathIndex - this.pathIdx + n) % n) * 2; this.ai.drive(dt, gap > n ? 0 : gap); }
       this.acc += dt;
       let steps = 0;
       let shift: -1 | 0 | 1 = 0;
@@ -222,6 +268,12 @@ export class Game {
         // previous physics pose, for drawing the car between steps (render interpolation)
         this.prevPos.copy(v.position); this.prevQuat.copy(v.quaternion);
         v.step(DT, inp, this.track);
+        const ai = this.ai;
+        if (ai) {
+          ai.step(DT);
+          v.collideCar(ai.vehicle.position, ai.vehicle.quaternion, ai.half, ai.vehicle.velocity);
+          ai.vehicle.collideCar(v.position, v.quaternion, v.bodyHalf, v.velocity);
+        }
         const rc = this.remote;
         if (rc && rc.visible) v.collideCar(rc.position, rc.quaternion, this.remoteHalf, rc.velocity);
         if (v.justShifted) shift = v.justShifted as -1 | 1;
@@ -252,6 +304,9 @@ export class Game {
         this.renderQuat.slerpQuaternions(this.prevQuat, v.quaternion, alpha);
       } else { this.renderPos.copy(v.position); this.renderQuat.copy(v.quaternion); }
       this.view.sync(v, this.renderPos, this.renderQuat, dt);
+      this.ai?.sync(alpha, dt);
+      this.ghost?.update(dt);
+      this.ghostRec.update(dt, this.renderPos, this.renderQuat);
       this.view.setLights(this.lightsOn, inp.brake > 0.1 && v.gear !== -1 ? 1 : 0);
       this.updateFx(dt);
       const showLine = settings().guideLine && this.track.path.length > 0;
@@ -260,6 +315,18 @@ export class Game {
       // near-wall distance for scoring
       this.scorer.wallDistance = this.wallDistance();
       this.scorer.update(dt, v);
+      for (const e of this.scorer.events) if (e.kind === 'transition') this.transitions++;
+      if (this.zones) {
+        if (this.track.path.length) this.distanceToRoad();
+        this.zones.update(v, this.scorer, this.pathIdx);
+        const zi = this.zones.current;
+        this.hud.zone = zi >= 0 ? { n: zi + 1, pts: Math.round(this.zones.points), t: this.zones.zones[zi].thresholds } : null;
+      }
+      if (this.ai) {
+        const d = Math.hypot(this.ai.vehicle.position.x - v.position.x, this.ai.vehicle.position.z - v.position.z);
+        if (d < 9 && this.scorer.active) this.tandemSec += dt;
+        this.hud.tandem = { dist: Math.round(d), sec: Math.round(this.tandemSec) };
+      } else this.hud.tandem = null;
       this.updateOnline(dt, inp.brake);
       this.updateCones(dt);
       for (const e of this.scorer.events) this.onEvent(e);
@@ -436,6 +503,18 @@ export class Game {
   }
   private localHitter: ConeHitter | null = null;
 
+  /** summary of the run for the profile (XP, money, missions, tasks, records) */
+  runResult(quit: boolean): RunResult {
+    const sc = this.scorer;
+    return {
+      map: this.mapId, car: this.spec.id, score: sc.total, bestCombo: sc.bestCombo, maxAngle: sc.maxAngle, driftKm: sc.driftDistance / 1000,
+      time: this.sessionTime, stars: this.zones ? this.zones.runStars.slice() : [], conesHit: (this.track.cones?.hits ?? 0) - this.conesAtStart,
+      tandemSec: this.tandemSec, transitions: this.transitions, zonesDone: this.zones ? this.zones.runStars.filter((x) => x > 0).length : 0, quit,
+    };
+  }
+  /** keep this run as the course ghost when it is the best */
+  saveGhost(paint: string) { return this.ghostRec.saveIfBest(this.mapId, this.spec.id, paint, this.scorer.total); }
+
   /** network only (while paused) */
   netTick(dt: number) { this.updateOnline(dt, 0); }
   private updateOnline(dt: number, brake: number) {
@@ -513,12 +592,26 @@ export class Game {
         else this.smoke.emit(p.x + jx, p.y + 0.2, p.z + jz, vx, 0.4 + Math.random() * 0.5, vz, 0.8 + intensity * 0.5, 1.2 + intensity, 0.28 * intensity + 0.06, 0.55, 0.47, 0.36);
       }
     }
+    // AI leader's tyre smoke
+    const ai = this.ai;
+    if (ai) for (let i = 2; i < 4; i++) {
+      const w = ai.vehicle.wheels[i];
+      if (!w.contact) continue;
+      const it = Math.max(0, Math.min(1, (w.slideAmount - 3.5) / 9));
+      if (it <= 0) continue;
+      this.aiEmit[i] += 70 * it * this.particleRate * dt;
+      while (this.aiEmit[i] >= 1) {
+        this.aiEmit[i] -= 1; const p = w.contactPoint;
+        this.smoke.emit(p.x + (Math.random() - 0.5) * 0.3, p.y + 0.25, p.z + (Math.random() - 0.5) * 0.3, ai.vehicle.velocity.x * 0.25 + (Math.random() - 0.5) * 1.2, 0.6 + Math.random() * 0.6, ai.vehicle.velocity.z * 0.25 + (Math.random() - 0.5) * 1.2, 0.8 + it * 0.7, 1.4 + it * 1.8, 0.24 * it + 0.06, 0.92, 0.92, 0.93);
+      }
+    }
     this.skids.update();
     this.smoke.setViewport(this.r.renderer.domElement.height, this.r.camera.fov);
   }
 
   dispose() {
     this.remote?.dispose(this.r.scene); this.remote = null;
+    this.zones?.dispose(); this.zones = null; this.ghost?.dispose(); this.ghost = null; this.ai?.dispose(); this.ai = null;
     this.r.scene.remove(this.smoke.points, this.skids.mesh, this.racingLine.mesh);
     this.racingLine.dispose();
     this.smoke.points.geometry.dispose(); (this.smoke.material.uniforms.uTex.value as THREE.Texture).dispose(); this.smoke.material.dispose();

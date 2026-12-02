@@ -329,6 +329,29 @@ Black screen when raising graphics:
   buffers (another black flash) and permanently disable effects. Now the whole frame (12 points) must be black
   3 checks in a row, and choosing a quality yourself clears the safety level.
 
+## v1.16: progression and retention, movable controls, developer options
+Progression (`src/game/profile.ts`, saved locally under `kaze-profile-v1`):
+- XP / level / money (¥) from every run (score, zone stars, tandem time). Cars unlock by level and are bought
+  (AE86 + S13 owned from the start, up to the JZA80 at level 16). Performance parts per car (engine, turbo,
+  tyres, diff, suspension, weight; 3 stages) change the car's spec through `applyUpgrades` - the physics code
+  itself is unchanged; a stock car drives exactly like v1.15.
+- Drift zones (`src/game/zones.ts`): mountain courses get arches at the sharpest corners (touge 4, night 6),
+  open maps 3 ground rings; points scored inside give 1-3 stars (best kept per zone).
+- 5 missions per course, 17 achievements, 3 daily tasks + daily login streak bonus, a weekly car/course
+  challenge with 3 tiers, top-10 local records per course (Events & Missions screen).
+- Ghost of your best run (`src/game/ghost.ts`) and a Tandem mode with an AI leader (`src/game/ai.ts`) that
+  drives the same physics/aids, handbrake-enters tight corners and waits when you fall behind.
+- Photo mode (pause → Photo): drag the camera, Save/Share via the Android share sheet.
+- First-run tutorial (5 steps checked from the live car state, skippable, +¥ 2,000).
+Controls:
+- E-BRAKE moved next to GAS (right thumb rolls over) and made larger; BRAKE sits left of it.
+- Settings → Controls → Edit layout: drag any control, tap to select and resize (0.6-1.8x), Reset, Done.
+- Settings → Developer: add money, levels, unlock all cars, max/stock parts, new day, complete dailies,
+  replay tutorial, reset profile.
+Tests: `src/game/profile.test.ts` (9 tests; 43 total pass), `tools/progress-e2e.cjs` walks every new screen,
+the layout editor, tandem run, photo mode and results on an emulated phone with 0 console errors. The AI was
+run 30 s on touge and night: no stuck recoveries, drifts up to 56° on touge.
+
 ## Known limitations / next steps
 - **Real-device FPS not yet measured**: the container renders with SwiftShader (CPU), so frame rates here
   are meaningless. Test on target phones and tune the presets (render scale and tree density are the
@@ -338,5 +361,5 @@ Black screen when raising graphics:
 - iOS: the hardware silent switch mutes Web Audio by default.
 - Trademarks: car names are real model names used descriptively; for a commercial release rename the cars
   or license the marks (the CC-BY licences cover only the 3D models).
-- Tandem: scoring exposes `proximityTargets` for a future AI leader/ghost car; no AI driver yet.
+- Records/leaderboard are local only; a global leaderboard needs a server.
 - The S15's optional "original livery" texture contains real sponsor logos; it is off by default.

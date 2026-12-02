@@ -2,7 +2,7 @@
 import type { HudState } from '../game/game';
 import type { DriftEvent } from '../game/drift';
 import type { InputManager } from '../game/input';
-import { settings } from '../settings';
+import { settings, updateSettings } from '../settings';
 import { Minimap } from './minimap';
 
 const h = (html: string) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild as HTMLElement; };
@@ -35,6 +35,8 @@ export class Hud {
         <div class="score-total">Score <b class="tnum" data-q="score">0</b></div>
         <div class="combo" data-q="combo"><span class="val tnum" data-q="comboVal">0</span><span class="mult" data-q="mult">×1.0</span></div>
         <div class="combo-timer"><i data-q="timer" style="transform:scaleX(0)"></i></div>
+        <div class="zonebar" data-q="zonebar"><span class="zn" data-q="zn"></span><span class="zp tnum" data-q="zp"></span><span class="zs" data-q="zs"></span></div>
+        <div class="tandembar" data-q="tandem"></div>
         <div class="friend" data-q="friend"><span class="dot" data-q="fdot"></span><b data-q="fname"></b><span class="tnum" data-q="fscore">0</span><span class="fcombo tnum" data-q="fcombo"></span><span class="fmeta tnum" data-q="fmeta"></span></div>
       </div>
       <div class="angle-gauge" data-q="angleWrap">
@@ -94,7 +96,7 @@ export class Hud {
 
   // last written values: DOM/SVG writes trigger style recalculation, so only write on change
   private fT = 0;
-  private w = { fOn: false, tach: -1, red: false, redl: false, spd: -1, boost: -1, comboOn: false, timer: -1, angOn: false, ang: 999, deg: -1 };
+  private w = { zOn: false, zPts: -1, zN: -1, tOn: false, tTxt: '', fOn: false, tach: -1, red: false, redl: false, spd: -1, boost: -1, comboOn: false, timer: -1, angOn: false, ang: 999, deg: -1 };
   update(s: HudState, dt: number) {
     const q = this.q, w = this.w;
     // tach (quantised to ~0.4 % of the sweep)
@@ -125,6 +127,25 @@ export class Hud {
       if (ang !== w.ang) { w.ang = ang; q.angleNeedle.setAttribute('transform', `rotate(${(-ang * 0.66).toFixed(1)} 110 110)`); }
       const deg = Math.abs(ang);
       if (deg !== w.deg) { w.deg = deg; q.deg.textContent = deg + '°'; }
+    }
+    // drift zone banner (stars fill as the points pass each threshold) + tandem chip
+    const z = s.zone;
+    if (!z) { if (w.zOn) { w.zOn = false; q.zonebar.classList.remove('on'); } }
+    else {
+      if (!w.zOn) { w.zOn = true; q.zonebar.classList.add('on'); }
+      if (z.pts !== w.zPts || z.n !== w.zN) {
+        w.zPts = z.pts; w.zN = z.n;
+        q.zn.textContent = 'ZONE ' + z.n; q.zp.textContent = z.pts.toLocaleString();
+        const st = z.pts >= z.t[2] ? 3 : z.pts >= z.t[1] ? 2 : z.pts >= z.t[0] ? 1 : 0;
+        q.zs.textContent = '★'.repeat(st) + '☆'.repeat(3 - st);
+      }
+    }
+    const td = s.tandem;
+    if (!td) { if (w.tOn) { w.tOn = false; q.tandem.classList.remove('on'); } }
+    else {
+      if (!w.tOn) { w.tOn = true; q.tandem.classList.add('on'); }
+      const txt = `TANDEM  ${td.dist} m  ·  ${td.sec} s`;
+      if (txt !== w.tTxt) { w.tTxt = txt; q.tandem.textContent = txt; q.tandem.classList.toggle('close', td.dist < 9); }
     }
     // online friend
     const fr = s.friend;
@@ -193,10 +214,8 @@ export class TouchControls {
         <button class="pad" data-c="down"><span class="lbl">−</span></button>
         <button class="pad" data-c="up"><span class="lbl">+</span></button>
       </div>
-      <div class="ctl pedals">
-        <button class="pad pedal brake" data-c="brake"><div class="fill"></div><span class="lbl">BRAKE</span></button>
-        <button class="pad pedal gas" data-c="gas"><div class="fill"></div><div class="grip"><i></i><i></i><i></i></div><span class="lbl">GAS</span></button>
-      </div>
+      <button class="ctl pad pedal brake" data-c="brake"><div class="fill"></div><span class="lbl">BRAKE</span></button>
+      <button class="ctl pad pedal gas" data-c="gas"><div class="fill"></div><div class="grip"><i></i><i></i><i></i></div><span class="lbl">GAS</span></button>
     </div>`);
     root.appendChild(this.el);
     const c = (n: string) => this.el.querySelector(`[data-c=${n}]`) as HTMLElement;
@@ -224,6 +243,7 @@ export class TouchControls {
       const up = (e: PointerEvent) => { if (e.pointerId !== id) return; id = null; el.classList.remove('down'); off(); };
       el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     };
+    this.installEditorInput();
     hold(c('ebrake'), () => (this.input.touch.handbrake = 1), () => (this.input.touch.handbrake = 0));
     let l = 0, r = 0;
     const upd = () => (this.input.touch.steerDigital = l - r);
@@ -268,8 +288,96 @@ export class TouchControls {
     }
   }
 
+  // ---------------- layout (position + size per control, editable) ----------------
+  /** default layout: centre of each control as a fraction of the screen, and a size factor. E-BRAKE sits
+   *  right next to GAS (the right thumb rolls over to it) and is bigger than before. */
+  static readonly DEFAULT_LAYOUT: Record<string, { x: number; y: number; s: number }> = {
+    wheel: { x: 0.135, y: 0.69, s: 1 }, steerBtns: { x: 0.15, y: 0.78, s: 1 },
+    gas: { x: 0.93, y: 0.69, s: 1 }, ebrake: { x: 0.818, y: 0.7, s: 1.15 }, brake: { x: 0.71, y: 0.76, s: 0.9 },
+    shifter: { x: 0.93, y: 0.33, s: 1 },
+  };
+  private layout() {
+    const L = { ...TouchControls.DEFAULT_LAYOUT, ...(settings().controlLayout ?? {}) };
+    return L;
+  }
+  private applyLayout() {
+    const L = this.layout(), left = settings().leftHanded;
+    for (const [id, p] of Object.entries(L)) {
+      const el = this.el.querySelector(`[data-c=${id}]`) as HTMLElement | null;
+      if (!el) continue;
+      const x = left && !settings().controlLayout?.[id] ? 1 - p.x : p.x;
+      el.style.left = (x * 100).toFixed(2) + '%'; el.style.top = (p.y * 100).toFixed(2) + '%';
+      el.style.right = 'auto'; el.style.bottom = 'auto';
+      el.style.transform = `translate(-50%, -50%) scale(${p.s})`;
+    }
+  }
+
+  // ---------------- layout editor ----------------
+  private editing = false;
+  private editBar: HTMLElement | null = null;
+  private sel: string | null = null;
+  private working: Record<string, { x: number; y: number; s: number }> = {};
+  /** open the editor over the current screen; `done` is called when the player taps Done */
+  startEdit(done: () => void) {
+    this.editing = true; this.sel = null;
+    const left = settings().leftHanded;
+    this.working = {};
+    for (const [id, p] of Object.entries(this.layout())) this.working[id] = { x: left && !settings().controlLayout?.[id] ? 1 - p.x : p.x, y: p.y, s: p.s };
+    this.el.classList.add('shown', 'editing');
+    const c = (n: string) => this.el.querySelector(`[data-c=${n}]`) as HTMLElement;
+    c('shifter').style.display = ''; // show everything that can be placed
+    const bar = h(`<div class="editbar"><span class="t">Drag controls to move them · tap one to resize</span>
+      <label class="sz">Size <input type="range" min="0.6" max="1.8" step="0.05" value="1" data-e="size" disabled></label>
+      <button class="btn ghost sm" data-e="reset">Reset</button><button class="btn red sm" data-e="done">Done</button></div>`);
+    this.el.parentElement!.appendChild(bar); this.editBar = bar;
+    const size = bar.querySelector('[data-e=size]') as HTMLInputElement;
+    size.addEventListener('input', () => { if (!this.sel) return; this.working[this.sel].s = +size.value; this.applyWorking(); });
+    bar.querySelector('[data-e=reset]')!.addEventListener('click', () => { updateSettings({ controlLayout: {} }); this.endEdit(); this.startEdit(done); });
+    bar.querySelector('[data-e=done]')!.addEventListener('click', () => { updateSettings({ controlLayout: { ...this.working } }); this.endEdit(); done(); });
+    this.applyWorking();
+  }
+  private applyWorking() {
+    for (const [id, p] of Object.entries(this.working)) {
+      const el = this.el.querySelector(`[data-c=${id}]`) as HTMLElement | null; if (!el) continue;
+      el.style.left = (p.x * 100).toFixed(2) + '%'; el.style.top = (p.y * 100).toFixed(2) + '%'; el.style.right = 'auto'; el.style.bottom = 'auto';
+      el.style.transform = `translate(-50%, -50%) scale(${p.s})`;
+      el.classList.toggle('selected', id === this.sel);
+    }
+    const size = this.editBar?.querySelector('[data-e=size]') as HTMLInputElement | null;
+    if (size) { size.disabled = !this.sel; if (this.sel) size.value = String(this.working[this.sel].s); }
+  }
+  private endEdit() {
+    this.editing = false; this.sel = null; this.editBar?.remove(); this.editBar = null;
+    this.el.classList.remove('editing', 'shown');
+    this.el.querySelectorAll('.selected').forEach((e) => e.classList.remove('selected'));
+    this.applySettings();
+  }
+  private installEditorInput() {
+    let id: number | null = null, sx = 0, sy = 0, ox = 0, oy = 0;
+    // capture phase on the container: while editing, controls don't act - they are dragged
+    this.el.addEventListener('pointerdown', (e) => {
+      if (!this.editing) return;
+      const t = (e.target as HTMLElement).closest('.ctl') as HTMLElement | null;
+      e.stopPropagation(); e.preventDefault();
+      if (!t) { this.sel = null; this.applyWorking(); return; }
+      this.sel = t.dataset.c!; id = e.pointerId; sx = e.clientX; sy = e.clientY; ox = this.working[this.sel].x; oy = this.working[this.sel].y;
+      this.el.setPointerCapture(e.pointerId); this.applyWorking();
+    }, true);
+    this.el.addEventListener('pointermove', (e) => {
+      if (!this.editing || e.pointerId !== id || !this.sel) return;
+      e.stopPropagation();
+      const r = this.el.getBoundingClientRect();
+      const p = this.working[this.sel];
+      p.x = Math.max(0.03, Math.min(0.97, ox + (e.clientX - sx) / r.width)); p.y = Math.max(0.05, Math.min(0.95, oy + (e.clientY - sy) / r.height));
+      this.applyWorking();
+    }, true);
+    const up = (e: PointerEvent) => { if (e.pointerId === id) { id = null; e.stopPropagation(); } };
+    this.el.addEventListener('pointerup', up, true); this.el.addEventListener('pointercancel', up, true);
+  }
+
   applySettings() {
     const s = settings();
+    this.applyLayout();
     const c = (n: string) => this.el.querySelector(`[data-c=${n}]`) as HTMLElement;
     c('wheel').style.display = s.steering === 'wheel' ? '' : 'none';
     c('steerBtns').style.display = s.steering === 'buttons' ? '' : 'none';
@@ -284,6 +392,7 @@ export class TouchControls {
     // hide on devices without touch unless forced
     const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
     this.el.classList.toggle('shown', on && (touch || settings().forceTouchControls));
+    if (on) this.applySettings(); // layout may have changed in the menus
     if (!on) { this.wheelAngle = 0; this.applyWheel(); }
   }
 }

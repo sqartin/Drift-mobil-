@@ -1,0 +1,261 @@
+// Player profile & progression: XP / level / money, car ownership, performance parts, drift-zone stars, map
+// missions, daily / weekly tasks, login streak, achievements, local records and lifetime stats.
+// Everything is local (localStorage), failure tolerant, and versioned.
+import { CAR_SPECS, CarSpec, specById } from '../sim/specs';
+
+// ---------------- economy tables ----------------
+/** cars in unlock order: level needed and price (AE86 and S13 are owned from the start) */
+export const CAR_SHOP: Record<string, { level: number; price: number }> = {
+  ae86: { level: 1, price: 0 }, s13: { level: 1, price: 0 }, fc: { level: 3, price: 18000 }, s180: { level: 4, price: 26000 },
+  s15: { level: 6, price: 38000 }, fd: { level: 8, price: 52000 }, z33: { level: 10, price: 60000 }, r34: { level: 13, price: 85000 },
+  jza80: { level: 16, price: 110000 },
+};
+
+export type PartId = 'engine' | 'turbo' | 'tires' | 'diff' | 'suspension' | 'weight';
+export const PARTS: { id: PartId; name: string; desc: string; prices: number[] }[] = [
+  { id: 'engine', name: 'Engine', desc: '+6 % torque per stage (intake, exhaust, ECU)', prices: [4000, 9000, 16000] },
+  { id: 'turbo', name: 'Turbo / Induction', desc: 'Turbo: +12 % boost & faster spool per stage. NA: +4 % torque (ITBs, cams)', prices: [5000, 11000, 20000] },
+  { id: 'tires', name: 'Tyres', desc: '+3 % grip per stage (stickier compound)', prices: [3000, 7000, 13000] },
+  { id: 'diff', name: 'Differential', desc: 'Tighter LSD: more lock on power and coast (easier, longer drifts)', prices: [3500, 8000, 14000] },
+  { id: 'suspension', name: 'Suspension', desc: 'Stiffer springs / anti-roll bars: +8 % per stage, less body roll', prices: [3000, 7000, 12000] },
+  { id: 'weight', name: 'Weight reduction', desc: '-2.5 % mass per stage (stripped interior, carbon panels)', prices: [4000, 9000, 15000] },
+];
+
+/** car spec with the profile's performance parts applied (stock = unchanged spec object values) */
+export function applyUpgrades(base: CarSpec, up: Partial<Record<PartId, number>> | undefined): CarSpec {
+  if (!up) return base;
+  const L = (k: PartId) => Math.max(0, Math.min(3, up[k] ?? 0));
+  if (!Object.values(up).some((x) => (x ?? 0) > 0)) return base;
+  const s: CarSpec = { ...base, torqueCurve: base.torqueCurve.map((p) => ({ ...p })), diff: { ...base.diff }, turbo: base.turbo ? { ...base.turbo } : null };
+  const eng = 1 + 0.06 * L('engine') + (base.turbo ? 0 : 0.04 * L('turbo'));
+  s.torqueCurve = s.torqueCurve.map((p) => ({ rpm: p.rpm, nm: p.nm * eng }));
+  if (s.turbo) { s.turbo.maxBoost *= 1 + 0.12 * L('turbo'); s.turbo.spoolRate *= 1 + 0.1 * L('turbo'); }
+  s.gripFront *= 1 + 0.03 * L('tires'); s.gripRear *= 1 + 0.03 * L('tires');
+  s.diff.preload += 40 * L('diff'); s.diff.power = Math.min(0.9, s.diff.power + 0.08 * L('diff')); s.diff.coast = Math.min(0.8, s.diff.coast + 0.06 * L('diff'));
+  const k = 1 + 0.08 * L('suspension');
+  s.springFront *= k; s.springRear *= k; s.arbFront *= k; s.arbRear *= k; s.damperFront *= Math.sqrt(k); s.damperRear *= Math.sqrt(k);
+  s.mass *= 1 - 0.025 * L('weight');
+  return s;
+}
+
+// ---------------- levels ----------------
+export const xpForLevel = (lvl: number) => Math.round(1500 * (lvl - 1) + 400 * (lvl - 1) * (lvl - 1)); // total XP to reach lvl
+export function levelFromXp(xp: number) { let l = 1; while (l < 60 && xp >= xpForLevel(l + 1)) l++; return l; }
+
+// ---------------- missions (per map), achievements ----------------
+export interface RunResult {
+  map: string; car: string; score: number; bestCombo: number; maxAngle: number; driftKm: number; time: number;
+  stars: number[]; conesHit: number; tandemSec: number; transitions: number; zonesDone: number; quit: boolean;
+}
+type MissionCheck = (r: RunResult, p: Profile) => boolean;
+export interface Mission { id: string; text: string; reward: number; check: MissionCheck }
+const mapStars = (p: Profile, map: string) => Object.values(p.stars[map] ?? {}).reduce((a, b) => a + b, 0);
+export const MAP_MISSIONS: Record<string, Mission[]> = {
+  touge: [
+    { id: 'touge-1', text: 'Score 15,000 in one run', reward: 3000, check: (r) => r.score >= 15000 },
+    { id: 'touge-2', text: 'Collect 10 zone stars on Kuroyama', reward: 5000, check: (_r, p) => mapStars(p, 'touge') >= 10 },
+    { id: 'touge-3', text: 'Drift 1.5 km in one run', reward: 6000, check: (r) => r.driftKm >= 1.5 },
+    { id: 'touge-4', text: 'Hold a 45° drift', reward: 4000, check: (r) => r.maxAngle >= 45 },
+    { id: 'touge-5', text: 'Tandem 30 s behind the AI leader', reward: 8000, check: (r) => r.tandemSec >= 30 },
+  ],
+  night: [
+    { id: 'night-1', text: 'Score 12,000 in one run', reward: 3000, check: (r) => r.score >= 12000 },
+    { id: 'night-2', text: 'Collect 9 zone stars on Hakuro', reward: 5000, check: (_r, p) => mapStars(p, 'night') >= 9 },
+    { id: 'night-3', text: 'Combo of 8,000 points', reward: 6000, check: (r) => r.bestCombo >= 8000 },
+    { id: 'night-4', text: 'Tandem 20 s behind the AI leader', reward: 7000, check: (r) => r.tandemSec >= 20 },
+  ],
+  industrial: [
+    { id: 'ind-1', text: 'Score 10,000 in one run', reward: 3000, check: (r) => r.score >= 10000 },
+    { id: 'ind-2', text: 'Knock over 15 cones', reward: 2500, check: (r) => r.conesHit >= 15 },
+    { id: 'ind-3', text: 'Collect 7 zone stars at Wangan', reward: 5000, check: (_r, p) => mapStars(p, 'industrial') >= 7 },
+    { id: 'ind-4', text: '6 transitions in one run', reward: 4000, check: (r) => r.transitions >= 6 },
+  ],
+  parking: [
+    { id: 'park-1', text: 'Score 10,000 in one run', reward: 3000, check: (r) => r.score >= 10000 },
+    { id: 'park-2', text: 'Collect 7 zone stars at Daikoku', reward: 5000, check: (_r, p) => mapStars(p, 'parking') >= 7 },
+    { id: 'park-3', text: 'Hold a 55° drift', reward: 5000, check: (r) => r.maxAngle >= 55 },
+  ],
+};
+
+export const ACHIEVEMENTS: { id: string; name: string; desc: string; check: (p: Profile, r?: RunResult) => boolean }[] = [
+  { id: 'first', name: 'First slide', desc: 'Finish your first run', check: (p) => p.stats.runs >= 1 },
+  { id: 'k1', name: 'Getting sideways', desc: '1,000 points in one run', check: (_p, r) => !!r && r.score >= 1000 },
+  { id: 'k25', name: 'Touge regular', desc: '25,000 points in one run', check: (_p, r) => !!r && r.score >= 25000 },
+  { id: 'k100', name: 'Legend of the pass', desc: '100,000 points in one run', check: (_p, r) => !!r && r.score >= 100000 },
+  { id: 'a60', name: 'Full lock', desc: 'Hold a 60° drift', check: (_p, r) => !!r && r.maxAngle >= 60 },
+  { id: 'combo10', name: 'Never let go', desc: 'A 10,000 point combo', check: (_p, r) => !!r && r.bestCombo >= 10000 },
+  { id: 'km10', name: '10 km sideways', desc: 'Drift 10 km in total', check: (p) => p.stats.driftKm >= 10 },
+  { id: 'star1', name: 'Zone hunter', desc: 'Earn a 3-star zone', check: (p) => Object.values(p.stars).some((m) => Object.values(m).some((s) => s >= 3)) },
+  { id: 'star50', name: 'Star collector', desc: '40 zone stars in total', check: (p) => Object.values(p.stars).reduce((a, m) => a + Object.values(m).reduce((x, y) => x + y, 0), 0) >= 40 },
+  { id: 'cones', name: 'Cone killer', desc: 'Knock over 100 cones', check: (p) => p.stats.cones >= 100 },
+  { id: 'tandem', name: 'Door to door', desc: '60 s of tandem in total', check: (p) => p.stats.tandemSec >= 60 },
+  { id: 'garage3', name: 'Collector', desc: 'Own 3 cars', check: (p) => p.owned.length >= 3 },
+  { id: 'garage9', name: 'Full garage', desc: 'Own every car', check: (p) => p.owned.length >= CAR_SPECS.length },
+  { id: 'tuned', name: 'Fully built', desc: 'Max every part on one car', check: (p) => Object.values(p.upgrades).some((u) => PARTS.every((x) => (u[x.id] ?? 0) >= 3)) },
+  { id: 'lvl10', name: 'Rising star', desc: 'Reach level 10', check: (p) => p.level >= 10 },
+  { id: 'streak7', name: 'Every day', desc: '7-day login streak', check: (p) => p.daily.streak >= 7 },
+  { id: 'maps', name: 'Road trip', desc: 'Drive on every course', check: (p) => ['touge', 'night', 'industrial', 'parking'].every((m) => p.stats.maps.includes(m)) },
+];
+
+// ---------------- daily / weekly ----------------
+export interface DailyTask { id: string; text: string; kind: 'score' | 'driftKm' | 'stars' | 'tandem' | 'car' | 'runs'; target: number; car?: string; progress: number; done: boolean; claimed: boolean; reward: number }
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+const weekNo = () => Math.floor((Date.now() / 86400000 + 3) / 7); // weeks since epoch (Thursday-based)
+function rng(seed: number) { return () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); }
+function hash(s: string) { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function makeDaily(date: string, owned: string[]): DailyTask[] {
+  const r = rng(hash(date));
+  const pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
+  const car = pick(owned);
+  const pool: Omit<DailyTask, 'progress' | 'done' | 'claimed'>[] = [
+    { id: 'd-score', kind: 'score', text: 'Score 12,000 in one run', target: 12000, reward: 2500 },
+    { id: 'd-km', kind: 'driftKm', text: 'Drift 2 km today', target: 2, reward: 3000 },
+    { id: 'd-stars', kind: 'stars', text: 'Earn 6 zone stars today', target: 6, reward: 3000 },
+    { id: 'd-tandem', kind: 'tandem', text: 'Tandem 20 s with the AI today', target: 20, reward: 3500 },
+    { id: 'd-car', kind: 'car', car, text: `Score 8,000 with the ${specById(car).name}`, target: 8000, reward: 3000 },
+    { id: 'd-runs', kind: 'runs', text: 'Finish 3 runs today', target: 3, reward: 2000 },
+  ];
+  const out: DailyTask[] = [];
+  while (out.length < 3) { const t = pick(pool); if (!out.some((o) => o.id === t.id)) out.push({ ...t, progress: 0, done: false, claimed: false }); }
+  return out;
+}
+export function weeklyChallenge() {
+  const w = weekNo(), r = rng(w * 7919 + 13);
+  const maps = ['touge', 'night', 'industrial', 'parking'];
+  const cars = CAR_SPECS.map((c) => c.id);
+  return { week: w, map: maps[Math.floor(r() * maps.length)], car: cars[Math.floor(r() * cars.length)], tiers: [15000, 40000, 80000], rewards: [4000, 10000, 25000] };
+}
+
+// ---------------- profile ----------------
+export interface RecordEntry { score: number; car: string; date: number }
+export interface Profile {
+  v: 1;
+  xp: number; level: number; money: number;
+  owned: string[];
+  upgrades: Record<string, Partial<Record<PartId, number>>>;
+  stars: Record<string, Record<string, number>>;
+  missions: Record<string, boolean>;
+  achievements: Record<string, number>;
+  daily: { date: string; tasks: DailyTask[]; streak: number; lastLogin: string; loginClaimed: boolean };
+  weekly: { week: number; best: number; claimed: number[] };
+  records: Record<string, RecordEntry[]>;
+  stats: { runs: number; driftKm: number; cones: number; tandemSec: number; totalScore: number; maps: string[] };
+  tutorialDone: boolean;
+}
+const KEY = 'kaze-profile-v1';
+function fresh(): Profile {
+  return {
+    v: 1, xp: 0, level: 1, money: 5000, owned: ['ae86', 's13'], upgrades: {}, stars: {}, missions: {}, achievements: {},
+    daily: { date: '', tasks: [], streak: 0, lastLogin: '', loginClaimed: false }, weekly: { week: 0, best: 0, claimed: [] },
+    records: {}, stats: { runs: 0, driftKm: 0, cones: 0, tandemSec: 0, totalScore: 0, maps: [] }, tutorialDone: false,
+  };
+}
+let P: Profile = load();
+function load(): Profile {
+  try { const raw = localStorage.getItem(KEY); if (raw) return { ...fresh(), ...JSON.parse(raw) }; } catch { /* ignore */ }
+  return fresh();
+}
+export function profile() { return P; }
+export function saveProfile() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch { /* ignore */ } listeners.forEach((l) => l(P)); }
+const listeners = new Set<(p: Profile) => void>();
+export function onProfile(fn: (p: Profile) => void) { listeners.add(fn); return () => listeners.delete(fn); }
+export const owns = (car: string) => P.owned.includes(car);
+export const canBuyCar = (car: string) => !owns(car) && P.level >= (CAR_SHOP[car]?.level ?? 99) && P.money >= (CAR_SHOP[car]?.price ?? Infinity);
+export function buyCar(car: string) { if (!canBuyCar(car)) return false; P.money -= CAR_SHOP[car].price; P.owned.push(car); checkAchievements(); saveProfile(); return true; }
+export const partLevel = (car: string, part: PartId) => P.upgrades[car]?.[part] ?? 0;
+export function buyPart(car: string, part: PartId) {
+  const lvl = partLevel(car, part), def = PARTS.find((p) => p.id === part)!;
+  if (!owns(car) || lvl >= 3 || P.money < def.prices[lvl]) return false;
+  P.money -= def.prices[lvl]; (P.upgrades[car] ??= {})[part] = lvl + 1; checkAchievements(); saveProfile(); return true;
+}
+export function tunedSpec(car: string) { return applyUpgrades(specById(car), P.upgrades[car]); }
+
+/** once per app start: new day -> daily tasks + login streak; new week -> weekly reset */
+export function dailyCheck(): { loginReward: number; streak: number } | null {
+  const d = today();
+  let res: { loginReward: number; streak: number } | null = null;
+  if (P.daily.date !== d) {
+    const y = new Date(Date.now() - 86400000); const yesterday = `${y.getFullYear()}-${y.getMonth() + 1}-${y.getDate()}`;
+    P.daily.streak = P.daily.lastLogin === yesterday ? P.daily.streak + 1 : 1;
+    P.daily.lastLogin = d; P.daily.date = d; P.daily.tasks = makeDaily(d, P.owned);
+    const reward = 1000 * Math.min(7, P.daily.streak);
+    P.money += reward; res = { loginReward: reward, streak: P.daily.streak };
+  }
+  const w = weeklyChallenge().week;
+  if (P.weekly.week !== w) P.weekly = { week: w, best: 0, claimed: [] };
+  checkAchievements(); saveProfile();
+  return res;
+}
+
+export interface RunRewards { xp: number; money: number; levelUps: number; newLevel: number; missions: Mission[]; achievements: string[]; daily: DailyTask[]; weeklyTiers: number[]; record: boolean }
+/** apply a finished run: XP, money, stars already recorded by the zone system, missions, tasks, records */
+export function finishRun(r: RunResult): RunRewards {
+  const lvl0 = P.level;
+  const starsEarned = r.stars.reduce((a, b) => a + b, 0);
+  const xp = Math.round(r.score / 8 + starsEarned * 150 + r.tandemSec * 20);
+  const money = Math.round(r.score / 12 + starsEarned * 120 + r.tandemSec * 15);
+  P.xp += xp; P.money += money; P.level = levelFromXp(P.xp);
+  const st = P.stats;
+  st.runs++; st.driftKm += r.driftKm; st.cones += r.conesHit; st.tandemSec += r.tandemSec; st.totalScore += r.score;
+  if (!st.maps.includes(r.map)) st.maps.push(r.map);
+  // missions
+  const missions: Mission[] = [];
+  for (const m of MAP_MISSIONS[r.map] ?? []) if (!P.missions[m.id] && m.check(r, P)) { P.missions[m.id] = true; P.money += m.reward; missions.push(m); }
+  // daily tasks
+  const daily: DailyTask[] = [];
+  for (const t of P.daily.tasks) {
+    if (t.done) continue;
+    if (t.kind === 'score') t.progress = Math.max(t.progress, r.score);
+    else if (t.kind === 'car') { if (r.car === t.car) t.progress = Math.max(t.progress, r.score); }
+    else if (t.kind === 'driftKm') t.progress += r.driftKm;
+    else if (t.kind === 'stars') t.progress += starsEarned;
+    else if (t.kind === 'tandem') t.progress += r.tandemSec;
+    else if (t.kind === 'runs') t.progress += 1;
+    if (t.progress >= t.target) { t.done = true; daily.push(t); }
+  }
+  // weekly challenge
+  const wk = weeklyChallenge(); const weeklyTiers: number[] = [];
+  if (r.map === wk.map && r.car === wk.car) {
+    P.weekly.best = Math.max(P.weekly.best, r.score);
+    wk.tiers.forEach((t, i) => { if (P.weekly.best >= t && !P.weekly.claimed.includes(i)) { P.weekly.claimed.push(i); P.money += wk.rewards[i]; weeklyTiers.push(i); } });
+  }
+  // records (top 10 per map)
+  const recs = (P.records[r.map] ??= []);
+  let record = false;
+  if (r.score > 0) {
+    recs.push({ score: r.score, car: r.car, date: Date.now() }); recs.sort((a, b) => b.score - a.score);
+    record = recs[0].score === r.score && recs.filter((x) => x.score === r.score).length === 1;
+    recs.length = Math.min(recs.length, 10);
+  }
+  const achievements = checkAchievements(r);
+  saveProfile();
+  return { xp, money, levelUps: P.level - lvl0, newLevel: P.level, missions, achievements, daily, weeklyTiers, record };
+}
+export function claimDaily(t: DailyTask) { if (!t.done || t.claimed) return false; t.claimed = true; P.money += t.reward; saveProfile(); return true; }
+
+/** zone stars (keep the best per zone); returns stars newly earned */
+export function recordStars(map: string, zone: number, stars: number) {
+  const m = (P.stars[map] ??= {}); const prev = m[zone] ?? 0;
+  if (stars > prev) { m[zone] = stars; saveProfile(); return stars - prev; }
+  return 0;
+}
+
+export function checkAchievements(r?: RunResult): string[] {
+  const out: string[] = [];
+  for (const a of ACHIEVEMENTS) if (!P.achievements[a.id] && a.check(P, r)) { P.achievements[a.id] = Date.now(); P.money += 1500; out.push(a.name); }
+  return out;
+}
+export function completeTutorial() { if (!P.tutorialDone) { P.tutorialDone = true; P.money += 2000; saveProfile(); } }
+
+// ---------------- developer options ----------------
+export const dev = {
+  addMoney(n: number) { P.money += n; saveProfile(); },
+  addLevel(n: number) { P.level = Math.min(60, P.level + n); P.xp = Math.max(P.xp, xpForLevel(P.level)); checkAchievements(); saveProfile(); },
+  unlockAllCars() { P.owned = CAR_SPECS.map((c) => c.id); checkAchievements(); saveProfile(); },
+  maxAllParts() { for (const c of P.owned) { P.upgrades[c] = {}; for (const p of PARTS) P.upgrades[c][p.id] = 3; } checkAchievements(); saveProfile(); },
+  stockAllParts() { P.upgrades = {}; saveProfile(); },
+  newDay() { P.daily.date = ''; P.daily.lastLogin = ''; saveProfile(); },
+  completeDaily() { for (const t of P.daily.tasks) { t.progress = t.target; t.done = true; } saveProfile(); },
+  resetTutorial() { P.tutorialDone = false; saveProfile(); },
+  reset() { P = fresh(); saveProfile(); },
+};

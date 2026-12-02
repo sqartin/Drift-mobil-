@@ -20,6 +20,9 @@ import { settings, updateSettings, onSettings, Settings } from './settings';
 import { trackProgress } from './render/assets';
 import { specById } from './sim/specs';
 import { NetSession } from './net/session';
+import { profile, finishRun, dailyCheck, owns, completeTutorial, onProfile } from './game/profile';
+import { Tutorial } from './ui/tutorial';
+import { PhotoMode } from './ui/photo';
 
 const stage = document.getElementById('stage')!;
 const ui = document.getElementById('ui')!;
@@ -73,7 +76,22 @@ const menus = new Menus(ui, {
   },
   ui: (k) => audio.ui(k),
   revEngine: (on) => { revving = on; audio.setEngineActive(true); },
+  editControls: () => { const back = menus.current; menus.show('none'); controls.startEdit(() => menus.show(back)); },
+  photo: () => startPhoto(),
 });
+// the selected car must be one you own (a profile reset / old save may point at a locked car)
+function ensureOwnedCar() { if (!owns(settings().car)) updateSettings({ car: profile().owned[0] ?? 'ae86' }); }
+ensureOwnedCar();
+onProfile(() => ensureOwnedCar());
+
+// ---------------- photo mode / tutorial ----------------
+const photoMode = new PhotoMode(ui, renderer.canvas, () => { hud.show(true); menus.showPause(runStats()); });
+function startPhoto() {
+  if (!game || mode !== 'paused') return;
+  menus.show('none'); hud.show(false);
+  photoMode.start();
+}
+const tutorial = new Tutorial(ui, () => completeTutorial());
 
 // ---------------- camera drag (look around) ----------------
 // a finger (or mouse) dragged on the open 3D view - not on the wheel/pedals, which capture their own
@@ -81,7 +99,7 @@ const menus = new Menus(ui, {
 {
   const cv = renderer.canvas; cv.style.touchAction = 'none';
   let id: number | null = null, lx = 0, ly = 0;
-  cv.addEventListener('pointerdown', (e) => { if (mode !== 'game' || !game || id !== null) return; id = e.pointerId; lx = e.clientX; ly = e.clientY; cv.setPointerCapture?.(e.pointerId); });
+  cv.addEventListener('pointerdown', (e) => { if ((mode !== 'game' && !photoMode.active) || !game || id !== null) return; id = e.pointerId; lx = e.clientX; ly = e.clientY; cv.setPointerCapture?.(e.pointerId); });
   cv.addEventListener('pointermove', (e) => {
     if (e.pointerId !== id || !game) return;
     game.rig.drag(e.clientX - lx, e.clientY - ly); lx = e.clientX; ly = e.clientY;
@@ -119,6 +137,7 @@ async function startGame(mapId: string, carId: string, online: 'host' | 'guest' 
   if (game) { game.dispose(); game = null; }
   const g = new Game(renderer, input, audio);
   g.onEvent = (e) => hud.event(e);
+  g.mode = online ? 'free' : settings().playMode;
   // guest starts a few car lengths behind the host
   if (online === 'guest') g.spawnOffset = 10;
   try {
@@ -138,6 +157,7 @@ async function startGame(mapId: string, carId: string, online: 'host' | 'guest' 
   boot.classList.add('hide');
   hud.show(true); controls.show(true);
   mode = 'game';
+  if (!profile().tutorialDone && !online) tutorial.start();
   try { await (screen.orientation as any)?.lock?.('landscape'); } catch { /* not allowed outside fullscreen */ }
 }
 
@@ -163,11 +183,16 @@ function endRun() {
   const prevBest = settings().best[mapId] ?? 0;
   const newBest = st.score > prevBest;
   if (newBest) updateSettings({ best: { ...settings().best, [mapId]: st.score } });
+  photoMode.stop(); tutorial.stop();
+  // rewards (xp, money, missions, achievements, daily tasks, records) and the course ghost
+  const rewards = finishRun(game.runResult(true));
+  const s = settings();
+  const ghostSaved = game.saveGhost(s.paints[game.spec.id] ?? game.spec.defaultPaint);
   game.dispose(); game = null;
   hud.show(false); controls.show(false);
   audio.setEngineActive(false); audio.setAmbience(null);
   mode = 'menu';
-  menus.showResults(st, newBest);
+  menus.showResults(st, newBest, rewards, ghostSaved);
 }
 /** results -> back: in an online room return to the room screen */
 menus.afterResults = () => (net.status === 'connected' || net.status === 'waiting' ? 'online' : 'menu');
@@ -200,7 +225,7 @@ function loop(now: number) {
   // a paused game is rendered once (behind the pause menu), not every frame; online it keeps the network
   // going so the friend still sees our (parked) car
   if (mode === 'paused' && game?.net) game.netTick(Math.min((now - last) / 1000, 0.1));
-  if (mode === 'paused') { if (pausedRendered) { last = now; return; } pausedRendered = true; } else pausedRendered = false;
+  if (mode === 'paused' && !photoMode.active) { if (pausedRendered) { last = now; return; } pausedRendered = true; } else pausedRendered = false;
   const dt = Math.min((now - last) / 1000, 0.1); last = now;
   const benchHook = (window as any).__bench;
   if (benchHook) benchHook.beforeFrame?.(dt);
@@ -210,7 +235,10 @@ function loop(now: number) {
     // resolution changes reallocate (and clear) the frame buffers: do them BEFORE this frame renders,
     // otherwise the cleared canvas is what gets shown (a black flash)
     renderer.adapt(dt);
+    if (photoMode.active) game.rig.sinceDrag = 0; // the photo camera stays where you put it
     game.frame(dt);
+    photoMode.afterRender();
+    tutorial.update(dt, game);
     if (input.pause && mode === 'paused' && menus.current === 'pause') { /* handled by UI */ }
     controls.update(dt);
     hud.update(game.hud, dt);
@@ -251,6 +279,9 @@ requestAnimationFrame(loop);
     audio.ui('confirm');
     boot.classList.add('hide');
     menus.show('menu');
+    // daily login reward (once per day, streak bonus)
+    const d = dailyCheck();
+    if (d) setTimeout(() => menus.toast(`Daily login  +¥ ${d.loginReward.toLocaleString()}  ·  streak ${d.streak}`), 600);
   }, { once: true });
   (window as any).__ready = true;
 })();

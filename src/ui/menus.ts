@@ -1,6 +1,7 @@
 // Menu screens: main menu, map select, car select, garage, settings, pause, results.
 import type { NetSession } from '../net/session';
 import { CAR_SPECS, specById } from '../sim/specs';
+import { profile, CAR_SHOP, owns, canBuyCar, buyCar, PARTS, partLevel, buyPart, tunedSpec, xpForLevel, MAP_MISSIONS, ACHIEVEMENTS, weeklyChallenge, claimDaily, dev, RunRewards } from '../game/profile';
 import { MAPS } from '../world/maps';
 import { RIM_FINISHES } from '../game/carView';
 import { detectPreset } from '../render/presets';
@@ -18,6 +19,10 @@ export interface MenuApi {
   play(mapId: string, carId: string): void;
   /** host: start an online run on this map */
   playOnline(mapId: string): void;
+  /** open the on-screen control layout editor (returns to settings when done) */
+  editControls(): void;
+  /** pause menu: photo mode */
+  photo(): void;
   resume(): void; restart(): void; quit(): void; camera(): void;
   settingsChanged(prev: Settings): void;
   ui(kind: 'click' | 'confirm' | 'back'): void;
@@ -28,7 +33,7 @@ const h = (html: string) => { const t = document.createElement('template'); t.in
 const BACK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5 8 12l7 7"/></svg>`;
 const fmt = (n: number) => Math.round(n).toLocaleString();
 
-type ScreenId = 'menu' | 'online' | 'maps' | 'cars' | 'garage' | 'settings' | 'pause' | 'results' | 'none';
+type ScreenId = 'menu' | 'events' | 'online' | 'maps' | 'cars' | 'garage' | 'settings' | 'pause' | 'results' | 'none';
 
 export class Menus {
   private screens = new Map<ScreenId, HTMLElement>();
@@ -36,11 +41,11 @@ export class Menus {
   private returnTo: ScreenId = 'menu';
   private carIndex = 0;
   private selectedMap = settings().map;
-  private garageTab: 'paint' | 'wheels' | 'specs' = 'paint';
+  private garageTab: 'paint' | 'wheels' | 'tune' | 'specs' = 'paint';
   private settingsTab = 'controls';
 
   constructor(private root: HTMLElement, private api: MenuApi) {
-    this.buildMenu(); this.buildOnline(); this.buildMaps(); this.buildCars(); this.buildGarage(); this.buildSettings(); this.buildPause(); this.buildResults();
+    this.buildMenu(); this.buildEvents(); this.buildOnline(); this.buildMaps(); this.buildCars(); this.buildGarage(); this.buildSettings(); this.buildPause(); this.buildResults();
     this.carIndex = Math.max(0, CAR_SPECS.findIndex((c) => c.id === settings().car));
   }
 
@@ -53,6 +58,7 @@ export class Menus {
     if (id === 'cars') { this.api.studioMode('cars'); this.renderCar(); }
     if (id === 'garage') { this.api.studioMode('garage'); this.api.showCar(settings().car); this.renderGarage(); }
     if (id === 'maps') this.renderMaps();
+    if (id === 'events') this.renderEvents();
     if (id === 'online') { this.api.studioMode('menu'); this.renderOnline(); }
     if (id !== 'maps' && id !== 'garage' && id !== 'cars' && id !== 'online') this.onlineMaps = false;
     if (id === 'settings') this.renderSettings();
@@ -69,13 +75,15 @@ export class Menus {
         <nav>
           <button class="primary" data-go="maps"><span class="n">01</span>Play<span class="kanji">走る</span></button>
           <button data-go="online"><span class="n">02</span>Online · 2P<span class="kanji">対戦</span></button>
-          <button data-go="garage"><span class="n">03</span>Garage<span class="kanji">ガレージ</span></button>
-          <button data-go="cars"><span class="n">04</span>Car Select<span class="kanji">車両</span></button>
-          <button data-go="settings" data-tab="controls"><span class="n">05</span>Settings<span class="kanji">設定</span></button>
-          <button data-go="settings" data-tab="graphics"><span class="n">06</span>Graphics<span class="kanji">画質</span></button>
+          <button data-go="events"><span class="n">03</span>Events &amp; Missions<span class="kanji">挑戦</span></button>
+          <button data-go="garage"><span class="n">04</span>Garage<span class="kanji">ガレージ</span></button>
+          <button data-go="cars"><span class="n">05</span>Car Select<span class="kanji">車両</span></button>
+          <button data-go="settings" data-tab="controls"><span class="n">06</span>Settings<span class="kanji">設定</span></button>
         </nav>
       </div>
       <div class="carline"><div class="name" data-m="name"></div><div class="sub" data-m="sub"></div></div>
+      <div class="pchip" data-m="pchip"></div>
+      <div class="toast" data-m="toast"></div>
     </div>`));
     el.querySelectorAll<HTMLButtonElement>('nav button').forEach((b) => b.addEventListener('click', () => {
       this.api.ui(b.classList.contains('primary') ? 'confirm' : 'click');
@@ -88,6 +96,60 @@ export class Menus {
     const el = this.screens.get('menu')!; const sp = specById(settings().car);
     el.querySelector('[data-m=name]')!.textContent = sp.name;
     el.querySelector('[data-m=sub]')!.textContent = `${sp.subtitle} — ${sp.engineLabel}`;
+    el.querySelector('[data-m=pchip]')!.innerHTML = this.profileChip();
+  }
+  /** level, XP progress and money */
+  private profileChip() {
+    const p = profile(); const a = xpForLevel(p.level), b = xpForLevel(p.level + 1);
+    const f = Math.max(0, Math.min(1, (p.xp - a) / Math.max(1, b - a)));
+    return `<span class="lvl">LV ${p.level}</span><span class="xpbar"><i style="width:${(f * 100).toFixed(0)}%"></i></span><span class="money">¥ ${fmt(p.money)}</span>`;
+  }
+  /** short message on the main menu (login reward etc.) */
+  toast(text: string) {
+    const t = this.screens.get('menu')!.querySelector('[data-m=toast]') as HTMLElement;
+    t.textContent = text; t.classList.add('on'); clearTimeout(this.toastT); this.toastT = setTimeout(() => t.classList.remove('on'), 4200);
+  }
+  private toastT: any = 0;
+
+  // ---------------- events & missions ----------------
+  private eventsTab: 'daily' | 'weekly' | 'missions' | 'ach' | 'records' = 'daily';
+  private buildEvents() {
+    const el = this.add('events', h(`<div style="background:var(--ink)">
+      <div class="topbar"><button class="back">${BACK}Back</button><div class="title">Events &amp; Missions<span class="kanji">挑戦</span></div><div class="spacer"></div><div class="pchip inline" data-m="pchip"></div></div>
+      <div class="wrap"><div class="cats" data-m="cats"></div><div class="pane" data-m="pane"></div></div>
+    </div>`));
+    el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.show('menu'); });
+  }
+  private renderEvents() {
+    const el = this.screens.get('events')!, p = profile();
+    el.querySelector('[data-m=pchip]')!.innerHTML = this.profileChip();
+    const tabs: [typeof this.eventsTab, string][] = [['daily', 'Daily'], ['weekly', 'Weekly'], ['missions', 'Missions'], ['ach', 'Achievements'], ['records', 'Records']];
+    const cats = el.querySelector('[data-m=cats]')!;
+    cats.innerHTML = tabs.map(([k, n]) => `<button class="${k === this.eventsTab ? 'on' : ''}" data-k="${k}">${n}</button>`).join('');
+    cats.querySelectorAll<HTMLElement>('button').forEach((b) => b.addEventListener('click', () => { this.api.ui('click'); this.eventsTab = b.dataset.k as any; this.renderEvents(); }));
+    const pane = el.querySelector('[data-m=pane]')!;
+    const mapName = (id: string) => MAPS.find((m) => m.id === id)?.name ?? id;
+    let html = '';
+    if (this.eventsTab === 'daily') {
+      html = `<div class="eyebrow">Today · login streak ${p.daily.streak} day${p.daily.streak === 1 ? '' : 's'} (bonus ¥ ${fmt(1000 * Math.min(7, p.daily.streak))}/day)</div>` +
+        p.daily.tasks.map((t, i) => `<div class="task"><div><b>${t.text}</b><div class="tbar"><i style="width:${Math.min(100, t.progress / t.target * 100).toFixed(0)}%"></i></div><span class="hint">${t.kind === 'driftKm' ? t.progress.toFixed(1) : Math.round(t.progress)} / ${t.target} · reward ¥ ${fmt(t.reward)}</span></div>
+          <button class="btn ${t.done && !t.claimed ? 'red' : 'ghost'} sm" data-claim="${i}" ${t.done && !t.claimed ? '' : 'disabled'}>${t.claimed ? 'Claimed' : t.done ? 'Claim' : 'In progress'}</button></div>`).join('') +
+        `<p class="hint">New tasks every day. Progress counts when you finish a run.</p>`;
+    } else if (this.eventsTab === 'weekly') {
+      const w = weeklyChallenge();
+      html = `<div class="eyebrow">Weekly challenge</div><div class="task"><div><b>${specById(w.car).name} on ${mapName(w.map)}</b><span class="hint">Best this week: ${fmt(p.weekly.best)} points. Drive this car on this course - tiers pay out automatically.</span></div></div>` +
+        w.tiers.map((t, i) => `<div class="task"><div><b>Tier ${i + 1}: ${fmt(t)} points</b><span class="hint">Reward ¥ ${fmt(w.rewards[i])}</span></div><span class="chip">${p.weekly.claimed.includes(i) ? '✔ done' : p.weekly.best >= t ? '✔' : '—'}</span></div>`).join('') +
+        (owns(w.car) ? '' : `<p class="hint">You don't own the ${specById(w.car).name} yet.</p>`);
+    } else if (this.eventsTab === 'missions') {
+      html = MAPS.map((m) => `<div class="eyebrow" style="margin-top:10px">${m.name} · ★ ${Object.values(p.stars[m.id] ?? {}).reduce((a, b) => a + b, 0)}</div>` +
+        (MAP_MISSIONS[m.id] ?? []).map((x) => `<div class="task"><div><b>${x.text}</b><span class="hint">Reward ¥ ${fmt(x.reward)}</span></div><span class="chip">${p.missions[x.id] ? '✔' : '—'}</span></div>`).join('')).join('');
+    } else if (this.eventsTab === 'ach') {
+      html = `<div class="eyebrow">${Object.keys(p.achievements).length} / ${ACHIEVEMENTS.length} · each pays ¥ 1,500</div>` + ACHIEVEMENTS.map((a) => `<div class="task ${p.achievements[a.id] ? 'done' : ''}"><div><b>${p.achievements[a.id] ? '🏆 ' : ''}${a.name}</b><span class="hint">${a.desc}</span></div><span class="chip">${p.achievements[a.id] ? '✔' : '🔒'}</span></div>`).join('');
+    } else {
+      html = MAPS.map((m) => `<div class="eyebrow" style="margin-top:10px">${m.name}</div>` + ((p.records[m.id] ?? []).length ? (p.records[m.id]).map((r, i) => `<div class="task"><div><b>${i + 1}. ${fmt(r.score)}</b><span class="hint">${specById(r.car).name} · ${new Date(r.date).toLocaleDateString()}</span></div></div>`).join('') : `<p class="hint">No runs yet.</p>`)).join('');
+    }
+    pane.innerHTML = html;
+    pane.querySelectorAll<HTMLElement>('[data-claim]').forEach((b) => b.addEventListener('click', () => { if (claimDaily(profile().daily.tasks[+b.dataset.claim!])) this.api.ui('confirm'); this.renderEvents(); }));
   }
 
   // ---------------- online (2 players) ----------------
@@ -183,10 +245,15 @@ export class Menus {
     const el = this.add('maps', h(`<div style="background:var(--ink)">
       <div class="topbar"><button class="back">${BACK}Back</button><div class="title">Select Location<span class="kanji">コース</span></div><div class="spacer"></div><span class="chip" data-m="car"></span></div>
       <div class="grid" data-m="grid"></div>
-      <div class="bottombar"><button class="btn ghost" data-m="garage">Garage</button><div class="spacer"></div><button class="btn red" data-m="go">Start Run</button></div>
+      <div class="bottombar"><button class="btn ghost" data-m="garage">Garage</button>
+        <div class="seg modeseg"><button data-mode="free">Free run</button><button data-mode="tandem">Tandem vs AI</button></div>
+        <button class="btn ghost sm" data-m="ghost">Ghost</button>
+        <div class="spacer"></div><button class="btn red" data-m="go">Start Run</button></div>
     </div>`));
     el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.show(this.onlineMaps ? 'online' : 'menu'); });
     el.querySelector('[data-m=garage]')!.addEventListener('click', () => { this.api.ui('click'); this.returnTo = 'maps'; this.show('garage'); });
+    el.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => { this.api.ui('click'); updateSettings({ playMode: b.dataset.mode as any }); this.renderMaps(); }));
+    el.querySelector('[data-m=ghost]')!.addEventListener('click', () => { this.api.ui('click'); updateSettings({ showGhost: !settings().showGhost }); this.renderMaps(); });
     el.querySelector('[data-m=go]')!.addEventListener('click', () => {
       this.api.ui('confirm'); updateSettings({ map: this.selectedMap });
       if (this.onlineMaps && this.net?.connectedNow) this.api.playOnline(this.selectedMap);
@@ -196,6 +263,10 @@ export class Menus {
   private renderMaps() {
     const el = this.screens.get('maps')!; const grid = el.querySelector('[data-m=grid]')!;
     (el.querySelector('[data-m=go]') as HTMLElement).textContent = this.onlineMaps ? 'Start online run' : 'Start Run';
+    const sm = settings();
+    el.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === sm.playMode));
+    (el.querySelector('.modeseg') as HTMLElement).style.display = this.onlineMaps ? 'none' : '';
+    const gb = el.querySelector('[data-m=ghost]') as HTMLElement; gb.textContent = sm.showGhost ? 'Ghost: on' : 'Ghost: off'; gb.style.display = this.onlineMaps ? 'none' : '';
     el.querySelector('[data-m=car]')!.textContent = specById(settings().car).name;
     grid.innerHTML = '';
     for (const m of MAPS) {
@@ -207,6 +278,7 @@ export class Menus {
         <div class="nm">${m.name}</div>
         <div class="meta"><span class="chip">${m.length}</span><span class="chip">${m.subtitle.split('·')[0].trim()}</span></div>
         <div class="best">${best ? 'BEST ' + fmt(best) : 'NO RECORD'}</div>
+        <div class="mstars">★ ${Object.values(profile().stars[m.id] ?? {}).reduce((a, b) => a + b, 0)} · missions ${(MAP_MISSIONS[m.id] ?? []).filter((x) => profile().missions[x.id]).length}/${(MAP_MISSIONS[m.id] ?? []).length}${m.id === 'industrial' || m.id === 'parking' ? ' · no AI tandem' : ''}</div>
       </button>`);
       drawMapArt(card.querySelector('canvas')!, m.id);
       card.addEventListener('click', () => { this.api.ui('click'); this.selectedMap = m.id; this.renderMaps(); });
@@ -225,6 +297,7 @@ export class Menus {
         <div class="nm" data-m="nm"></div>
         <div class="sub" data-m="sub"></div>
         <div class="stats" data-m="stats"></div>
+        <div class="lockinfo" data-m="lock"></div>
       </div>
       <div class="arrows">
         <button class="icon-btn" data-m="prev" aria-label="Previous car"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5 8 12l7 7"/></svg></button>
@@ -235,7 +308,11 @@ export class Menus {
     el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.show(this.returnTo === 'cars' ? 'menu' : this.returnTo); });
     el.querySelector('[data-m=prev]')!.addEventListener('click', () => this.stepCar(-1));
     el.querySelector('[data-m=next]')!.addEventListener('click', () => this.stepCar(1));
-    el.querySelector('[data-m=select]')!.addEventListener('click', () => { this.api.ui('confirm'); updateSettings({ car: CAR_SPECS[this.carIndex].id }); this.show(this.returnTo === 'cars' ? 'menu' : this.returnTo); });
+    el.querySelector('[data-m=select]')!.addEventListener('click', () => {
+      const id = CAR_SPECS[this.carIndex].id;
+      if (!owns(id)) { if (canBuyCar(id) && buyCar(id)) { this.api.ui('confirm'); this.renderCar(); } else this.api.ui('back'); return; }
+      this.api.ui('confirm'); updateSettings({ car: id }); this.show(this.returnTo === 'cars' ? 'menu' : this.returnTo);
+    });
     el.querySelector('[data-m=garage]')!.addEventListener('click', () => { this.api.ui('click'); updateSettings({ car: CAR_SPECS[this.carIndex].id }); this.show('garage'); });
     const rev = el.querySelector('[data-m=rev]') as HTMLElement;
     rev.addEventListener('pointerdown', () => this.api.revEngine(true));
@@ -255,6 +332,10 @@ export class Menus {
       ['Accel', s.accel, ''], ['Handling', s.handling, ''], ['Drift', s.drift, ''],
     ];
     q('stats').innerHTML = rows.map(([k, v, t]) => `<div class="stat"><span>${k}</span><div class="bar"><i style="width:${Math.round(v * 100)}%"></i></div><span class="v">${t}</span></div>`).join('');
+    const shop = CAR_SHOP[sp.id], p = profile(), sel = el.querySelector('[data-m=select]') as HTMLElement;
+    if (owns(sp.id)) { q('lock').innerHTML = `<span class="ok">OWNED</span>`; sel.textContent = 'Select'; sel.classList.remove('locked'); }
+    else if (p.level < shop.level) { q('lock').innerHTML = `<span class="no">🔒 Unlocks at level ${shop.level}</span> · ¥ ${fmt(shop.price)}`; sel.textContent = `Level ${shop.level}`; sel.classList.add('locked'); }
+    else { q('lock').innerHTML = `Price <b>¥ ${fmt(shop.price)}</b> · you have ¥ ${fmt(p.money)}`; sel.textContent = p.money >= shop.price ? `Buy ¥ ${fmt(shop.price)}` : 'Not enough ¥'; sel.classList.toggle('locked', p.money < shop.price); }
     this.api.showCar(sp.id);
   }
   private dragArea(el: HTMLElement) {
@@ -272,7 +353,7 @@ export class Menus {
       <div class="topbar"><button class="back">${BACK}Back</button><div class="title">Garage<span class="kanji">ガレージ</span></div><div class="spacer"></div></div>
       <div class="carpanel" style="width:min(300px,30vw)"><div class="eng" data-m="eng"></div><div class="nm" data-m="nm"></div><div class="sub" data-m="sub"></div></div>
       <div class="garage-panel">
-        <div class="tabs" style="padding:0 8px;border-bottom:1px solid var(--line)"><button data-t="paint">Paint</button><button data-t="wheels">Wheels</button><button data-t="specs">Specs</button></div>
+        <div class="tabs" style="padding:0 8px;border-bottom:1px solid var(--line)"><button data-t="paint">Paint</button><button data-t="wheels">Wheels</button><button data-t="tune">Upgrades</button><button data-t="specs">Specs</button></div>
         <div class="body" data-m="body"></div>
       </div>
       <div class="bottombar"><button class="btn ghost" data-m="cars">Change Car</button><div class="spacer"></div><button class="btn red" data-m="done">Done</button></div>
@@ -312,12 +393,22 @@ export class Menus {
       body.innerHTML = `<div class="eyebrow" style="margin-bottom:12px">Rim finish</div><div class="rims">${RIM_FINISHES.map((r) => `<button class="rim ${r.id === cur ? 'on' : ''}" data-r="${r.id}"><i style="background:${r.metalness < 0 ? 'conic-gradient(#999,#eee,#777,#ddd,#999)' : '#' + r.color.toString(16).padStart(6, '0')}"></i>${r.name}</button>`).join('')}</div>
         <div class="eyebrow" style="margin:18px 0 6px">Tyres</div><div class="row"><div><label>Compound</label><div class="hint">Front grip-biased drift setup</div></div><span class="chip">F ${sp.gripFront.toFixed(2)}μ · R ${sp.gripRear.toFixed(2)}μ</span></div>`;
       body.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => b.addEventListener('click', () => { this.api.ui('click'); updateSettings({ rims: { ...settings().rims, [id]: b.dataset.r! } }); this.api.refreshLook(); this.renderGarage(); }));
+    } else if (this.garageTab === 'tune') {
+      const p = profile(), ts = tunedSpec(id);
+      if (!owns(id)) { body.innerHTML = `<p class="hint">Buy this car in Car Select to upgrade it.</p>`; return; }
+      const peak = (c: typeof sp) => Math.round(Math.max(...c.torqueCurve.map((x) => x.nm)) * 1.1 * (c.turbo ? 1 : 1));
+      body.innerHTML = `<div class="row"><div><label>Wallet</label></div><span class="chip">¥ ${fmt(p.money)}</span></div>
+        ${PARTS.map((pt) => { const l = partLevel(id, pt.id); const price = l < 3 ? pt.prices[l] : 0;
+          return `<div class="part"><div class="pinfo"><b>${pt.name}</b><span class="dots">${[0, 1, 2].map((i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span><div class="hint">${pt.desc}</div></div>
+          <button class="btn ${l >= 3 ? 'ghost' : 'red'} sm" data-part="${pt.id}" ${l >= 3 || p.money < price ? 'disabled' : ''}>${l >= 3 ? 'MAX' : '¥ ' + fmt(price)}</button></div>`; }).join('')}
+        <div class="hint" style="margin-top:10px">Now: peak torque ${peak(ts)} Nm${ts.turbo ? ` · boost ${ts.turbo.maxBoost.toFixed(2)} bar` : ''} · grip F ${ts.gripFront.toFixed(2)} / R ${ts.gripRear.toFixed(2)} · ${Math.round(ts.mass)} kg</div>`;
+      body.querySelectorAll<HTMLElement>('[data-part]').forEach((b) => b.addEventListener('click', () => { if (buyPart(id, b.dataset.part as any)) this.api.ui('confirm'); else this.api.ui('back'); this.renderGarage(); }));
     } else {
       const top = Math.round(sp.stats.topSpeed);
       const cells: [string, string][] = [
         ['Engine', sp.engineLabel.split('·')[0]], ['Aspiration', sp.turbo ? 'Turbo' : 'Natural'], ['Power', `${sp.stats.power} PS`], ['Torque', `${sp.stats.torque} Nm`],
         ['Redline', `${sp.redline.toLocaleString()} rpm`], ['Gearbox', `${sp.gears.length}-speed`], ['Weight', `${sp.mass} kg`], ['Balance F/R', `${Math.round(sp.frontWeight * 100)} / ${Math.round((1 - sp.frontWeight) * 100)}`],
-        ['Drive', 'RWD · welded'], ['Steering lock', `${sp.maxSteer}°`], ['Top speed', `${top} km/h`], ['Power/weight', `${Math.round(sp.stats.power / sp.mass * 1000)} PS/t`],
+        ['Drive', `RWD · ${sp.diff.type === 'lsd' ? 'LSD' : sp.diff.type}`], ['Steering lock', `${sp.maxSteer}°`], ['Top speed', `${top} km/h`], ['Power/weight', `${Math.round(sp.stats.power / sp.mass * 1000)} PS/t`],
       ];
       body.innerHTML = `<div class="specs">${cells.map(([k, v]) => `<div><b>${k}</b><span>${v}</span></div>`).join('')}</div>`;
     }
@@ -335,7 +426,7 @@ export class Menus {
   private renderSettings() {
     const el = this.screens.get('settings')!;
     const cats = el.querySelector('[data-m=cats]')!, pane = el.querySelector('[data-m=pane]') as HTMLElement;
-    const tabs: [string, string][] = [['controls', 'Controls'], ['camera', 'Camera'], ['graphics', 'Graphics'], ['audio', 'Audio'], ['gameplay', 'Gameplay'], ['credits', 'Credits']];
+    const tabs: [string, string][] = [['controls', 'Controls'], ['camera', 'Camera'], ['graphics', 'Graphics'], ['audio', 'Audio'], ['gameplay', 'Gameplay'], ['dev', 'Developer'], ['credits', 'Credits']];
     cats.innerHTML = tabs.map(([k, n]) => `<button class="${k === this.settingsTab ? 'on' : ''}" data-k="${k}">${n}</button>`).join('');
     cats.querySelectorAll<HTMLElement>('button').forEach((b) => b.addEventListener('click', () => { this.api.ui('click'); this.settingsTab = b.dataset.k!; this.renderSettings(); }));
     const s = settings();
@@ -353,6 +444,7 @@ export class Menus {
         slider('steerAssist', 'Steering assist', 0, 1, 0.05, 'Speed-sensitive steering and countersteer in a slide (relative to the direction of travel). 0 = raw');
         toggle('autoShift', 'Automatic gearbox', 'Off: shift with the +/− paddles (E / Q on keyboard)');
         toggle('analogPedals', 'Analog pedals', 'Press higher on a pedal for more gas/brake. Off = full pedal anywhere');
+        rows.push(`<div class="row"><div><label>Control layout</label><div class="hint">Move and resize the wheel, pedals and E-BRAKE</div></div><button class="btn red" data-m="editLayout" style="height:36px">Edit layout</button></div>`);
         slider('controlsOpacity', 'Controls opacity', 0.2, 1, 0.05);
         slider('controlScale', 'Controls size', 0.8, 1.3, 0.05);
         toggle('leftHanded', 'Swap sides', 'Pedals on the left, steering on the right');
@@ -391,6 +483,13 @@ export class Menus {
         slider('camShake', 'Camera shake', 0, 1.5, 0.05, 'Impacts and high-speed rumble. 0 = off');
         rows.push(`<div class="row"><div><label>Defaults</label><div class="hint">Restore the recommended camera tuning</div></div><button class="btn ghost" data-m="camReset" style="height:36px">Reset</button></div>`);
         break;
+      case 'dev': {
+        const p = profile();
+        rows.push(`<div class="row"><div><label>Profile</label><div class="hint">Level ${p.level} · ${fmt(p.xp)} XP · ¥ ${fmt(p.money)} · ${p.owned.length}/${CAR_SPECS.length} cars · ${Object.keys(p.achievements).length}/${ACHIEVEMENTS.length} achievements</div></div></div>`);
+        const devBtns: [string, string][] = [['m10k', '+¥ 10,000'], ['m100k', '+¥ 100,000'], ['m1m', '+¥ 1,000,000'], ['lvl1', '+1 level'], ['lvl5', '+5 levels'], ['cars', 'Unlock all cars'], ['parts', 'Max all parts'], ['stock', 'Stock parts'], ['day', 'New day (daily tasks)'], ['daily', 'Complete daily tasks'], ['tut', 'Replay tutorial'], ['reset', 'Reset profile']];
+        rows.push(`<div class="devgrid">${devBtns.map(([k, n]) => `<button class="btn ghost sm" data-dev="${k}">${n}</button>`).join('')}</div><p class="hint">Developer options for testing. They change your saved profile.</p>`);
+        break;
+      }
       case 'credits':
         rows.push(`<div class="credits"><h3 class="eyebrow">Cars — CC BY 4.0 (Sketchfab), modified</h3>
           <p>S15: "Nissan Silvia Drift Tuned (S15)" by VuckyZ123 · R34: "Nissan Skyline R34 GT-R" by Lexyc16 · AE86: "Toyota Corolla AE86 Trueno" by Lexyc16 · FD3S: "Mazda RX-7 FD" by Lexyc16 · JZA80: "Toyota Supra MK4 (LowPoly)" by MikeFarrant · S13: "1992 Nissan Silvia S13" by lstance · 180SX: "Nissan 180SX Game Ready" by losson · FC3S: "Mazda RX-7 FC" by Lexyc16 · Z33: "Nissan 350Z" by Blueberry12. Licensed CC BY 4.0. Vehicle names are trademarks of their owners; no affiliation or endorsement (Nissan, Toyota, Mazda).</p>
@@ -406,6 +505,13 @@ export class Menus {
       else this.apply({ [key]: v } as any);
     }));
     pane.querySelectorAll<HTMLInputElement>('[data-slider]').forEach((i) => i.addEventListener('input', () => this.apply({ [i.dataset.slider!]: +i.value } as any, false)));
+    pane.querySelector('[data-m=editLayout]')?.addEventListener('click', () => { this.api.ui('confirm'); this.api.editControls(); });
+    pane.querySelectorAll<HTMLElement>('[data-dev]').forEach((b) => b.addEventListener('click', () => {
+      const k = b.dataset.dev!;
+      if (k === 'reset' && !confirm('Reset the whole profile (level, money, cars, parts, stars)?')) return;
+      ({ m10k: () => dev.addMoney(10000), m100k: () => dev.addMoney(100000), m1m: () => dev.addMoney(1000000), lvl1: () => dev.addLevel(1), lvl5: () => dev.addLevel(5), cars: () => dev.unlockAllCars(), parts: () => dev.maxAllParts(), stock: () => dev.stockAllParts(), day: () => dev.newDay(), daily: () => dev.completeDaily(), tut: () => dev.resetTutorial(), reset: () => dev.reset() } as Record<string, () => void>)[k]();
+      this.api.ui('confirm'); this.api.refreshLook(); this.renderSettings();
+    }));
     pane.querySelector('[data-m=camReset]')?.addEventListener('click', () => this.apply({ camDistance: 1, camHeight: 1, camSensitivity: 1, camSmoothing: 1, camFov: 0, camRotation: 0.6, camDrift: 1, camShake: 1 }));
     pane.querySelector('[data-m=resetAll]')?.addEventListener('click', () => { if (confirm('Reset best scores and customisation?')) this.apply({ best: {}, paints: {}, rims: {}, liveries: {} }); this.api.refreshLook(); });
   }
@@ -422,7 +528,7 @@ export class Menus {
     const el = this.add('pause', h(`<div>
       <div class="inner"><div class="h">Paused</div>
         <button class="item" data-a="resume">Resume</button><button class="item" data-a="restart">Restart</button>
-        <button class="item" data-a="camera">Camera</button><button class="item" data-a="settings">Settings</button><button class="item" data-a="quit">Quit run</button></div>
+        <button class="item" data-a="camera">Camera</button><button class="item" data-a="photo">Photo</button><button class="item" data-a="settings">Settings</button><button class="item" data-a="quit">Quit run</button></div>
       <div class="stats-box" data-m="stats"></div>
     </div>`));
     el.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => b.addEventListener('click', () => {
@@ -431,6 +537,7 @@ export class Menus {
       if (a === 'resume') this.api.resume();
       if (a === 'restart') this.api.restart();
       if (a === 'camera') this.api.camera();
+      if (a === 'photo') this.api.photo();
       if (a === 'settings') this.openSettingsFrom('pause');
       if (a === 'quit') this.api.quit();
     }));
@@ -452,6 +559,7 @@ export class Menus {
       <div class="rleft">
         <div class="eyebrow">Run complete · 結果</div><div class="newbest" data-m="nb"></div>
         <div class="big tnum" data-m="score">0</div>
+        <div class="rewards" data-m="rewards"></div>
         <div class="rbtns"><button class="btn ghost" data-a="menu">Main menu</button><button class="btn red" data-a="again">Drive again</button></div>
       </div>
       <div class="rright" data-m="rows"></div>
@@ -465,8 +573,20 @@ export class Menus {
     });
   }
   afterResults: () => ScreenId = () => 'menu';
-  showResults(stats: { score: number; best: number; maxAngle: number; distance: number; time: number }, newBest: boolean) {
+  showResults(stats: { score: number; best: number; maxAngle: number; distance: number; time: number }, newBest: boolean, rw?: RunRewards, ghostSaved = false) {
     const el = this.screens.get('results')!;
+    const lines: string[] = [];
+    if (rw) {
+      lines.push(`<span class="rw">+${fmt(rw.xp)} XP</span><span class="rw money">+¥ ${fmt(rw.money)}</span>`);
+      if (rw.levelUps > 0) lines.push(`<span class="rw lvl">LEVEL UP → ${rw.newLevel}</span>`);
+      for (const m of rw.missions) lines.push(`<span class="rw ok">✔ ${m.text} (+¥ ${fmt(m.reward)})</span>`);
+      for (const d of rw.daily) lines.push(`<span class="rw ok">✔ Daily: ${d.text} - claim in Events</span>`);
+      for (const t of rw.weeklyTiers) lines.push(`<span class="rw ok">✔ Weekly challenge tier ${t + 1}</span>`);
+      for (const a of rw.achievements) lines.push(`<span class="rw ach">🏆 ${a}</span>`);
+      if (rw.record) lines.push(`<span class="rw lvl">NEW COURSE RECORD</span>`);
+      if (ghostSaved) lines.push(`<span class="rw">Ghost saved - race it next time</span>`);
+    }
+    el.querySelector('[data-m=rewards]')!.innerHTML = lines.join('');
     el.querySelector('[data-m=score]')!.textContent = fmt(stats.score);
     el.querySelector('[data-m=nb]')!.textContent = newBest ? 'New personal best' : '';
     el.querySelector('[data-m=rows]')!.innerHTML = this.statRows(stats);
