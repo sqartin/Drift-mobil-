@@ -13,6 +13,7 @@ export interface TerrainOpts {
   roadHalf?: number;       // flattened half width (road + shoulder)
   blend?: number;          // blend distance from road edge
   drop?: number;           // terrain sits this far below road at the edge
+  roadCamber?: number;     // max bank of the road surface (rad, same as the road builder's camber)
   grass: PBRSet; rock: PBRSet;
   grassTint?: number; rockTint?: number;
   collide?: boolean;
@@ -85,7 +86,24 @@ export function buildTerrain(track: Track, o: TerrainOpts) {
         // keep every vertex whose cells can reach the road band below the road: terrain triangles are large
         // (10-20 m), and a cut-slope vertex just outside the band would make its triangle rise across the
         // shoulder / road edge
-        if (d < roadHalf + step * 1.5) h = Math.min(h, ry - 0.05);
+        if (d < roadHalf + step * 2) {
+          // a terrain triangle is 10-20 m wide: where the road dips (a sag) between its vertices, a vertex
+          // that is just under the road at its own station still lifts the flat triangle above the asphalt
+          // further along (grass showing through the road). Keep it under the LOWEST road point it can reach.
+          const st = o.index.st, N = st.length, cam = o.roadCamber ?? 0, reach = step * 2 + roadHalf, K = Math.ceil(reach / 1.5) + 2;
+          let lo = st[near.i].p.y;
+          for (let k = -K; k <= K; k++) {
+            const q = st[(near.i + k + N) % N].p;
+            if (Math.hypot(q.x - x, q.z - z) >= reach) continue;
+            // banked corners: the road surface on this vertex's side of the centre line (the low side of a
+            // banked corner is below the centre line point)
+            const sq = st[(near.i + k + N) % N], bank = cam ? Math.max(-cam, Math.min(cam, sq.k * 25 * cam)) : 0;
+            const lat = Math.max(-roadHalf, Math.min(roadHalf, (x - q.x) * sq.l.x + (z - q.z) * sq.l.z));
+            const y = q.y + Math.sin(bank) * lat - Math.abs(Math.sin(bank)) * 1.5;
+            if (y < lo) lo = y;
+          }
+          h = Math.min(h, ry - 0.05, lo - drop - 0.05);
+        }
       }
     }
     const k = j * n + i;

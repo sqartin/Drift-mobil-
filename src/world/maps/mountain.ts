@@ -67,7 +67,7 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
   const hw = o.width / 2, shoulder = 1.2;
   const res = ctx.preset.terrainRes;
   const terr = buildTerrain(track, {
-    center: mid, size, res, height: natural, index, roadHalf: hw + shoulder + 1.3, blend: 24, drop: 0.07, // just under the flush paved shoulder (no trench)
+    center: mid, size, res, height: natural, index, roadHalf: hw + shoulder + 1.3, blend: 24, drop: 0.07, roadCamber: 0.035, // just under the flush paved shoulder (no trench)
     grass, rock, grassTint: o.grassTint, rockTint: 0xd8d2c8,
   });
 

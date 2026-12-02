@@ -89,6 +89,7 @@ export class CarView {
         spin.add(clone); (mesh as any).geometry = new THREE.BufferGeometry(); mesh.visible = true;
       }
       w.add(spin);
+      alignWheel(spin);
       this.wheels.push(w); this.wheelSpin.push(spin);
       // rim materials on wheels without explicit role: metallic, non-tyre materials
       spin.traverse((o: any) => {
@@ -194,13 +195,56 @@ export class CarView {
       // suspension: wheel centre = mount - (rest - compression), relative to modelled centre
       const yOff = w.compression - w.staticComp;
       node.position.set(g.center[0], g.center[1] + yOff, g.center[2]);
-      _e.set(0, w.steer, 0); _q.setFromEuler(_e);
+      // steer, then a static camber (top of the wheel leans in) - both outside the spin pivot, so the wheel
+      // still rolls about its own axle
+      const camber = (i < 2 ? CAMBER_FRONT : CAMBER_REAR) * Math.sign(g.center[0]);
+      _e.set(0, w.steer, camber, 'YXZ'); _q.setFromEuler(_e);
       node.quaternion.copy(_q);
       this.wheelSpin[i].rotation.x = w.spin;
     }
     // subtle body lag on top of physics (visual only): none — physics already rolls/pitches.
     void dt;
   }
+}
+
+const CAMBER_FRONT = 2.5 * Math.PI / 180, CAMBER_REAR = 1.2 * Math.PI / 180;
+
+/**
+ * Some models have their wheels baked turned or tilted (S13 fronts 25 deg of steer, Z33 fronts 15 deg, S180
+ * 3 deg toe on all four). Spun about the X axis such a wheel wobbles around instead of rolling. Find the real
+ * axle (the direction the tyre disc is thinnest in) and re-orient + re-centre the mesh so it lines up with X.
+ */
+function alignWheel(spin: THREE.Object3D) {
+  spin.updateMatrixWorld(true);
+  const inv = spin.matrixWorld.clone().invert(), M = new THREE.Matrix4(), v = new THREE.Vector3();
+  const pts: THREE.Vector3[] = [];
+  spin.traverse((o: any) => {
+    if (!o.isMesh || !o.geometry?.attributes?.position) return;
+    const pa = o.geometry.attributes.position as THREE.BufferAttribute;
+    M.multiplyMatrices(inv, o.matrixWorld);
+    const stepN = Math.max(1, Math.floor(pa.count / 4000));
+    for (let i = 0; i < pa.count; i += stepN) pts.push(v.fromBufferAttribute(pa, i).applyMatrix4(M).clone());
+  });
+  if (pts.length < 20) return;
+  const c = new THREE.Vector3(); for (const p of pts) c.add(p); c.divideScalar(pts.length);
+  const C = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (const p of pts) { const d = [p.x - c.x, p.y - c.y, p.z - c.z]; for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) C[a * 3 + b] += d[a] * d[b]; }
+  // smallest-variance direction: power iteration on (trace*I - C)
+  const tr = C[0] + C[4] + C[8]; let e = new THREE.Vector3(1, 0.05, 0.05).normalize();
+  for (let it = 0; it < 100; it++) {
+    const n = new THREE.Vector3(tr * e.x - (C[0] * e.x + C[1] * e.y + C[2] * e.z), tr * e.y - (C[3] * e.x + C[4] * e.y + C[5] * e.z), tr * e.z - (C[6] * e.x + C[7] * e.y + C[8] * e.z));
+    e = n.normalize();
+  }
+  if (e.x < 0) e.negate();
+  if (e.x > Math.cos(0.6 * Math.PI / 180)) return; // already straight
+  const R = new THREE.Quaternion().setFromUnitVectors(e, new THREE.Vector3(1, 0, 0));
+  // re-centre the disc on the axle (y/z) after the rotation
+  let y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const p of pts) { v.copy(p).applyQuaternion(R); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z); }
+  const fix = new THREE.Group();
+  fix.quaternion.copy(R); fix.position.set(0, -(y0 + y1) / 2, -(z0 + z1) / 2);
+  while (spin.children.length) fix.add(spin.children[0]);
+  spin.add(fix);
 }
 
 let _glow: THREE.Texture | null = null;

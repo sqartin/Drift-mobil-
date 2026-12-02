@@ -352,6 +352,18 @@ Tests: `src/game/profile.test.ts` (9 tests; 43 total pass), `tools/progress-e2e.
 the layout editor, tandem run, photo mode and results on an emulated phone with 0 console errors. The AI was
 run 30 s on touge and night: no stuck recoveries, drifts up to 56° on touge.
 
+## v1.17: grass through the road, wobbling wheels
+- Grass showing through the asphalt (measured with `tools/roadpoke.cjs`: rays down on 7 points across the road
+  at every path point): terrain triangles are 10-20 m wide, so where the road dips between two vertices, or
+  where a corner is banked, the flat triangle rose above the road (up to 11 cm; touge 142 / night 48 spots).
+  In-band terrain vertices now stay under the lowest road surface they can reach, including the banked side.
+  Now 0 spots on touge and night, Low and Ultra. Road edges unchanged (`tools/edgeprofile.cjs`: 1.5 cm).
+- Wheels wobbling instead of rolling: some models have the wheels baked turned/tilted (S13 fronts 25 deg,
+  Z33 fronts 15 deg, S180 3 deg) and they were spun about X. `alignWheel` finds the real axle (PCA of the
+  tyre mesh) and re-orients/re-centres it at load (`tools/wheelwobble.cjs`: all wheels <= 0.5 deg). A small
+  static camber (front 2.5 deg, rear 1.2 deg, top leaning in) is applied outside the spin pivot, so the
+  wheel rolls about its own axle.
+
 ## Known limitations / next steps
 - **Real-device FPS not yet measured**: the container renders with SwiftShader (CPU), so frame rates here
   are meaningless. Test on target phones and tune the presets (render scale and tree density are the
