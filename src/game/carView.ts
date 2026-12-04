@@ -100,6 +100,7 @@ export class CarView {
       });
     }
     const bodyNode = car.getObjectByName('body')!;
+    fixBodyMeshes(bodyNode, this.spec.id, this.meta.size[2], [...matMap.values()] as THREE.MeshStandardMaterial[]);
     this.body.add(bodyNode);
     this.root.add(this.body);
     for (const w of this.wheels) this.root.add(w);
@@ -108,7 +109,7 @@ export class CarView {
     const headPts = this.lightAnchors('head'), tailPts = this.lightAnchors('tail');
     const glowTex = glowTexture();
     const mkSprite = (color: number, scale: number) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 })); s.scale.setScalar(scale); return s; };
-    for (const p of headPts) { const s = mkSprite(0xfff2dd, 0.9); s.position.copy(p).add(new THREE.Vector3(0, 0, 0.05)); this.body.add(s); this.headGlowSprites.push(s); }
+    for (const p of headPts) { const s = mkSprite(0xfff2dd, 0.48); s.position.copy(p).add(new THREE.Vector3(0, 0, 0.05)); this.body.add(s); this.headGlowSprites.push(s); }
     for (const p of tailPts) { const s = mkSprite(0xff2a12, 0.55); s.position.copy(p).add(new THREE.Vector3(0, 0, -0.05)); this.body.add(s); this.tailGlowSprites.push(s); }
     if (withLights) {
       const fz = this.meta.size[2] / 2;
@@ -204,6 +205,66 @@ export class CarView {
     }
     // subtle body lag on top of physics (visual only): none — physics already rolls/pitches.
     void dt;
+  }
+}
+
+/**
+ * Repairs to the source models, done once per (cached) geometry:
+ *  - light materials are split front/back at build time by z sign only, so on some models interior trim that
+ *    shares the lamp material got tagged as a lamp (the FD's dashboard lit up white at night and pulled the
+ *    headlight glow into the cabin). Lamp triangles must sit near the bumpers; the rest become plain trim.
+ *  - the Supra's windscreen is baked into its opaque atlas: from the driver's seat it was a black wall.
+ *    Those triangles are moved to the car's glass material.
+ */
+const _splitCache = new WeakMap<THREE.BufferGeometry, Map<string, [THREE.BufferGeometry, THREE.BufferGeometry | null]>>();
+export function splitGeometry(geo: THREE.BufferGeometry, key: string, pred: (c: THREE.Vector3, n: THREE.Vector3) => boolean): [THREE.BufferGeometry, THREE.BufferGeometry | null] {
+  let m = _splitCache.get(geo); if (!m) { m = new Map(); _splitCache.set(geo, m); }
+  const hit = m.get(key); if (hit) return hit;
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute; const idx = geo.index;
+  const n = idx ? idx.count : pos.count; const keep: number[] = [], moved: number[] = [];
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), cen = new THREE.Vector3(), nrm = new THREE.Vector3();
+  for (let t = 0; t < n; t += 3) {
+    const i0 = idx ? idx.getX(t) : t, i1 = idx ? idx.getX(t + 1) : t + 1, i2 = idx ? idx.getX(t + 2) : t + 2;
+    a.fromBufferAttribute(pos, i0); b.fromBufferAttribute(pos, i1); c.fromBufferAttribute(pos, i2);
+    cen.copy(a).add(b).add(c).divideScalar(3);
+    nrm.subVectors(b, a).cross(c.sub(a)).normalize();
+    (pred(cen, nrm) ? moved : keep).push(i0, i1, i2);
+  }
+  let res: [THREE.BufferGeometry, THREE.BufferGeometry | null];
+  if (!moved.length) res = [geo, null];
+  else {
+    const mk = (ix: number[]) => { const g = new THREE.BufferGeometry(); for (const [k, v] of Object.entries(geo.attributes)) g.setAttribute(k, v); g.setIndex(ix); g.computeBoundingBox(); g.computeBoundingSphere(); return g; };
+    res = [mk(keep), mk(moved)];
+  }
+  m.set(key, res);
+  return res;
+}
+
+function fixBodyMeshes(bodyNode: THREE.Object3D, id: string, length: number, mats: THREE.MeshStandardMaterial[]) {
+  const meshes: THREE.Mesh[] = []; bodyNode.traverse((o: any) => { if (o.isMesh) meshes.push(o); });
+  const inert = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+  const glass = mats.find((m) => m.userData.role === 'glass');
+  const lampZ = length / 2 - 0.9;
+  for (const o of meshes) {
+    const mat = o.material as THREE.MeshStandardMaterial; const role = mat.userData.role;
+    let pred: ((c: THREE.Vector3, n: THREE.Vector3) => boolean) | null = null, to: THREE.Material | null = null, key = '';
+    if (role === 'head' || role === 'tail') {
+      pred = (c) => Math.abs(c.z) < lampZ; key = 'lamp';
+      if (!inert.has(mat)) { const m2 = mat.clone(); m2.userData = { ...mat.userData, role: 'other' }; m2.name = mat.name + '__trim'; inert.set(mat, m2); }
+      to = inert.get(mat)!;
+    } else if (id === 'jza80' && /opaque/i.test(mat.name) && glass) {
+      pred = (c, n) => (Math.abs(c.x) < 0.64 && c.y > 0.88 && c.y < 1.2 && c.z > 0.05 && c.z < 0.78 && Math.abs(n.y) > 0.6) // windscreen
+        || (Math.abs(c.x) > 0.55 && Math.abs(n.x) > 0.75 && c.y > 0.93 && c.y < 1.17 && c.z > -1.0 && c.z < 0.5); // door glass
+      key = 'screen';
+      to = glass;
+    }
+    if (!pred || !to) continue;
+    const [keep, moved] = splitGeometry(o.geometry, key, pred);
+    if (!moved) continue;
+    o.geometry = keep;
+    const extra = new THREE.Mesh(moved, to); extra.name = o.name + '_' + key; extra.castShadow = o.castShadow; extra.receiveShadow = o.receiveShadow;
+    extra.position.copy(o.position); extra.quaternion.copy(o.quaternion); extra.scale.copy(o.scale);
+    o.parent!.add(extra);
   }
 }
 

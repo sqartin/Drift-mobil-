@@ -399,3 +399,27 @@ Tests: 48 unit tests (classes, targets monotonic by class, medals, rewards), pro
   or license the marks (the CC-BY licences cover only the 3D models).
 - Records/leaderboard are local only; a global leaderboard needs a server.
 - The S15's optional "original livery" texture contains real sponsor logos; it is off by default.
+
+## v1.19 — wider roads, every car checked from every angle
+
+**Roads** widened again: Akina 11.5 m (was 8.5), Akina night 10.5 (7.5), Usui 11 (8), Akagi 10 (7), Canyon 11 (8),
+Minami circuit 15 (12). Re-verified: roadpoke 0 terrain poke-throughs on all mountain maps (Low/Ultra), edge
+profile dips ≤ 3 cm, AI lap times within their old spread (medal targets unchanged).
+
+**Car inspection** (`tools/carinspect.cjs`): all 9 cars shot from front 3/4, side, rear 3/4, low front, top,
+wheel close-up, full steering lock, hood cam, cockpit cam, braking, drift (chase/side/cockpit) and night lights.
+The Android emulator cannot run in the build container (no KVM / CPU virtualisation), so this runs in Chromium,
+the engine the Android WebView uses. `tools/cabinprobe.cjs` raycasts each cabin from the driver's seat.
+Fixes:
+- **FD**: dashboard trim shared the lamp material and was tagged as a headlight → it glowed white at night and
+  dragged the headlight flares into the cabin. Lamp triangles are now kept only near the bumpers (all cars).
+- **FD**: the model's interior is left-hand drive → its wheel showed next to ours. Cut out in the cockpit view.
+- **Supra**: windscreen and door glass were baked into the opaque texture atlas → a black wall from the driver's
+  seat. Moved to the glass material (also looks like glass from outside now).
+- **350Z**: solid black placeholder blocks filled the cabin → hidden in the cockpit view.
+- **S15 / 180SX**: their real interiors had a second (static) steering wheel under ours → model wheel cut out,
+  our turning wheel placed exactly where it was, our dash kit skipped (the model's dash and gauges are used).
+- Shell-only interiors (AE86, FC, S13, R34, Supra, 350Z, FD): lower dash panel and door cards so the wheel
+  arches and tyres no longer show inside the cabin.
+- Cockpit view: tinted glass made almost clear from inside, headlight flare sprites hidden from inside;
+  head flare sprites made smaller (they looked like balloons from the front).

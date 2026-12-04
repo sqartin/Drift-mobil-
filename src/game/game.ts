@@ -204,7 +204,7 @@ export class Game {
     this.viewSize.copy(view.size);
     this.r.scene.add(view.root);
     this.cockpit?.dispose();
-    this.cockpit = new Cockpit(view.size, this.spec.redline, this.spec.limiter);
+    this.cockpit = new Cockpit(view.size, this.spec.redline, this.spec.limiter, view.root, carId);
     view.root.add(this.cockpit.group);
     this.vehicle = new Vehicle(this.spec, view.wheelGeom(), view.size);
     this.vehicle.autoShift = s.autoShift;
