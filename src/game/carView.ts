@@ -65,6 +65,11 @@ export class CarView {
         // transparent double-sided materials are drawn in two passes by three.js, which flips material.side
         // and forces 2 shader-program re-evaluations per frame each; thin glass looks the same in one pass
         if (c.transparent && c.side === THREE.DoubleSide) c.forceSinglePass = true;
+        // a transmissive material (lamp lenses of some models) makes three.js draw the whole opaque scene a
+        // second time into a transmission buffer - every frame, for a few square centimetres of glass. The
+        // models carry a matching opacity, so plain alpha blending looks the same at a fraction of the cost.
+        const ph = c as THREE.MeshPhysicalMaterial;
+        if (ph.isMeshPhysicalMaterial && ph.transmission > 0) { ph.transmission = 0; ph.thickness = 0; ph.transparent = true; ph.depthWrite = false; }
         c.userData = { ...m.userData };
         matMap.set(m, c);
       }

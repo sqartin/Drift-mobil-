@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-94 -8 534 172" role="img" aria-label="KAZE Drift">
+<defs><linearGradient id="kz-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d4d2c9"/></linearGradient></defs>
+<g transform="skewX(-14)">
+<g fill="#ecebe6"><path d="M-44 8H-12V17H-49Z" opacity=".9"/><path d="M-70 45.5H-21V54.5H-74Z" opacity=".55"/><path d="M-40 83H-30V92H-45Z" opacity=".3"/></g>
+<g fill="url(#kz-g)"><g transform="translate(0 0)"><path d="M0 0L27 0L27 100L0 100Z"/><path d="M27 44L62 0L96 0L46 62Z"/><path d="M40 52L61 35L99 100L66 100Z"/></g><g transform="translate(104 0)"><path d="M36 0L64 0L100 100L71 100L50 36L29 100L0 100Z"/></g><g transform="translate(214 0)"><path d="M0 0L84 0L84 23L38 77L84 77L84 100L0 100L0 77L46 23L0 23Z"/></g><g transform="translate(310 0)"><path d="M0 0L76 0L76 23L0 23Z"/><path d="M0 38.5L62 38.5L62 61.5L0 61.5Z"/><path d="M0 77L76 77L76 100L0 100Z"/></g></g>
+<path transform="translate(104 0)" d="M37 64L60 64L65 80L32 80Z" fill="#ff2238"/><path d="M396 77H412V100H396Z" fill="#ff2238"/>
+</g>
+<path d="M-70 127C60 107 250 107 436 117C250 115 70 120 -70 127Z" fill="#ff2238"/>
+<g fill="#ecebe6"><path transform="translate(243 133)" fill-rule="evenodd" d="M0 0H11Q20 0 20 10T11 20H0ZM5 5V15H10.5Q14.5 15 14.5 10T10.5 5Z"/><path transform="translate(277 133)" fill-rule="evenodd" d="M0 0H12Q19 0 19 6.5Q19 11.5 14.5 12.6L20 20H13.8L9 13H5V20H0ZM5 4.6V8.6H11.5Q13.8 8.6 13.8 6.6T11.5 4.6Z"/><path transform="translate(311 133)" fill-rule="evenodd" d="M0 0H5V20H0Z"/><path transform="translate(330 133)" fill-rule="evenodd" d="M0 0H17V4.8H5V8.4H15V13H5V20H0Z"/><path transform="translate(361 133)" fill-rule="evenodd" d="M0 0H19V4.8H12V20H7V4.8H0Z"/></g>
+</svg>

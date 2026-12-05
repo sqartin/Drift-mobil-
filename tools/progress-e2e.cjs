@@ -52,7 +52,7 @@ const { chromium, devices } = require('playwright');
   await p.tap('#garage [data-m=done]'); await p.waitForTimeout(600);
   // maps: tandem
   await p.tap('#menu nav button.primary'); await p.waitForTimeout(800);
-  await p.tap('#maps .modeseg [data-mode=tandem]'); await p.waitForTimeout(200);
+  await p.tap('#maps [data-m=mode]'); await p.waitForTimeout(200); await p.tap('#maps .modeseg [data-mode=tandem]'); await p.waitForTimeout(200);
   await shot('p09-maps');
   await p.tap('#maps [data-m=go]');
   await p.waitForFunction(() => window.__app.game && document.getElementById('hud').classList.contains('active'), null, { timeout: 240000 });

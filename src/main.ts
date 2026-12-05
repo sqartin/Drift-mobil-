@@ -146,6 +146,7 @@ async function startGame(mapId: string, carId: string, online: 'host' | 'guest' 
   const g = new Game(renderer, input, audio);
   g.onEvent = (e) => hud.event(e);
   g.mode = online ? 'free' : settings().playMode;
+  g.raceDifficulty = settings().raceDifficulty; g.raceLength = settings().raceLength;
   // medal challenge over (time up / lap done): show the results
   g.onChallengeEnd = () => { if (game === g && (mode === 'game' || mode === 'paused')) endRun(); };
   // guest starts a few car lengths behind the host
@@ -255,7 +256,7 @@ function loop(now: number) {
     if (input.pause && mode === 'paused' && menus.current === 'pause') { /* handled by UI */ }
     controls.update(dt);
     hud.update(game.hud, dt);
-    { const v = game.vehicle, q = v.quaternion, r = game.remote; hud.minimap.update(dt, v.position.x, v.position.z, Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)), r && r.visible ? r.position : null); }
+    { const v = game.vehicle, q = v.quaternion, r = game.remote; hud.minimap.update(dt, v.position.x, v.position.z, Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)), r && r.visible ? r.position : null, game.bots); }
     // launch traction assist is applied inside Game via settings
   } else if (mode === 'menu') {
     const w = stage.clientWidth, hgt = stage.clientHeight;

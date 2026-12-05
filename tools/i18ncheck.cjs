@@ -23,7 +23,7 @@ const { chromium } = require('playwright');
   for (const k of ['controls', 'camera', 'graphics', 'audio', 'gameplay', 'dev', 'credits']) { await tap(`#settings .cats button[data-k=${k}]`); await shot('set-' + k); }
   await tap('#settings .back');
   await tap('#menu nav button.primary', 800);
-  for (const m of ['challenge', 'tandem', 'free']) { await tap(`#maps [data-mode=${m}]`); await shot('maps-' + m); }
+  for (const m of ['challenge', 'tandem', 'race', 'battle', 'free']) { await tap('#maps [data-m=mode]'); if (m === 'race') await shot('maps-modes'); await tap(`#maps [data-mode=${m}]`); await shot('maps-' + m); }
   await tap('#maps [data-m=go]', 500);
   await p.waitForFunction(() => document.querySelector('#hud')?.classList.contains('active') || document.querySelector('.tutorial'), null, { timeout: 90000 }).catch(() => {});
   await p.waitForTimeout(4000); await shot('run');

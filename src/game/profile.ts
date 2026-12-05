@@ -3,6 +3,7 @@
 // Everything is local (localStorage), failure tolerant, and versioned.
 import { CAR_SPECS, CarSpec, specById } from '../sim/specs';
 import type { CarClass } from './challenge';
+import { RaceResult, winPrize, placePrize, firstWinBonus } from './race';
 
 /** every course id (kept here so the profile doesn't import the map builders) */
 export const ALL_MAPS = ['touge', 'usui', 'night', 'akagi', 'canyon', 'circuit', 'industrial', 'parking'];
@@ -52,6 +53,8 @@ export interface RunResult {
   stars: number[]; conesHit: number; tandemSec: number; transitions: number; zonesDone: number; quit: boolean;
   /** medal challenge outcome (challenge mode only); value = points or lap seconds, null = not finished */
   challenge?: { map: string; cls: CarClass; kind: 'score' | 'time'; value: number | null; medal: number; targets: [number, number, number] };
+  /** race / drift battle against bots */
+  race?: RaceResult;
 }
 type MissionCheck = (r: RunResult, p: Profile) => boolean;
 export interface Mission { id: string; text: string; reward: number; check: MissionCheck }
@@ -121,6 +124,10 @@ export const ACHIEVEMENTS: { id: string; name: string; desc: string; check: (p: 
   { id: 'garage3', name: 'Collector', desc: 'Own 3 cars', check: (p) => p.owned.length >= 3 },
   { id: 'garage9', name: 'Full garage', desc: 'Own every car', check: (p) => p.owned.length >= CAR_SPECS.length },
   { id: 'tuned', name: 'Fully built', desc: 'Max every part on one car', check: (p) => Object.values(p.upgrades).some((u) => PARTS.every((x) => (u[x.id] ?? 0) >= 3)) },
+  { id: 'race1', name: 'Checkered flag', desc: 'Win a race against the bots', check: (p) => raceWins(p, 'race') >= 1 },
+  { id: 'battle1', name: 'Drift king', desc: 'Win a drift battle', check: (p) => raceWins(p, 'battle') >= 1 },
+  { id: 'racehard', name: 'No mercy', desc: 'Win on Hard difficulty', check: (p) => raceWins(p, '', 'hard') >= 1 },
+  { id: 'race10', name: 'Bot hunter', desc: '10 wins against the bots', check: (p) => raceWins(p) >= 10 },
   { id: 'lvl10', name: 'Rising star', desc: 'Reach level 10', check: (p) => p.level >= 10 },
   { id: 'streak7', name: 'Every day', desc: '7-day login streak', check: (p) => p.daily.streak >= 7 },
   { id: 'maps', name: 'Road trip', desc: 'Drive on every course', check: (p) => ALL_MAPS.every((m) => p.stats.maps.includes(m)) },
@@ -176,14 +183,22 @@ export interface Profile {
   /** medal challenges: course -> class -> best medal and best value (points, or lap seconds) */
   medals: Record<string, Partial<Record<CarClass, { medal: number; best: number }>>>;
   stats: { runs: number; driftKm: number; cones: number; tandemSec: number; totalScore: number; maps: string[] };
+  /** races against bots: starts and wins per "kind:course:difficulty" */
+  race: { starts: number; wins: Record<string, number> };
   tutorialDone: boolean;
+}
+/** wins against the bots, optionally only one mode ('race' / 'battle') and / or one difficulty */
+export function raceWins(p: Profile, kind = '', difficulty = '', map = '') {
+  let n = 0;
+  for (const [k, v] of Object.entries(p.race?.wins ?? {})) { const [a, m, d] = k.split(':'); if ((!kind || a === kind) && (!difficulty || d === difficulty) && (!map || m === map)) n += v; }
+  return n;
 }
 const KEY = 'kaze-profile-v1';
 function fresh(): Profile {
   return {
     v: 1, xp: 0, level: 1, money: 5000, owned: ['ae86', 's13'], upgrades: {}, stars: {}, missions: {}, achievements: {},
     daily: { date: '', tasks: [], streak: 0, lastLogin: '', loginClaimed: false }, weekly: { week: 0, best: 0, claimed: [] },
-    records: {}, medals: {}, stats: { runs: 0, driftKm: 0, cones: 0, tandemSec: 0, totalScore: 0, maps: [] }, tutorialDone: false,
+    records: {}, medals: {}, stats: { runs: 0, driftKm: 0, cones: 0, tandemSec: 0, totalScore: 0, maps: [] }, race: { starts: 0, wins: {} }, tutorialDone: false,
   };
 }
 let P: Profile = load();
@@ -223,7 +238,7 @@ export function dailyCheck(): { loginReward: number; streak: number } | null {
   return res;
 }
 
-export interface RunRewards { medal?: { cls: CarClass; kind: 'score' | 'time'; value: number | null; medal: number; prev: number; reward: number; targets: [number, number, number] }; xp: number; money: number; levelUps: number; newLevel: number; missions: Mission[]; achievements: string[]; daily: DailyTask[]; weeklyTiers: number[]; record: boolean }
+export interface RunRewards { race?: RaceResult & { prize: number; bonus: number; win: number }; medal?: { cls: CarClass; kind: 'score' | 'time'; value: number | null; medal: number; prev: number; reward: number; targets: [number, number, number] }; xp: number; money: number; levelUps: number; newLevel: number; missions: Mission[]; achievements: string[]; daily: DailyTask[]; weeklyTiers: number[]; record: boolean }
 /** apply a finished run: XP, money, stars already recorded by the zone system, missions, tasks, records */
 export function finishRun(r: RunResult): RunRewards {
   const lvl0 = P.level;
@@ -241,6 +256,18 @@ export function finishRun(r: RunResult): RunRewards {
     slot.medal = Math.max(prev, c.medal);
     money += reward; xp += reward / 4;
     medal = { cls: c.cls, kind: c.kind, value: c.value, medal: c.medal, prev, reward, targets: c.targets };
+  }
+  // race / drift battle: prize by position and difficulty, a bonus for the first win of each course + level
+  let race: RunRewards['race'];
+  if (r.race) {
+    const c = r.race, win = winPrize(c.kind, c.difficulty, c.km, c.seconds);
+    const prize = placePrize(win, c.pos, c.finished);
+    let bonus = 0;
+    const R = (P.race ??= { starts: 0, wins: {} });
+    R.starts++;
+    if (c.finished && c.pos === 1) { const k = `${c.kind}:${c.map}:${c.difficulty}`; if (!R.wins[k]) bonus = firstWinBonus(win); R.wins[k] = (R.wins[k] ?? 0) + 1; }
+    money += prize + bonus; xp += (prize + bonus) / 3;
+    race = { ...c, prize, bonus, win };
   }
   xp = Math.round(xp);
   P.xp += xp; P.money += money; P.level = levelFromXp(P.xp);
@@ -278,7 +305,7 @@ export function finishRun(r: RunResult): RunRewards {
   }
   const achievements = checkAchievements(r);
   saveProfile();
-  return { medal, xp, money, levelUps: P.level - lvl0, newLevel: P.level, missions, achievements, daily, weeklyTiers, record };
+  return { race, medal, xp, money, levelUps: P.level - lvl0, newLevel: P.level, missions, achievements, daily, weeklyTiers, record };
 }
 export function claimDaily(t: DailyTask) { if (!t.done || t.claimed) return false; t.claimed = true; P.money += t.reward; saveProfile(); return true; }
 

@@ -214,4 +214,11 @@ export const TR_GAME: Record<string, string> = {
   'Sunset': 'Gün batımı',
   // length
   'Open area': 'Açık alan',
+  // race modes (HUD call-outs, achievements)
+  'LAP': 'TUR', 'DRIFT BATTLE': 'DRİFT YARIŞI', 'POSITION {0}': '{0}. SIRA', 'FINAL LAP': 'SON TUR', 'LAP {0}': 'TUR {0}',
+  'TIME UP': 'SÜRE DOLDU', 'FINISH': 'BİTİŞ', 'RACE OVER': 'YARIŞ BİTTİ',
+  'Checkered flag': 'Damalı bayrak', 'Win a race against the bots': 'Botlara karşı bir yarış kazan',
+  'Drift king': 'Drift kralı', 'Win a drift battle': 'Bir drift yarışı kazan',
+  'No mercy': 'Acımak yok', 'Win on Hard difficulty': 'Zor seviyede kazan',
+  'Bot hunter': 'Bot avcısı', '10 wins against the bots': 'Botlara karşı 10 galibiyet',
 };

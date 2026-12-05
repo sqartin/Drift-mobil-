@@ -561,3 +561,52 @@ high and too big, they cover the glass and I can't see ahead; make the windscree
 - Checked on all nine cars (detailed interior, plain kit, and the S15 / 180SX with their own model interiors).
   Unit tests 61/61, e2e and production-flow test without errors, leak check unchanged (+1 texture per race, known).
 - `tools/dragshot.cjs`: cockpit view + every phase of the drag from inside and outside, per car.
+
+## v1.26 — races against bots (race + drift battle), difficulty levels, prize money, new logo
+- **Two new game modes against three AI drivers**, on the six looped courses (Kuroyama, Usui, Hakuro night, Akagi,
+  Canyon, drift circuit - the open industrial area and the parking lot have no lap, their cards say so):
+  - **Race**: grid start two by two with the player on the last row, 3-2-1, 1 / 2 / 3 laps, first across the line
+    wins. When the last opponent is home the player still gets 30 s to finish (otherwise DNF).
+  - **Drift battle**: everyone drives for 60 / 90 / 120 s, the most drift points wins.
+  The mode switch on the course screen became one button that opens a sheet with all five modes; in the race
+  modes the bar gets "Bots: Easy / Medium / Hard" and "Laps" / "Time" buttons and shows the prize.
+- **Bots** (`src/game/race.ts`, `AiLeader` in `ai.ts` generalised to three styles: tandem leader, racer, drifter):
+  cars are picked from the five models nearest to the player's performance index and their engines are scaled
+  to `player PI x level` (0.95 / 1.0 / 1.04), so a race is close in any car and with any upgrades. The racer
+  plans its speed from the same corner-speed model as the braking assist, times its own pace (0.66 / 0.81 / 1.04),
+  keeps a lane, pulls out to pass and lifts instead of ramming. A rubber band (strong on Easy, nearly off on
+  Hard) keeps the field together. Lap times alone, S13: Kuroyama 118-130 / 103 / 90 s, Usui 116 / 102 / 90,
+  Hakuro 78 / 70 / 61, Akagi 142 / 124 / 105, Canyon 152 / 130 / 109, circuit 54 / 46 / 42 (Easy / Medium / Hard).
+- **Bot drift points are judged by a model, not by their physical slide** (`BotDriftJudge`): a path-following
+  driver is no drifter - scoring its real slip angle gave 5-10x less than a human and wild differences between
+  courses. The judge gives points for the corners the bot really drives, at the speed it really has there, with
+  the player's point rate and combo rules; angle, combo length and linking come from the level; a wall touch ends
+  the combo. 90 s on asphalt: about 3k / 7-8k / 13-16k (bronze / silver / gold medal pace is 3.6k / 8.4k / 15.6k).
+- **Prize money**: winning pays `500 + 350 x km` (race) or `500 + 9 x s` (battle), x1 / x1.6 / x2.4 by level;
+  2nd / 3rd / 4th get 50 / 25 / 10 %, giving up pays nothing. The first win per course, mode and level adds 50 %
+  once. Examples: Kuroyama 1 lap ¥1,350 / 2,150 / 3,200, 3 laps ¥3,000 / 4,850 / 7,250 (a good free drift run
+  pays ¥1,500-2,000). Win badges per level on the course cards; four new achievements.
+- HUD: position, lap / mode and clock under the score, a live leaderboard (gap in metres or points), the bots as
+  coloured dots on the minimap, call-outs for position changes, last lap, flag. Results: position, standings with
+  times / gaps / points, prize lines. No ghost in the race modes.
+- **AI bug found on the way**: `AiLeader.nearest()` moved its own search centre while searching, so the path index
+  could jump and a car drove off looking for a far point (also the tandem leader, rarely). Fixed. A car put back
+  on the road now picks a spot no other car stands on (two cars recovered into each other locked up).
+- **Rendering cost of the extra cars** (start grid, low tier: 289 draw calls alone, 743 with three bots at first):
+  - three car models (RX-7 FC / FD, R34) have transmissive lamp lenses: three.js then draws the whole opaque scene
+    a second time into a transmission buffer, every frame. Now plain alpha blending for every car (also when the
+    player drives one of them - that alone halves the frame's draw calls in those cars);
+  - an AI car's meshes that share a parent and a material are baked into one mesh (180SX: 90 meshes, 6 materials),
+    the baked geometry is shared by bots of the same model;
+  - the lite tiers put the three bots in two models; the bots' models are freed when the race is left.
+  Now 264 / 414 / 487 draw calls on the grid (perf / low / medium). Physics for four cars: 0.33 ms per frame on
+  the dev machine (0.10 alone).
+- **Logo**: a slanted KAZE wordmark (cut from polygons, no font needed) with speed lines, a red bar in the A, a
+  red swoosh and "DRIFT" - on the boot screen and the main menu; a "K over the red sun" app icon (launcher,
+  adaptive and round variants) and the Android launch screen (it was Capacitor's default). `tools/make-logo.cjs`
+  writes the SVGs, `make-icons.mjs` / `android-icons.mjs` render the PNGs.
+- Tests: 72 unit tests (11 new: lap tracker, sessions, prizes, bot specs, judge, rewards), `tools/racecal.cjs`
+  (bot calibration, physics only), `tools/raceshot.cjs` (menu -> grid -> race with an autopilot -> results, in
+  Turkish, phone size). e2e, production flow, translation check, black-screen check without errors; leak check
+  in race mode ends at the same texture / geometry counts as free roam.
+- Not measured on a phone: frame rate with four cars (only draw calls / triangles and CPU time here).

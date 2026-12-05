@@ -66,7 +66,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* ---------- boot / loading ---------- */
 #boot { position: fixed; inset: 0; z-index: 50; background: var(--ink); display: grid; place-items: center; transition: opacity .6s var(--ease); }
 #boot.hide { opacity: 0; pointer-events: none; }
-.logo { display: flex; align-items: baseline; gap: 14px; }
+.logo { display: flex; align-items: center; gap: 14px; }
+.logo .mark { height: 132px; }
+.logo .mark svg { display: block; height: 100%; width: auto; }
 .logo .word { font-size: 84px; font-weight: 800; font-style: italic; letter-spacing: -.01em; line-height: .9; }
 .logo .word span { color: var(--red); }
 .logo .kanji { font-size: 22px; letter-spacing: .35em; color: var(--bone-dim); writing-mode: vertical-rl; }
@@ -85,7 +87,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #menu .langpick { position: absolute; top: calc(58px + var(--safe-t)); right: calc(24px + var(--safe-r)); display: flex; z-index: 3; border: 1px solid var(--line-2); background: rgba(8,9,11,.6); }
 #menu .langpick button { font-family: var(--mono); font-size: 12px; letter-spacing: .12em; padding: 7px 12px; color: var(--bone-faint); min-width: 44px; }
 #menu .langpick button.on { color: var(--ink); background: var(--bone); }
-#menu .logo .word { font-size: clamp(54px, 9vh, 92px); }
+#menu .logo .mark { height: clamp(64px, 18vh, 128px); margin-left: -10px; }
 #menu .tag { margin: 6px 0 24px 2px; }
 #menu nav { display: flex; flex-direction: column; }
 #menu nav button {
@@ -294,7 +296,7 @@ input[type=color] { width: 44px; height: 32px; border: 1px solid var(--line-2); 
   #menu nav button { font-size: clamp(16px, 5.2vh, 21px); padding: 2px 0; }
   #menu nav button.primary { font-size: clamp(22px, 7.6vh, 30px); }
   #menu .tag { margin: 2px 0 8px 2px; }
-  #menu .logo .word { font-size: clamp(36px, 12vh, 52px); }
+  #menu .logo .mark { height: clamp(52px, 17vh, 76px); }
   /* the vertical 峠ドリフト is taller than the word: lay it flat beside it */
   #menu .logo .kanji { writing-mode: horizontal-tb; font-size: 13px; letter-spacing: .3em; }
   .dragtip, #cars .bottombar .eyebrow { display: none; }
@@ -444,3 +446,66 @@ input[type=color] { width: 44px; height: 32px; border: 1px solid var(--line-2); 
 @media (max-width: 900px) { #maps .bottombar [data-m=garage] { padding-left: 14px; padding-right: 14px; } }
 .mapcard .chinfo { flex: none; margin-top: 3px; font-size: 11px; line-height: 1.35; color: var(--bone); white-space: normal; overflow: visible; }
 .mapcard .chinfo .clsbadge { display: none; }
+
+/* ---------- race / drift battle against bots ---------- */
+/* HUD: position, lap and clock under the score; leaderboard left of the mini map */
+#hud .racebar { display: none; margin-top: 4px; gap: 12px; align-items: center; padding: 3px 14px 3px 6px; border-radius: 14px; background: rgba(10,12,16,.62); font-weight: 700; letter-spacing: .06em; font-size: 14px; }
+#hud .racebar.on { display: flex; }
+#hud .racebar .pos { color: var(--bone-dim); font-size: 14px; font-style: italic; }
+#hud .racebar .pos b { display: inline-block; min-width: 26px; padding: 0 7px; margin-right: 3px; border-radius: 9px; background: var(--bone); color: var(--ink); font-size: 20px; line-height: 1.2; text-align: center; }
+#hud .racebar .pos.p1 b { background: #ffb21a; }
+#hud .racebar .lap { color: var(--bone); font-size: 13px; }
+#hud .racebar .clock { font-size: 17px; min-width: 56px; }
+#hud .racebar .clock.low { color: #ff4a5a; }
+#hud .raceboard { display: none; position: absolute; top: calc(64px + var(--safe-t)); right: calc(150px + var(--safe-r)); width: 158px; flex-direction: column; gap: 2px; font-size: 12px; }
+#hud .raceboard.on { display: flex; }
+#hud .raceboard > div { display: flex; align-items: center; gap: 6px; padding: 2px 8px 2px 3px; background: rgba(10,12,16,.55); border-radius: 4px; color: var(--bone-dim); }
+#hud .raceboard i { font-style: normal; width: 16px; text-align: center; font-weight: 800; color: var(--bone-faint); }
+#hud .raceboard b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; letter-spacing: .03em; }
+#hud .raceboard span { font-family: var(--mono); font-size: 11px; }
+#hud .raceboard .me { background: rgba(255,178,26,.9); color: var(--ink); }
+#hud .raceboard .me i { color: var(--ink); }
+@media (max-height: 380px) { #hud .raceboard { right: calc(128px + var(--safe-r)); top: calc(58px + var(--safe-t)); } }
+@media (max-width: 700px) { #hud .raceboard { width: 128px; font-size: 11px; } }
+
+/* course select: mode button + sheet, bot level, race length */
+.modebtn { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 30px 6px 14px; min-height: 0; position: relative; text-align: left; }
+.modebtn .eyebrow { font-size: 9px; letter-spacing: .2em; }
+.modebtn b { font-size: 15px; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+.modebtn::after { content: ''; position: absolute; right: 12px; top: 50%; width: 7px; height: 7px; border-right: 2px solid var(--red); border-top: 2px solid var(--red); transform: translateY(-20%) rotate(-45deg); }
+.racebtn { white-space: nowrap; letter-spacing: .06em; }
+.racebtn b { color: var(--bone); }
+.chinfo .fw { color: #7fe08a; margin-left: 4px; }
+.modesheet { position: absolute; inset: 0; z-index: 6; display: none; place-items: center; background: rgba(4,5,7,.82); padding: calc(10px + var(--safe-t)) calc(20px + var(--safe-r)) calc(10px + var(--safe-b)) calc(20px + var(--safe-l)); }
+.modesheet.on { display: grid; }
+.modesheet .msbox { width: min(980px, 100%); }
+.modesheet .modeseg { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 12px; }
+.modesheet .modeseg button { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px 12px; min-height: 150px; text-align: left; background: var(--ink-2); border: 1px solid var(--line-2); color: var(--bone); transition: border-color .2s, transform .2s var(--ease); }
+.modesheet .modeseg button:active { transform: scale(.97); }
+.modesheet .modeseg button.on { border-color: var(--red); box-shadow: inset 3px 0 0 var(--red); }
+.modesheet .mi { font-size: 30px; line-height: 1; color: var(--red); font-family: var(--jp); font-weight: 700; }
+.modesheet .modeseg b { font-size: 17px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; line-height: 1.1; }
+.modesheet .md { font-size: 12px; line-height: 1.35; color: var(--bone-dim); }
+@media (max-height: 380px) { .modesheet .modeseg button { min-height: 120px; padding: 10px; } .modesheet .mi { font-size: 24px; } .modesheet .modeseg b { font-size: 15px; } }
+@media (max-width: 640px) { .modesheet .modeseg { grid-template-columns: repeat(2, 1fr); } .modesheet .modeseg button { min-height: 0; } .modesheet { overflow-y: auto; } }
+.mapcard.norace { opacity: .38; }
+.mapcard .rwins { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; font-family: var(--mono); font-size: 10px; letter-spacing: .08em; color: var(--bone-dim); text-transform: uppercase; }
+.mapcard .rwins i { font-style: normal; padding: 1px 5px; border: 1px solid var(--line-2); color: var(--bone-faint); }
+.mapcard .rwins i.got { border-color: var(--c); background: var(--c); color: #0b0c0f; font-weight: 700; }
+
+/* results: finishing order */
+.standings { display: flex; flex-direction: column; gap: 3px; margin-bottom: 12px; }
+.standings > div { display: flex; align-items: center; gap: 10px; padding: 5px 10px 5px 6px; background: var(--ink-2); border: 1px solid var(--line); font-size: 15px; }
+.standings i { font-style: italic; font-weight: 800; width: 22px; text-align: center; color: var(--bone-dim); }
+.standings b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: .04em; }
+.standings .car { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; color: var(--bone-faint); text-transform: uppercase; }
+.standings .tnum { font-family: var(--mono); font-size: 13px; min-width: 64px; text-align: right; }
+.standings .me { border-color: #ffb21a; background: rgba(255,178,26,.14); }
+.standings .me i { color: #ffb21a; }
+#maps .bottombar .chinfo { flex: 0 1 auto; display: flex; flex-direction: column; line-height: 1.35; }
+#maps .bottombar .chinfo .fw { margin-left: 0; font-size: 10px; overflow: hidden; text-overflow: ellipsis; }
+#maps .bottombar [data-m=go] { white-space: nowrap; flex: none; }
+.mapcard .rwins { flex-wrap: nowrap; }
+#results .big small { font-size: .42em; color: var(--bone-dim); margin-left: .08em; }
+/* narrow phones: the race bar has two more buttons - the garage is one tap away in the main menu */
+@media (max-width: 800px) { #maps .bottombar.racing [data-m=garage] { display: none; } }

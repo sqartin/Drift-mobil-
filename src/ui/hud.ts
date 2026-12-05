@@ -36,6 +36,7 @@ export class Hud {
       <div class="top">
         <div class="score-total">${t('Score')} <b class="tnum" data-q="score">0</b></div>
         <div class="chbar" data-q="chbar"><span class="cls" data-q="chcls"></span><span class="clock tnum" data-q="chclock"></span><span class="lap tnum" data-q="chlap"></span><span class="tg" data-q="chtg"></span></div>
+        <div class="racebar" data-q="racebar"><span class="pos tnum" data-q="rpos"></span><span class="lap tnum" data-q="rlap"></span><span class="clock tnum" data-q="rclock"></span></div>
         <div class="combo" data-q="combo"><span class="val tnum" data-q="comboVal">0</span><span class="mult" data-q="mult">×1.0</span></div>
         <div class="combo-timer"><i data-q="timer" style="transform:scaleX(0)"></i></div>
         <div class="zonebar" data-q="zonebar"><span class="zn" data-q="zn"></span><span class="zp tnum" data-q="zp"></span><span class="zs" data-q="zs"></span></div>
@@ -48,6 +49,7 @@ export class Hud {
         <g data-q="angleNeedle"><line x1="110" y1="8" x2="110" y2="26" stroke="#fff" stroke-width="3" stroke-linecap="round"/></g></svg>
         <div class="deg tnum" data-q="deg">0°</div>
       </div>
+      <div class="raceboard" data-q="rboard"></div>
       <div class="popups" data-q="popups"></div>
       <div class="countdown" data-q="cd"></div>
       <div class="dash">
@@ -100,7 +102,7 @@ export class Hud {
 
   // last written values: DOM/SVG writes trigger style recalculation, so only write on change
   private fT = 0;
-  private w = { zOn: false, zPts: -1, zN: -1, tOn: false, tTxt: '', fOn: false, tach: -1, red: false, redl: false, spd: -1, boost: -1, comboOn: false, timer: -1, angOn: false, ang: 999, deg: -1, chOn: false, chClock: '', chLap: '', chKey: '', cd: '' };
+  private w = { zOn: false, zPts: -1, zN: -1, tOn: false, tTxt: '', fOn: false, tach: -1, red: false, redl: false, spd: -1, boost: -1, comboOn: false, timer: -1, angOn: false, ang: 999, deg: -1, chOn: false, chClock: '', chLap: '', chKey: '', cd: '', rOn: false, rPos: '', rLap: '', rClock: '', rKey: '' };
   private cdT: any = 0;
   update(s: HudState, dt: number) {
     const q = this.q, w = this.w;
@@ -169,6 +171,25 @@ export class Hud {
       if (key !== w.chKey) {
         w.chKey = key;
         q.chtg.innerHTML = ch.targets.map((t, i) => `<i class="m${i + 1} ${ch.medal > i ? 'got' : ''}">${MEDAL_ICON[i + 1]} ${ch.kind === 'score' ? (t >= 1000 ? (t / 1000).toFixed(t % 1000 ? 1 : 0) + 'k' : t) : fmtTime(t)}</i>`).join('');
+      }
+    }
+    // race / drift battle: position, lap, clock and the leaderboard
+    const rc = s.race;
+    if (!rc) { if (w.rOn) { w.rOn = false; q.racebar.classList.remove('on'); q.rboard.classList.remove('on'); w.rKey = ''; } }
+    else {
+      if (!w.rOn) { w.rOn = true; q.racebar.classList.add('on'); q.rboard.classList.add('on'); }
+      const pos = rc.pos + '/' + rc.n;
+      if (pos !== w.rPos) { w.rPos = pos; q.rpos.innerHTML = `<b>${rc.pos}</b>/${rc.n}`; q.rpos.classList.toggle('p1', rc.pos === 1); }
+      const lap = rc.kind === 'race' ? t('LAP') + ' ' + rc.lap + '/' + rc.laps : t('DRIFT BATTLE');
+      if (lap !== w.rLap) { w.rLap = lap; q.rlap.textContent = lap; }
+      const cs = Math.ceil(rc.clock);
+      const clock = rc.kind === 'race' ? fmtTime(rc.clock) : `${Math.floor(cs / 60)}:${String(cs % 60).padStart(2, '0')}`;
+      if (clock !== w.rClock) { w.rClock = clock; q.rclock.textContent = clock; q.rclock.classList.toggle('low', rc.kind === 'battle' && rc.clock < 10 && !rc.over); }
+      let key = '';
+      for (const r of rc.rows) key += r.name + '|' + r.val + '|';
+      if (key !== w.rKey) {
+        w.rKey = key;
+        q.rboard.innerHTML = rc.rows.map((r, i) => `<div class="${r.me ? 'me' : ''}"><i>${i + 1}</i><b>${r.name.replace(/[<>&]/g, '')}</b><span class="tnum">${r.val}</span></div>`).join('');
       }
     }
     const td = s.tandem;

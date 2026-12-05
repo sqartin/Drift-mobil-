@@ -6,11 +6,13 @@ import { MAPS, MAP_TYPE_NAME } from '../world/maps';
 import { LAYOUTS } from '../world/maps/layouts';
 import { CLASSES, CLASS_COLOR, CarClass, challengeFor, classOf, perfIndex, MEDAL_ICON, MEDAL_NAME, fmtTime, Challenge } from '../game/challenge';
 import { RIM_FINISHES } from '../game/carView';
+import { DIFFICULTIES, DIFF_NAME, DIFF_COLOR, RACE_LAPS, BATTLE_SECONDS, OPPONENTS, isRaceMode, winPrize, firstWinBonus } from '../game/race';
 import { detectPreset } from '../render/presets';
 import { t as T, LANGS, Lang, num, dateStr, lang } from '../i18n';
 let _gpu: { level: string; gpu: string } | null = null;
 const gpuInfo = () => (_gpu ??= detectPreset());
 import { settings, updateSettings, QUALITY_PRESETS, Settings, QualityLevel } from '../settings';
+import logoSvg from './brand/logo.svg?raw';
 import envCredits from '../../public/env/credits.json';
 import audioCredits from '../../public/audio/credits.json';
 
@@ -73,7 +75,7 @@ export class Menus {
       <div class="vignette-l"></div><div class="vignette-b"></div>
       <div class="stamp kanji">峠</div>
       <div class="side">
-        <div class="logo"><div class="word">KAZE<span>.</span></div><div class="kanji">峠ドリフト</div></div>
+        <div class="logo"><div class="mark">${logoSvg}</div><div class="kanji">峠ドリフト</div></div>
         <div class="eyebrow tag">${T('Touge drift club')} · 走り屋</div>
         <nav>
           <button class="primary" data-go="maps"><span class="n">01</span>${T('Play')}<span class="kanji">走る</span></button>
@@ -266,16 +268,33 @@ export class Menus {
       <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Select Location')}<span class="kanji">コース</span></div><div class="spacer"></div><span class="chip" data-m="car"></span></div>
       <div class="grid" data-m="grid"></div>
       <div class="bottombar"><button class="btn ghost" data-m="garage">${T('Garage')}</button>
-        <div class="seg modeseg"><button data-mode="free">${T('Free run')}</button><button data-mode="challenge">${T('Medal challenge')}</button><button data-mode="tandem">${T('Tandem vs AI')}</button></div>
+        <button class="btn ghost modebtn" data-m="mode"><span class="eyebrow">${T('Mode')}</span><b data-m="modename"></b></button>
         <button class="btn ghost sm" data-m="ghost">${T('Ghost')}</button>
+        <button class="btn ghost sm racebtn" data-m="diff"></button>
+        <button class="btn ghost sm racebtn" data-m="len"></button>
         <div class="chinfo" data-m="chinfo"></div>
         <div class="spacer"></div><button class="btn red" data-m="go">${T('Start Run')}</button></div>
+      <div class="modesheet" data-m="sheet"><div class="msbox">
+        <div class="eyebrow">${T('Game mode')} · モード</div>
+        <div class="modeseg">${MODES.map((m) => `<button data-mode="${m.id}"><span class="mi">${m.icon}</span><b>${T(m.name)}</b><span class="md">${T(m.desc)}</span></button>`).join('')}</div>
+      </div></div>
     </div>`));
+    const sheet = el.querySelector('[data-m=sheet]') as HTMLElement;
+    el.querySelector('[data-m=mode]')!.addEventListener('click', () => { this.api.ui('click'); sheet.classList.add('on'); });
+    sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.classList.remove('on'); });
+    el.querySelector('[data-m=diff]')!.addEventListener('click', () => { this.api.ui('click'); const d = DIFFICULTIES; updateSettings({ raceDifficulty: d[(d.indexOf(settings().raceDifficulty) + 1) % d.length] }); this.renderMaps(); });
+    el.querySelector('[data-m=len]')!.addEventListener('click', () => { this.api.ui('click'); updateSettings({ raceLength: settings().raceLength % 3 + 1 }); this.renderMaps(); });
     el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.show(this.onlineMaps ? 'online' : 'menu'); });
     el.querySelector('[data-m=garage]')!.addEventListener('click', () => { this.api.ui('click'); this.returnTo = 'maps'; this.show('garage'); });
-    el.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => { this.api.ui('click'); updateSettings({ playMode: b.dataset.mode as any }); this.renderMaps(); }));
+    el.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => {
+      this.api.ui('click'); updateSettings({ playMode: b.dataset.mode as any }); sheet.classList.remove('on');
+      // the race modes need a looped course
+      if (isRaceMode(settings().playMode) && !LAYOUTS[this.selectedMap]) this.selectedMap = MAPS.find((m) => LAYOUTS[m.id])!.id;
+      this.renderMaps();
+    }));
     el.querySelector('[data-m=ghost]')!.addEventListener('click', () => { this.api.ui('click'); updateSettings({ showGhost: !settings().showGhost }); this.renderMaps(); });
     el.querySelector('[data-m=go]')!.addEventListener('click', () => {
+      if (!this.onlineMaps && isRaceMode(settings().playMode) && !LAYOUTS[this.selectedMap]) { this.api.ui('back'); return; }
       this.api.ui('confirm'); updateSettings({ map: this.selectedMap });
       if (this.onlineMaps && this.net?.connectedNow) this.api.playOnline(this.selectedMap);
       else this.api.play(this.selectedMap, settings().car);
@@ -283,35 +302,55 @@ export class Menus {
   }
   private renderMaps() {
     const el = this.screens.get('maps')!; const grid = el.querySelector('[data-m=grid]')!;
-    (el.querySelector('[data-m=go]') as HTMLElement).textContent = this.onlineMaps ? T('Start online run') : T('Start Run');
     const sm = settings();
+    const racing = !this.onlineMaps && isRaceMode(sm.playMode);
+    const kind = sm.playMode === 'battle' ? 'battle' : 'race';
+    const L = Math.max(1, Math.min(3, sm.raceLength));
+    (el.querySelector('[data-m=go]') as HTMLElement).textContent = this.onlineMaps ? T('Start online run') : racing ? (kind === 'race' ? T('Start race') : T('Start battle')) : T('Start Run');
     el.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === sm.playMode));
-    (el.querySelector('.modeseg') as HTMLElement).style.display = this.onlineMaps ? 'none' : '';
-    const gb = el.querySelector('[data-m=ghost]') as HTMLElement; gb.textContent = T('Ghost') + (sm.showGhost ? ' ✓' : ' ✗'); gb.style.display = this.onlineMaps ? 'none' : '';
+    (el.querySelector('[data-m=mode]') as HTMLElement).style.display = this.onlineMaps ? 'none' : '';
+    el.querySelector('[data-m=modename]')!.textContent = T(MODES.find((m) => m.id === sm.playMode)?.name ?? 'Free run');
+    if (this.onlineMaps) el.querySelector('[data-m=sheet]')!.classList.remove('on');
+    const gb = el.querySelector('[data-m=ghost]') as HTMLElement; gb.textContent = T('Ghost') + (sm.showGhost ? ' ✓' : ' ✗'); gb.style.display = this.onlineMaps || racing || sm.playMode === 'tandem' ? 'none' : '';
+    const db = el.querySelector('[data-m=diff]') as HTMLElement, lb = el.querySelector('[data-m=len]') as HTMLElement;
+    db.style.display = lb.style.display = racing ? '' : 'none';
+    el.querySelector('.bottombar')!.classList.toggle('racing', racing);
+    db.innerHTML = `${T('Bots')}: <b style="color:${DIFF_COLOR[sm.raceDifficulty]}">${T(DIFF_NAME[sm.raceDifficulty])}</b>`;
+    lb.innerHTML = kind === 'race' ? `${T('Laps')}: <b>${RACE_LAPS[L - 1]}</b>` : `${T('Time')}: <b>${BATTLE_SECONDS[L - 1]} s</b>`;
     const cls = carClassOf(settings().car);
     el.querySelector('[data-m=car]')!.innerHTML = `<i class="clsbadge" style="background:${CLASS_COLOR[cls]}">${cls}</i>${specById(settings().car).name}`;
     const selMap = MAPS.find((m) => m.id === this.selectedMap) ?? MAPS[0];
     const ch = challengeFor(selMap.id, cls);
     const ci = el.querySelector('[data-m=chinfo]') as HTMLElement;
     ci.style.display = 'none'; void ch;
+    // race modes: the prize for winning this course at this level (+ the one-time first win bonus)
+    const prizeOf = (id: string) => winPrize(kind, sm.raceDifficulty, RACE_LAPS[L - 1] * mapKm(id), BATTLE_SECONDS[L - 1]);
+    if (racing && LAYOUTS[selMap.id]) {
+      const w = prizeOf(selMap.id), first = !profile().race?.wins?.[`${kind}:${selMap.id}:${sm.raceDifficulty}`];
+      ci.style.display = '';
+      ci.innerHTML = `<span>🏆 <b>¥ ${fmt(w)}</b></span>${first ? `<span class="fw">+¥ ${fmt(firstWinBonus(w))} ${T('first win')}</span>` : ''}`;
+    }
     grid.innerHTML = '';
     for (const m of MAPS) {
       const best = settings().best[m.id];
       const md = profile().medals[m.id]?.[cls]?.medal ?? 0;
-      const card = h(`<button class="mapcard ${m.id === this.selectedMap ? 'sel' : ''}">
+      const noRace = racing && !LAYOUTS[m.id];
+      const won = DIFFICULTIES.map((d) => (profile().race?.wins?.[`${kind}:${m.id}:${d}`] ?? 0) > 0);
+      const card = h(`<button class="mapcard ${m.id === this.selectedMap ? 'sel' : ''} ${noRace ? 'norace' : ''}">
         <canvas width="300" height="400"></canvas><div class="shade"></div>
         <div class="jp kanji">${m.jp}</div>
         <div class="eyebrow">${T(m.time)}</div>
         <div class="nm">${T(m.name)}</div>
         <div class="meta"><span class="chip">${T(m.length)}</span><span class="chip">${T(m.subtitle.split('·')[0].trim())}</span></div>
-        ${sm.playMode === 'challenge' && !this.onlineMaps ? '' : `<div class="best">${best ? T('BEST') + ' ' + fmt(best) : T('NO RECORD')}</div>`}
-        <div class="mmedal">${md ? MEDAL_ICON[md] + ' ' + T(MEDAL_NAME[md]) : T('No medal')} · ${T('class')} ${cls}</div>
+        ${(sm.playMode === 'challenge' && !this.onlineMaps) || racing ? '' : `<div class="best">${best ? T('BEST') + ' ' + fmt(best) : T('NO RECORD')}</div>`}
+        ${racing ? (noRace ? `<div class="best">${T('No race on this course')}</div>` : `<div class="rwins" title="${T('Wins')}">🏁 ${DIFFICULTIES.map((d, i) => `<i class="${won[i] ? 'got' : ''}" style="--c:${DIFF_COLOR[d]}">${T(DIFF_NAME[d])}</i>`).join('')}</div><div class="chinfo">🏆 <b>¥ ${fmt(prizeOf(m.id))}</b> · ${OPPONENTS} ${T('opponents')}</div>`)
+          : `<div class="mmedal">${md ? MEDAL_ICON[md] + ' ' + T(MEDAL_NAME[md]) : T('No medal')} · ${T('class')} ${cls}</div>`}
         ${sm.playMode === 'challenge' && !this.onlineMaps ? `<div class="chinfo">${challengeText(challengeFor(m.id, cls)!, cls, true)}</div>` : ''}
         <div class="mstars">★ ${Object.values(profile().stars[m.id] ?? {}).reduce((a, b) => a + b, 0)} · ${T('missions')} ${(MAP_MISSIONS[m.id] ?? []).filter((x) => profile().missions[x.id]).length}/${(MAP_MISSIONS[m.id] ?? []).length}${LAYOUTS[m.id] ? '' : ' · ' + T('no AI tandem')}</div>
       </button>`);
       drawMapArt(card.querySelector('canvas')!, m.id);
-      card.addEventListener('click', () => { this.api.ui('click'); this.selectedMap = m.id; this.renderMaps(); });
-      card.addEventListener('dblclick', () => { updateSettings({ map: m.id }); this.api.play(m.id, settings().car); });
+      card.addEventListener('click', () => { if (noRace) { this.api.ui('back'); return; } this.api.ui('click'); this.selectedMap = m.id; this.renderMaps(); });
+      card.addEventListener('dblclick', () => { if (noRace) return; updateSettings({ map: m.id }); this.api.play(m.id, settings().car); });
       grid.appendChild(card);
     }
   }
@@ -660,6 +699,14 @@ export class Menus {
   showResults(stats: { score: number; best: number; maxAngle: number; distance: number; time: number }, newBest: boolean, rw?: RunRewards, ghostSaved = false) {
     const el = this.screens.get('results')!;
     const lines: string[] = [];
+    const rc = rw?.race;
+    if (rc) {
+      const place = !rc.finished ? T('Did not finish') : rc.pos === 1 ? T('WINNER!') : T('Position {0} of {1}', rc.pos, rc.racers);
+      lines.push(`<span class="rw lvl">${rc.pos === 1 && rc.finished ? '🏆' : '🏁'} ${place} · ${T(rc.kind === 'race' ? 'Race' : 'Drift battle')} · ${T(DIFF_NAME[rc.difficulty])}</span>`);
+      if (rc.prize) lines.push(`<span class="rw money">${T('Prize')} +¥ ${fmt(rc.prize)}</span>`);
+      else lines.push(`<span class="rw">${rc.finished ? T('No prize') : T('No prize - the race was not finished')}</span>`);
+      if (rc.bonus) lines.push(`<span class="rw money">${T('First win bonus')} +¥ ${fmt(rc.bonus)}</span>`);
+    }
     if (rw) {
       if (rw.medal) {
         const m = rw.medal, v = m.value === null ? (m.kind === 'time' ? 'DNF' : '—') : m.kind === 'time' ? fmtTime(m.value) : fmt(m.value);
@@ -673,13 +720,19 @@ export class Menus {
       for (const d of rw.daily) lines.push(`<span class="rw ok">✔ ${T('Daily: {0} - claim in Events', dailyText(d))}</span>`);
       for (const t of rw.weeklyTiers) lines.push(`<span class="rw ok">✔ ${T('Weekly challenge tier {0}', t + 1)}</span>`);
       for (const a of rw.achievements) lines.push(`<span class="rw ach">🏆 ${T(a)}</span>`);
-      if (rw.record) lines.push(`<span class="rw lvl">${T('NEW COURSE RECORD')}</span>`);
+      if (rw.record && rc?.kind !== 'race') lines.push(`<span class="rw lvl">${T('NEW COURSE RECORD')}</span>`);
       if (ghostSaved) lines.push(`<span class="rw">${T('Ghost saved - race it next time')}</span>`);
     }
     el.querySelector('[data-m=rewards]')!.innerHTML = lines.join('');
-    el.querySelector('[data-m=score]')!.textContent = fmt(stats.score);
-    el.querySelector('[data-m=nb]')!.textContent = newBest ? T('New personal best') : '';
-    el.querySelector('[data-m=rows]')!.innerHTML = this.statRows(stats);
+    // a race is about the position, everything else about the points
+    const raced = rc?.kind === 'race';
+    el.querySelector('[data-m=score]')!.innerHTML = raced ? (rc!.finished ? `${rc!.pos}<small>/${rc!.racers}</small>` : 'DNF') : fmt(stats.score);
+    el.querySelector('[data-m=nb]')!.textContent = raced ? (rc!.finished && rc!.pos === 1 ? T('WINNER!') : '') : newBest ? T('New personal best') : '';
+    // race: the finishing order (time / gap for a race, points for a drift battle) above the run's numbers
+    const board = rc ? `<div class="standings">${rc.standings.map((s) => `<div class="${s.player ? 'me' : ''}"><i>${s.pos}</i><b>${s.name.replace(/[<>&]/g, '')}</b><span class="car">${specById(s.car).name}</span><span class="tnum">${rc.kind === 'battle' ? fmt(s.score) : s.finish !== null ? fmtTime(s.finish) : s.player ? 'DNF' : (s.gapM >= 0 ? '+' : '−') + Math.abs(s.gapM) + ' m'}</span></div>`).join('')}</div>` : '';
+    el.querySelector('[data-m=rows]')!.innerHTML = board + this.statRows(stats);
+    el.querySelector('.eyebrow')!.textContent = (rc ? T(rc.kind === 'race' ? 'Race complete' : 'Battle complete') : T('Run complete')) + ' · 結果';
+    (el.querySelector('[data-a=again]') as HTMLElement).textContent = rc ? T('Race again') : T('Drive again');
     (el.querySelector('[data-a=menu]') as HTMLElement).textContent = this.afterResults() === 'online' ? T('Back to room') : T('Main menu');
     this.show('results');
   }
@@ -697,6 +750,21 @@ function hexToHsv(hex: string) {
   let h = 0;
   if (d > 0) h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
   return { h: h / 6, s: mx ? d / mx : 0, v: mx };
+}
+/** game modes of the course select */
+const MODES: { id: Settings['playMode']; icon: string; name: string; desc: string }[] = [
+  { id: 'free', icon: '∞', name: 'Free run', desc: 'Drift as long as you like, no clock' },
+  { id: 'challenge', icon: '★', name: 'Medal challenge', desc: 'Bronze, silver and gold targets for your class' },
+  { id: 'tandem', icon: '⇄', name: 'Tandem vs AI', desc: 'Chase the AI leader door to door' },
+  { id: 'race', icon: '⚑', name: 'Race', desc: 'Three opponents, first across the line wins' },
+  { id: 'battle', icon: '煙', name: 'Drift battle', desc: 'Three opponents, the most drift points wins' },
+];
+/** lap length of a looped course in km (from its layout) */
+const _km: Record<string, number> = {};
+function mapKm(id: string) {
+  if (_km[id] !== undefined) return _km[id];
+  const m = MAPS.find((x) => x.id === id), v = m ? parseFloat(m.length) : NaN;
+  return (_km[id] = isFinite(v) ? v : 2);
 }
 function carClassOf(id: string): CarClass { return classOf(perfIndex(tunedSpec(id))); }
 /** daily task label in the current language (the profile stores the English text) */

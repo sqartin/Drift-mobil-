@@ -2,7 +2,8 @@ import { ZoneSystem } from './zones';
 import { GhostRecorder, GhostCar, loadGhost } from './ghost';
 import { AiLeader } from './ai';
 import { profile, tunedSpec, recordStars, RunResult } from './profile';
-import { Challenge, CarClass, challengeFor, classOf, perfIndex, medalFor } from './challenge';
+import { Challenge, CarClass, challengeFor, classOf, perfIndex, medalFor, fmtTime } from './challenge';
+import { RaceSession, RaceResult, RaceKind, Difficulty, BOT_SKILL, BOT_SPREAD, BOT_NAMES, BOT_PAINTS, OPPONENTS, RACE_LAPS, BATTLE_SECONDS, LOOSE_PACE, BotDriftJudge, botSpec, isRaceMode } from './race';
 import type { ConeHitter } from '../world/cones';
 import { NetSession, CarSnapshot, PlayerInfo } from '../net/session';
 import { RemoteCar } from '../net/remoteCar';
@@ -13,7 +14,7 @@ import * as THREE from 'three';
 import { Renderer } from '../render/renderer';
 import { trackProgress, releaseAssets } from '../render/assets';
 import { Vehicle } from '../sim/vehicle';
-import { CarSpec } from '../sim/specs';
+import { CarSpec, CAR_SPECS, specById } from '../sim/specs';
 import { CarView } from './carView';
 import { CameraRig, CAMERA_MODES, CAMERA_LABELS } from './cameraRig';
 import { InputManager } from './input';
@@ -26,7 +27,7 @@ import { mapById } from '../world/maps';
 import { LodManager, impostorTargets } from '../world/scatter';
 
 import { settings, updateSettings } from '../settings';
-import { t } from '../i18n';
+import { t, num } from '../i18n';
 import { preset } from '../render/presets';
 import { liteWorldMaterials } from '../render/lite';
 import type { GameAudio, AudioFrame } from '../audio/GameAudio';
@@ -48,6 +49,8 @@ export interface HudState {
   friend: { name: string; score: number; combo: number; dist: number; ping: number; online: boolean } | null;
   /** start countdown: seconds left (car held on the line), 0 = racing */
   countdown: number;
+  /** race / drift battle against bots: position, lap, clock and the leaderboard (leader first) */
+  race: { kind: RaceKind; pos: number; n: number; lap: number; laps: number; clock: number; over: boolean; rows: { name: string; me: boolean; val: string }[] } | null;
 }
 
 /** lateral acceleration the braking assist / guide line plan corners with: the tyres give ~1.0 g on
@@ -78,14 +81,15 @@ export class Game {
   /** start countdown (s): the car waits on the line, the clocks, ghost and AI leader start on GO */
   countdown = 0;
   static readonly COUNTDOWN = 2;
+  static readonly RACE_COUNTDOWN = 3;
   /** score of a timed score challenge at the buzzer (driving on during the 1.2 s before results doesn't count) */
   private chScore = 0;
   running = false;
   private emitAcc = [0, 0, 0, 0];
-  private aiEmit = [0, 0, 0, 0];
+  private aiEmit = new Float32Array(16);
   private prevHandbrake = 0;
   private bovCooldown = 0;
-  readonly hud: HudState = { kmh: 0, rpm: 0, redline: 8000, limiter: 8200, gear: 1, boost: 0, turbo: false, angle: 0, score: 0, combo: 0, multiplier: 1, comboTimer: 0, drifting: false, bestCombo: 0, driftQuality: 0, fps: 60, autoShift: true, camera: 'chase', friend: null, zone: null, tandem: null, challenge: null, countdown: 0 };
+  readonly hud: HudState = { kmh: 0, rpm: 0, redline: 8000, limiter: 8200, gear: 1, boost: 0, turbo: false, angle: 0, score: 0, combo: 0, multiplier: 1, comboTimer: 0, drifting: false, bestCombo: 0, driftQuality: 0, fps: 60, autoShift: true, camera: 'chase', friend: null, zone: null, tandem: null, challenge: null, countdown: 0, race: null };
   onEvent: (e: DriftEvent) => void = () => {};
   private audioFrame: AudioFrame = { rpm: 0, throttle: 0, load: 0, boost: 0, limiter: false, speed: 0, slip: 0, surface: 'asphalt', shift: 0, bov: false, handbrake: false, impact: 0 };
   private lightsOn = false;
@@ -105,7 +109,21 @@ export class Game {
   // ---- career features ----
   mapId = '';
   /** chosen before load: 'tandem' adds the AI leader (courses with a road) */
-  mode: 'free' | 'tandem' | 'challenge' = 'free';
+  mode: 'free' | 'tandem' | 'challenge' | 'race' | 'battle' = 'free';
+  // ---- race / drift battle against bots (looped courses) ----
+  raceDifficulty: Difficulty = 'medium';
+  /** 1..3: laps of a race / length of a drift battle */
+  raceLength = 1;
+  race: RaceSession | null = null;
+  bots: AiLeader[] = [];
+  private botJudges: BotDriftJudge[] = [];
+  private botRec: number[] = [];
+  /** every AI car on the road (tandem leader or the race bots) */
+  private cars: AiLeader[] = [];
+  private traffic: Vehicle[] = [];
+  private raceIdx: number[] = []; private raceScores: number[] = [];
+  private raceHudT = 0; private racePos = 0; private raceLap = 0; private raceEnded = false;
+  private pathStep = 2;
   /** medal challenge for this course and the car's class (mode 'challenge') */
   challenge: Challenge | null = null;
   carClass: CarClass = 'D';
@@ -163,7 +181,8 @@ export class Game {
       if (gained > 0) z.best = e.stars;
       this.onEvent({ kind: e.stars > 0 ? 'banked' : 'lost', text: t('ZONE {0}', e.zone + 1) + (e.stars > 0 ? `  ${'★'.repeat(e.stars)}${'☆'.repeat(3 - e.stars)}` : '  ☆☆☆'), value: 0 } as DriftEvent);
     };
-    const gd = settings().showGhost ? loadGhost(mapId) : null;
+    const racing = isRaceMode(this.mode) && track.path.length > 0;
+    const gd = settings().showGhost && !racing ? loadGhost(mapId) : null;
     if (gd) { this.ghost = new GhostCar(gd); await this.ghost.load(); this.r.litEnv(this.ghost.view.root); this.r.scene.add(this.ghost.view.root); }
     if (this.mode === 'tandem' && track.path.length) {
       const owned = profile().owned.filter((c) => c !== carId);
@@ -173,7 +192,9 @@ export class Game {
       await this.ai.load();
       this.r.litEnv(this.ai.view.root);
       this.r.scene.add(this.ai.view.root);
+      this.cars = [this.ai];
     }
+    if (racing) await this.loadBots(carId);
     this.r.scene.add(this.smoke.points, this.skids.mesh, this.racingLine.mesh);
     this.lightsOn = track.env.headlights;
     this.audio?.setAmbience(track.env.ambience);
@@ -238,6 +259,62 @@ export class Game {
     this.hud.redline = this.spec.redline; this.hud.limiter = this.spec.limiter; this.hud.turbo = !!this.spec.turbo;
   }
 
+  /** race modes: three opponents in cars close to the player's, tuned to the difficulty level */
+  private async loadBots(carId: string) {
+    const track = this.track, sk = BOT_SKILL[this.raceDifficulty];
+    this.ensureCurv();
+    let len = 0; const path = track.path, n = path.length;
+    for (let i = 0; i < n; i++) len += Math.hypot(path[(i + 1) % n].x - path[i].x, path[(i + 1) % n].z - path[i].z);
+    this.pathStep = len / n;
+    const pi = perfIndex(this.spec);
+    // the cars nearest to the player's performance (not the same model), then a random pick of them
+    const pool = CAR_SPECS.filter((c) => c.id !== carId).sort((a, b) => Math.abs(perfIndex(a) - pi) - Math.abs(perfIndex(b) - pi)).slice(0, 5);
+    const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5), paints = BOT_PAINTS.slice().sort(() => Math.random() - 0.5);
+    const lanes = [-1.9, 1.9, 0];
+    const battle = this.mode === 'battle';
+    const loose = track.roadGrip < 0.9 ? LOOSE_PACE : 1;
+    // every extra car model costs ~15 shader programs, its textures and its geometry: the lite graphics tiers
+    // put the opponents in two models (different paint), the others give each its own
+    const models = preset(settings().quality).worldDetail === 0 ? 2 : OPPONENTS, picked: typeof pool = [];
+    for (let i = 0; i < OPPONENTS; i++) {
+      const base = i < models ? pool.splice(Math.floor(Math.random() * pool.length), 1)[0] ?? CAR_SPECS[i] : picked[i % models];
+      picked.push(base);
+      const bot = new AiLeader(base.id, paints[i], track, this.allowedSpeed, {
+        style: battle ? 'drift' : 'race', spec: botSpec(base, pi * sk.power * BOT_SPREAD[i]), pace: (battle ? sk.driftPace : sk.pace) * BOT_SPREAD[i] * loose, gas: sk.gas,
+        lane: lanes[i], driftTurn: sk.driftTurn, lights: false,
+      });
+      bot.name = names[i];
+      await bot.load();
+      this.r.litEnv(bot.view.root);
+      this.r.scene.add(bot.view.root);
+      this.bots.push(bot);
+      this.botJudges.push(new BotDriftJudge(sk));
+    }
+    this.cars = this.bots.slice();
+  }
+
+  /** grid start: the opponents line up two by two ahead of the player, a new race session starts */
+  private gridStart() {
+    const n = this.track.path.length;
+    this.distanceToRoad();
+    const kind = this.mode as RaceKind, L = Math.max(1, Math.min(3, Math.round(this.raceLength)));
+    const R = this.race = new RaceSession(kind, this.raceDifficulty, kind === 'race' ? RACE_LAPS[L - 1] : BATTLE_SECONDS[L - 1], n, this.pathStep);
+    R.add(settings().playerName, this.spec.id, true, 0);
+    const side = Math.min(2.4, this.track.roadHalfWidth * 0.4);
+    this.bots.forEach((b, i) => {
+      const ahead = 4 + i * 3; // path steps: ~8 m, 14 m, 20 m in front of the player
+      b.placeAt(this.pathIdx, ahead, i % 2 ? -side : side);
+      b.band = 1;
+      R.add(b.name, b.carId, false, ahead);
+      this.botJudges[i].reset(); this.botRec[i] = b.recoveries;
+    });
+    this.traffic = [this.vehicle, ...this.bots.map((b) => b.vehicle)];
+    this.raceIdx = this.traffic.map(() => 0); this.raceScores = this.traffic.map(() => 0);
+    this.raceHudT = 0; this.racePos = 0; this.raceLap = 1; this.raceEnded = false;
+    // drifting door to door with an opponent multiplies the points, like a tandem
+    this.scorer.proximityTargets = kind === 'battle' ? [{ label: 'TANDEM', distanceTo: (x, z) => { let d = Infinity; for (const b of this.bots) d = Math.min(d, Math.hypot(b.vehicle.position.x - x, b.vehicle.position.z - z)); return d - 2.2; } }] : [];
+  }
+
   restart() {
     const sp = this.track.spawn;
     if (this.spawnOffset) {
@@ -256,11 +333,12 @@ export class Game {
     this.chT = 0; this.lapProg = 0; this.lapIdx = -1; this.lapTime = null; this.chDone = false;
     if (this.ai) { this.distanceToRoad(); this.ai.placeAt(this.pathIdx, 9); }
     this.scorer.proximityTargets = this.ai ? [{ label: 'TANDEM', distanceTo: (x, z) => Math.hypot(this.ai!.vehicle.position.x - x, this.ai!.vehicle.position.z - z) - 2.2 }] : this.scorer.proximityTargets;
+    if (this.bots.length) this.gridStart();
     this.smoke.clear(); this.skids.clear();
     this.rig.reset();
     this.sessionTime = 0;
     this.input.clear();
-    this.countdown = Game.COUNTDOWN; this.lastCount = 0;
+    this.countdown = this.race ? Game.RACE_COUNTDOWN : Game.COUNTDOWN; this.lastCount = 0;
   }
   private lastCount = 0;
 
@@ -310,6 +388,7 @@ export class Game {
       // arcade braking assist: ease off / brake before corners the car can't take at this speed
       if (v.arcade > 0 && v.driftLatch <= 0 && this.track.path.length && settings().brakeAssist) this.brakeAssist(inp);
       if (this.ai && !holding) { this.distanceToRoad(); const n = this.track.path.length; const gap = ((this.ai.pathIndex - this.pathIdx + n) % n) * 2; this.ai.drive(dt, gap > n ? 0 : gap); }
+      if (this.race && !holding) this.driveBots(dt);
       this.acc += dt;
       let steps = 0;
       let shift: -1 | 0 | 1 = 0;
@@ -318,11 +397,19 @@ export class Game {
         // previous physics pose, for drawing the car between steps (render interpolation)
         this.prevPos.copy(v.position); this.prevQuat.copy(v.quaternion);
         v.step(DT, inp, this.track);
-        const ai = this.ai;
-        if (ai && !holding) {
-          ai.step(DT);
-          v.collideCar(ai.vehicle.position, ai.vehicle.quaternion, ai.half, ai.vehicle.velocity);
-          ai.vehicle.collideCar(v.position, v.quaternion, v.bodyHalf, v.velocity);
+        const cars = this.cars;
+        if (cars.length && !holding) {
+          for (let i = 0; i < cars.length; i++) {
+            const a = cars[i], av = a.vehicle;
+            a.step(DT);
+            v.collideCar(av.position, av.quaternion, a.half, av.velocity);
+            av.collideCar(v.position, v.quaternion, v.bodyHalf, v.velocity);
+            for (let j = 0; j < i; j++) {
+              const b = cars[j], bv = b.vehicle;
+              av.collideCar(bv.position, bv.quaternion, b.half, bv.velocity);
+              bv.collideCar(av.position, av.quaternion, a.half, av.velocity);
+            }
+          }
         }
         const rc = this.remote;
         if (rc && rc.visible) v.collideCar(rc.position, rc.quaternion, this.remoteHalf, rc.velocity);
@@ -356,10 +443,10 @@ export class Game {
       // no shadow map this frame: the cars stand on a blob shadow instead
       const blob = !this.r.shadowsActive;
       this.view.blob.visible = blob;
-      if (this.ai) this.ai.view.blob.visible = blob;
+      for (const c of this.cars) c.view.blob.visible = blob;
       if (this.remote) this.remote.view.blob.visible = blob && this.remote.visible;
       this.view.sync(v, this.renderPos, this.renderQuat, dt);
-      this.ai?.sync(alpha, dt);
+      for (const c of this.cars) c.sync(alpha, dt);
       if (!holding) { this.ghost?.update(dt); this.ghostRec.update(dt, this.renderPos, this.renderQuat); }
       this.view.setLights(this.lightsOn, inp.brake > 0.1 && v.gear !== -1 ? 1 : 0);
       this.updateFx(dt);
@@ -382,6 +469,7 @@ export class Game {
         this.hud.tandem = { dist: Math.round(d), sec: Math.round(this.tandemSec) };
       } else this.hud.tandem = null;
       if (!holding) this.updateChallenge(dt);
+      this.updateRace(dt, holding);
       this.updateOnline(dt, inp.brake);
       this.updateCones(dt);
       for (const e of this.scorer.events) this.onEvent(e);
@@ -585,6 +673,86 @@ export class Game {
   }
   private finishChallenge() { this.chDone = true; setTimeout(() => this.onChallengeEnd(), 1200); }
 
+  // ---------------- race / drift battle ----------------
+  /** opponents' driver input for this frame: pace with a rubber band around the player */
+  private driveBots(dt: number) {
+    const R = this.race!, sk = BOT_SKILL[R.difficulty], me = R.racers[0].tracker.prog;
+    for (let i = 0; i < this.bots.length; i++) {
+      const b = this.bots[i];
+      if (R.kind === 'race') {
+        // metres ahead (+) / behind (-) of the player: ease off when far ahead, push when far behind
+        const gap = (R.racers[i + 1].tracker.prog - me) * this.pathStep;
+        const k = Math.max(0, Math.min(1, (Math.abs(gap) - 30) / 150)) * sk.catchUp;
+        b.band = gap > 0 ? 1 - 0.14 * k : 1 + 0.07 * k;
+        if (R.racers[i + 1].finish !== null) b.band = 0.6; // cool-down lap
+      }
+      b.drive(dt, 0, this.traffic);
+    }
+  }
+
+  private updateRace(dt: number, holding: boolean) {
+    const R = this.race;
+    if (!R) { this.hud.race = null; return; }
+    const battle = R.kind === 'battle';
+    if (!holding && !R.over) {
+      this.distanceToRoad();
+      this.raceIdx[0] = this.pathIdx; this.raceScores[0] = this.scorer.total + this.scorer.comboValue;
+      for (let i = 0; i < this.bots.length; i++) {
+        const b = this.bots[i], j = this.botJudges[i];
+        this.raceIdx[i + 1] = b.pathIndex;
+        if (battle) {
+          const bv = b.vehicle, crashed = b.recoveries !== this.botRec[i] || (bv.wallContact && bv.lastImpact > 2.5);
+          this.botRec[i] = b.recoveries; bv.lastImpact = 0;
+          j.update(dt, Math.hypot(bv.velocity.x, bv.velocity.z) * 3.6, 1 / Math.max(1e-4, this.curv![b.pathIndex]), crashed);
+          this.raceScores[i + 1] = j.score;
+        }
+      }
+      R.update(dt, this.raceIdx, this.raceScores);
+      const pos = R.playerPos(), lap = R.lapOf(R.racers[0]);
+      // call-outs: place gained / lost, last lap, flag
+      if (pos !== this.racePos) {
+        if (this.racePos && !R.over && R.time > 3) this.onEvent({ kind: pos < this.racePos ? 'banked' : 'lost', text: t('POSITION {0}', pos) } as DriftEvent);
+        this.racePos = pos;
+      }
+      if (lap !== this.raceLap) { this.raceLap = lap; if (!R.over) this.onEvent({ kind: 'tier', text: lap === R.length ? t('FINAL LAP') : t('LAP {0}', lap) + ' / ' + R.length }); }
+      if (R.over && !this.raceEnded) {
+        this.raceEnded = true;
+        if (battle) { this.scorer.finalize(); R.racers[0].score = this.scorer.total; this.botJudges.forEach((j, i) => { j.finalize(); R.racers[i + 1].score = j.total; }); }
+        const p = R.playerPos();
+        this.onEvent({ kind: p === 1 ? 'banked' : 'tier', text: (battle ? t('TIME UP') : R.racers[0].finish !== null ? t('FINISH') : t('RACE OVER')) + '  ·  ' + t('POSITION {0}', p) } as DriftEvent);
+        this.audio?.ui('confirm');
+        setTimeout(() => this.onChallengeEnd(), 1800);
+      }
+    }
+    // HUD: position / lap / clock every frame, the board 4 times a second
+    const h = this.hud.race ?? (this.hud.race = { kind: R.kind, pos: 1, n: R.racers.length, lap: 1, laps: R.length, clock: 0, over: false, rows: R.racers.map(() => ({ name: '', me: false, val: '' })) });
+    h.kind = R.kind; h.n = R.racers.length; h.laps = R.length; h.clock = R.clock; h.over = R.over;
+    this.raceHudT -= dt;
+    if (this.raceHudT <= 0 || R.over) {
+      this.raceHudT = 0.25;
+      const st = R.standings();
+      h.pos = R.playerPos(); h.lap = R.lapOf(R.racers[0]);
+      for (let i = 0; i < st.length; i++) {
+        const s = st[i], row = h.rows[i];
+        row.name = s.name; row.me = s.player;
+        row.val = battle ? num(s.score) : s.finish !== null ? fmtTime(s.finish) : s.player ? '' : (s.gapM > 0 ? '+' : '−') + Math.abs(s.gapM) + ' m';
+      }
+    }
+  }
+
+  /** race outcome for the results / prize money */
+  raceResult(): RaceResult | undefined {
+    const R = this.race;
+    if (!R) return undefined;
+    return {
+      kind: R.kind, difficulty: R.difficulty, map: this.mapId, pos: R.over ? R.playerPos() : R.racers.length, racers: R.racers.length, finished: R.over,
+      km: R.kind === 'race' ? R.length * this.lapKm() : 0, seconds: R.kind === 'battle' ? R.length : 0, time: R.time, standings: R.standings(),
+    };
+  }
+
+  /** lap length for the prize: the course's listed length (what the course select shows), else measured */
+  private lapKm() { const v = parseFloat(mapById(this.mapId).length); return isFinite(v) ? v : this.track.path.length * this.pathStep / 1000; }
+
   /** challenge outcome for the results / profile */
   challengeResult() {
     const c = this.challenge;
@@ -600,11 +768,11 @@ export class Game {
       map: this.mapId, car: this.spec.id, score: sc.total, bestCombo: sc.bestCombo, maxAngle: sc.maxAngle, driftKm: sc.driftDistance / 1000,
       time: this.sessionTime, stars: this.zones ? this.zones.runStars.slice() : [], conesHit: (this.track.cones?.hits ?? 0) - this.conesAtStart,
       tandemSec: this.tandemSec, transitions: this.transitions, zonesDone: this.zones ? this.zones.runStars.filter((x) => x > 0).length : 0, quit,
-      challenge: this.challengeResult(),
+      challenge: this.challengeResult(), race: this.raceResult(),
     };
   }
   /** keep this run as the course ghost when it is the best */
-  saveGhost(paint: string) { return this.ghostRec.saveIfBest(this.mapId, this.spec.id, paint, this.scorer.total); }
+  saveGhost(paint: string) { return this.race ? false : this.ghostRec.saveIfBest(this.mapId, this.spec.id, paint, this.scorer.total); }
 
   /** network only (while paused) */
   netTick(dt: number) { this.updateOnline(dt, 0); }
@@ -683,16 +851,17 @@ export class Game {
         else this.smoke.emit(p.x + jx, p.y + 0.2, p.z + jz, vx, 0.4 + Math.random() * 0.5, vz, 0.8 + intensity * 0.5, 1.2 + intensity, 0.28 * intensity + 0.06, 0.55, 0.47, 0.36);
       }
     }
-    // AI leader's tyre smoke
-    const ai = this.ai;
-    if (ai) for (let i = 2; i < 4; i++) {
+    // AI cars' tyre smoke (the leader / the race opponents share the particle budget)
+    const share = this.cars.length > 1 ? 0.6 : 1;
+    for (let c = 0; c < this.cars.length; c++) for (let i = 2; i < 4; i++) {
+      const ai = this.cars[c], e = c * 4 + i;
       const w = ai.vehicle.wheels[i];
       if (!w.contact) continue;
       const it = Math.max(0, Math.min(1, (w.slideAmount - 3.5) / 9));
       if (it <= 0) continue;
-      this.aiEmit[i] += 70 * it * this.particleRate * dt;
-      while (this.aiEmit[i] >= 1) {
-        this.aiEmit[i] -= 1; const p = w.contactPoint;
+      this.aiEmit[e] += 70 * it * this.particleRate * share * dt;
+      while (this.aiEmit[e] >= 1) {
+        this.aiEmit[e] -= 1; const p = w.contactPoint;
         this.smoke.emit(p.x + (Math.random() - 0.5) * 0.3, p.y + 0.25, p.z + (Math.random() - 0.5) * 0.3, ai.vehicle.velocity.x * 0.25 + (Math.random() - 0.5) * 1.2, 0.6 + Math.random() * 0.6, ai.vehicle.velocity.z * 0.25 + (Math.random() - 0.5) * 1.2, 0.8 + it * 0.7, 1.4 + it * 1.8, 0.24 * it + 0.06, 0.92, 0.92, 0.93);
       }
     }
@@ -703,6 +872,12 @@ export class Game {
   dispose() {
     this.remote?.dispose(this.r.scene); this.remote = null;
     this.zones?.dispose(); this.zones = null; this.ghost?.dispose(); this.ghost = null; this.ai?.dispose(); this.ai = null;
+    // the opponents' car models are only needed during the race: free them (not the player's / the menu's car)
+    const botModels = new Set(this.bots.map((b) => b.spec.model));
+    botModels.delete(this.spec?.model); botModels.delete(specById(settings().car).model);
+    for (const b of this.bots) b.dispose();
+    if (botModels.size) releaseAssets('cars/', (url) => !botModels.has(url));
+    this.bots = []; this.cars = []; this.traffic = []; this.race = null;
     this.r.scene.remove(this.smoke.points, this.skids.mesh, this.racingLine.mesh);
     this.racingLine.dispose();
     this.smoke.points.geometry.dispose(); (this.smoke.material.uniforms.uTex.value as THREE.Texture).dispose(); this.smoke.material.dispose();

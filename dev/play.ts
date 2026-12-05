@@ -15,6 +15,11 @@ if (q.get('cam')) updateSettings({ camera: q.get('cam') as any });
 const r = new Renderer(document.getElementById('c')!);
 const input = new InputManager();
 const game = new Game(r, input, null);
+// ?mode=race|battle|tandem|challenge&diff=easy|medium|hard&len=1..3
+if (q.get('mode')) game.mode = q.get('mode') as any;
+if (q.get('diff')) game.raceDifficulty = q.get('diff') as any;
+if (q.get('len')) game.raceLength = +q.get('len')!;
+(window as any).raceMod = await import('../src/game/race');
 const info = document.getElementById('info')!;
 (window as any).game = game;
 const t0 = performance.now();

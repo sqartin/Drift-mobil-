@@ -156,4 +156,17 @@ export const TR: Record<string, string> = {
   'NEW COURSE RECORD': 'YENİ PARKUR REKORU',
   'Ghost saved - race it next time': 'Hayalet kaydedildi - bir dahaki sefere onunla yarış',
   'New personal best': 'Yeni kişisel rekor',
+  // race modes (course select, results)
+  'Mode': 'Mod', 'Game mode': 'Oyun modu', 'Race': 'Yarış', 'Drift battle': 'Drift yarışı',
+  'Drift as long as you like, no clock': 'İstediğin kadar drift yap, süre yok',
+  'Bronze, silver and gold targets for your class': 'Sınıfına göre bronz, gümüş ve altın hedefler',
+  'Chase the AI leader door to door': 'Yapay zekâ liderini kapı kapıya takip et',
+  'Three opponents, first across the line wins': 'Üç rakip, çizgiyi ilk geçen kazanır',
+  'Three opponents, the most drift points wins': 'Üç rakip, en çok drift puanını toplayan kazanır',
+  'Start race': 'Yarışı başlat', 'Start battle': 'Yarışı başlat',
+  'Bots': 'Botlar', 'Easy': 'Kolay', 'Hard': 'Zor', 'Laps': 'Tur',
+  'first win': 'ilk galibiyet', 'Wins': 'Galibiyet', 'opponents': 'rakip', 'No race on this course': 'Bu pistte yarış yok',
+  'Did not finish': 'Bitirilemedi', 'WINNER!': 'KAZANDIN!', 'Position {0} of {1}': '{1} araçta {0}. sıra',
+  'Prize': 'Ödül', 'No prize': 'Ödül yok', 'No prize - the race was not finished': 'Ödül yok - yarış bitirilmedi',
+  'First win bonus': 'İlk galibiyet bonusu', 'Race complete': 'Yarış bitti', 'Battle complete': 'Drift yarışı bitti', 'Race again': 'Tekrar yarış',
 };
