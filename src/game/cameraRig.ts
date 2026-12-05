@@ -17,7 +17,7 @@ import * as THREE from 'three';
 import type { CameraMode, Settings } from '../settings';
 import { settings } from '../settings';
 import type { Vehicle } from '../sim/vehicle';
-import { eyePosition } from './cockpit';
+import { eyePosition, CAM_LEAN } from './cockpit';
 
 export const CAMERA_MODES: CameraMode[] = ['chase', 'close', 'far', 'hood', 'cockpit', 'cinematic'];
 export const CAMERA_LABELS: Record<CameraMode, string> = { chase: 'Chase', close: 'Close chase', far: 'Far chase', hood: 'Hood', cockpit: 'Cockpit', cinematic: 'Cinematic' };
@@ -267,6 +267,7 @@ export class CameraRig {
       this.lagQuat.slerp(carQuat, k);
       const local = m === 'hood' ? _local.set(0, size.y * 0.82, size.z * 0.3) : eyePosition(size, _local);
       if (m === 'cockpit') {
+        local.z += CAM_LEAN;
         // head moves a little with lateral / longitudinal g (subtle), clamped
         const lat = v.yawRate * spd;
         local.x += this.headX.step(Math.max(-0.035, Math.min(0.035, -lat * 0.004)), 0.15, dt);

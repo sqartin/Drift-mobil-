@@ -534,3 +534,30 @@ Previewed to the player first (contact sheets from `tools/interiorshots.cjs`), t
   the real app). Dev harness: `?gov=1`, `?tweak={...}`, `?set={...}`.
 - Known: one GL texture per race is still not freed (same as v1.23).
 
+
+## v1.25 — the driver takes a drag, gauges out of the windscreen, bigger windscreen
+(player: "bring the cigarette to the mouth now and then and draw on it; the speed gauges in the car are far too
+high and too big, they cover the glass and I can't see ahead; make the windscreen a bit bigger")
+- **Taking a drag** (`src/game/driverArms.ts`): every 9-17 s (the first one 5 s into a run) the left hand leaves
+  the window sill, comes in through the window to the mouth, the driver draws on the cigarette for about a second
+  - the ember flares to 2.5x and swells, the smoke off the tip nearly stops - then the hand goes back out to the
+  sill and a soft plume is breathed out (it hangs in front of the driver when standing, the open window pulls it
+  out and back at speed). The forearm and hand turn as one piece about the elbow, so the pose is one rotation plus
+  an elbow position: the cigarette axis (filter at the lips, burning end away from the face) fixes the rotation up
+  to a roll, and the roll is searched once at build time so the elbow lands below and door-side of the mouth at
+  the upper arm's length from the shoulder. The elbow lifts over the sill on the way. Seen from every camera.
+- **Gauges no longer stand in the windscreen.** The pod that stood on top of the dash (it reached almost up to the
+  horizon, right in front of the driver) is gone. The dashboard (`dashGeometry` in `cockpitParts.ts`, shared by the
+  detailed interiors and the plain kit) now has a recessed instrument bay in front of the driver under a small hood,
+  and the cluster sits in it at 72 % of its old size, leaning back to face the eye. It is read through the upper half
+  of the steering wheel, like in a real car. For that the steering column now rises towards the driver (the rim top
+  leans away; it used to lean towards the driver, which put the column in front of where the dials are now).
+- **Bigger windscreen.** The dash top is 3 cm lower, and the cockpit camera sits 7 cm ahead of the seat reference
+  (`CAM_LEAN`: the driver leans in), so the roof header and the pillars move out towards the edges. Measured on the
+  AE86 at 915x412: the clear glass went from 132 px tall with the pod cutting 40 px out of its middle to 160 px
+  with nothing in it, and the bonnet is in view.
+- The right hand rests a little higher on the rim (just before 2 o'clock) and, turning right, follows the wheel
+  down to half past two only before it slides: the lower half of the wheel is below the view now.
+- Checked on all nine cars (detailed interior, plain kit, and the S15 / 180SX with their own model interiors).
+  Unit tests 61/61, e2e and production-flow test without errors, leak check unchanged (+1 texture per race, known).
+- `tools/dragshot.cjs`: cockpit view + every phase of the drag from inside and outside, per car.

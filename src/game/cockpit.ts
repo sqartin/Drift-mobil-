@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { Vehicle } from '../sim/vehicle';
 import { splitGeometry } from './carView';
-import { buildSteeringWheel, Cluster, wheelRim } from './cockpitParts';
+import { buildSteeringWheel, Cluster, wheelRim, DASH, dashGeometry } from './cockpitParts';
 import { DriverArms } from './driverArms';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -30,6 +30,10 @@ export function eyePosition(size: THREE.Vector3, out: THREE.Vector3, id = '') {
   const e = PROFILES[id]?.eye;
   return e ? out.set(e[0], e[1], e[2]) : out.set(0.36, size.y * 0.82, -0.3);
 }
+
+/** the cockpit camera sits a little ahead of the seat reference (the driver leans in), which opens up the
+ *  windscreen: the roof header and the pillars move out towards the edges of the view */
+export const CAM_LEAN = 0.07;
 
 /** steering wheel turns per road-wheel angle (quick drift rack, ~1.3 turns lock to lock at 55 deg) */
 const STEER_RATIO = 7.5;
@@ -60,47 +64,38 @@ export class Cockpit {
     const column = new THREE.Mesh(columnGeo, dashMat); column.position.z = -0.17;
     const wheelMount = new THREE.Group();
     wheelMount.add(this.wheel, column, shroud);
-    // ~0.45 m ahead of the eye, 0.3 m below, tilted toward the driver
+    // ~0.45 m ahead of the eye, 0.3 m below; the column rises towards the driver (rim top leans away), so
+    // the upper half of the wheel frames the gauges
     const wp = this.prof.wheel;
-    if (wp) wheelMount.position.set(wp[0], wp[1], wp[2]); else wheelMount.position.set(eye.x, eye.y - 0.3, eye.z + 0.46);
-    wheelMount.rotation.x = -0.32;
+    if (wp) wheelMount.position.set(wp[0], wp[1], wp[2]); else wheelMount.position.set(eye.x, eye.y - 0.315, eye.z + 0.49);
+    wheelMount.rotation.x = 0.32;
     wheelMount.rotation.y = Math.PI; // rim faces back toward the driver
     this.disposables.push(columnGeo);
 
-    // dashboard top: a dark shelf spanning the cabin with a binnacle over the gauges
-    const dashGeo = new THREE.BoxGeometry(size.x * 0.86, 0.06, 0.42);
-    const dash = new THREE.Mesh(dashGeo, dashMat);
-    dash.position.set(0, eye.y - 0.23, eye.z + 0.78);
-    // gauge pod with a visor, the cluster sits in front of it above the dash line
-    const binnacle = new THREE.Group();
-    const podGeo = new RoundedBoxGeometry(0.37, 0.2, 0.1, 2, 0.03), visorGeo = new RoundedBoxGeometry(0.39, 0.014, 0.13, 2, 0.006);
-    const pod = new THREE.Mesh(podGeo, dashMat); pod.position.set(eye.x, eye.y - 0.14, eye.z + 0.79);
-    const visor = new THREE.Mesh(visorGeo, dashMat); visor.position.set(eye.x, eye.y - 0.042, eye.z + 0.74); visor.rotation.x = 0.12;
-    binnacle.add(pod, visor);
-    this.disposables.push(dashGeo, podGeo, visorGeo);
-
-    // gauges modelled on the car's own cluster (unlit dials so they read at night too)
+    // gauges modelled on the car's own cluster (unlit dials so they read at night too): small, in the bay
+    // under the dash top - nothing stands in the windscreen
     const cl = new Cluster(id, redline, limiter); this.clusterObj = cl; this.disposables.push(cl);
     const cluster = cl.group;
-    cluster.position.set(eye.x, eye.y - 0.135, eye.z + 0.725);
-    cluster.rotation.set(-0.12, Math.PI, 0); // face the driver
+    cluster.position.set(eye.x, eye.y + DASH.gaugeY, eye.z + DASH.gaugeZ);
+    cluster.rotation.set(DASH.gaugeTilt, Math.PI, 0); // face the driver's eye
+    cluster.scale.setScalar(DASH.gaugeScale);
 
     this.group.add(wheelMount);
-    if (hasInterior) { cluster.position.set(eye.x, eye.y - 0.135, eye.z + 0.725); this.group.add(cluster); } // the interior's dash hoods the gauges
+    if (hasInterior) this.group.add(cluster); // the procedural interior brings the dashboard
     else if (this.prof.kit !== false) {
-      this.group.add(dash, binnacle, cluster);
-      // shell-only models: close the cabin below the window line (lower dash, door cards) so the inside of the
-      // body panels, the wheel arches and the tyres don't show from the seat
+      // shell-only models without the detailed interior: the same dashboard, and the cabin closed below the
+      // window line (bulkhead, door cards) so the inside of the body panels and the tyres don't show
+      const floor = 0.12, halfIn = size.x / 2 - 0.2, belt = eye.y + DASH.top, backZ = eye.z + DASH.faceZ + 0.15;
+      const dashGeo = dashGeometry(eye, halfIn, floor);
+      const dash = new THREE.Mesh(dashGeo, dashMat);
       const trim = new THREE.MeshStandardMaterial({ color: 0x232428, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
-      const belt = eye.y - 0.23, floor = 0.12, dashZ = eye.z + 0.57;
-      const faceGeo = new THREE.PlaneGeometry(size.x * 0.86, belt - floor);
-      const face = new THREE.Mesh(faceGeo, dashMat); face.position.set(0, (belt + floor) / 2, dashZ);
-      const doorLen = dashZ - (eye.z - 0.95);
+      const faceGeo = new THREE.PlaneGeometry(halfIn * 2, belt - 0.3 - floor);
+      const face = new THREE.Mesh(faceGeo, dashMat); face.position.set(0, (belt - 0.3 + floor) / 2, backZ);
+      const doorLen = backZ - (eye.z - 0.95);
       const doorGeo = new THREE.PlaneGeometry(doorLen, belt - 0.02 - floor); doorGeo.rotateY(Math.PI / 2);
-      const halfIn = size.x / 2 - 0.2;
-      for (const sx of [1, -1]) { const d = new THREE.Mesh(doorGeo, trim); d.position.set(sx * halfIn, (belt - 0.02 + floor) / 2, dashZ - doorLen / 2); this.group.add(d); }
-      this.group.add(face);
-      this.disposables.push(trim, faceGeo, doorGeo);
+      for (const sx of [1, -1]) { const d = new THREE.Mesh(doorGeo, trim); d.position.set(sx * halfIn, (belt - 0.02 + floor) / 2, backZ - doorLen / 2); this.group.add(d); }
+      this.group.add(dash, face, cluster);
+      this.disposables.push(trim, dashGeo, faceGeo, doorGeo);
       (dashMat as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
     }
     // the driver's arms: right hand on the wheel, left arm out of the window

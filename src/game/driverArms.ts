@@ -1,13 +1,19 @@
 // The driver's arms: the right hand holds the steering wheel (follows it as it turns, sliding along the rim
 // past ~100 deg like a palm on the wheel) and the left arm rests on the open window sill, forearm lying
-// outside the car along the door with a lit cigarette between the fingers. The right arm belongs to the
-// cockpit view; the left arm (`outside`) is on the car in every camera. Cheap tapered cylinders + spheres
-// (2-bone IK for the right arm); car-local frame: +X left, +Y up, +Z forward.
+// outside the car along the door with a lit cigarette between the fingers. Every so often the driver takes
+// a drag: the hand comes in through the window to the mouth, the ember flares, the hand goes back to the
+// sill and the smoke is breathed out. The right arm belongs to the cockpit view; the left arm (`outside`)
+// is on the car in every camera. Cheap tapered cylinders + spheres (2-bone IK for the right arm);
+// car-local frame: +X left, +Y up, +Z forward.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
+const _q = new THREE.Quaternion(), _e = new THREE.Euler();
+const smooth = (x: number) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
+/** the drag: hand up to the mouth, hold while drawing, hand back down; the smoke is breathed out after it */
+const DRAG_UP = 0.62, DRAG_HOLD = 1.15, DRAG_DOWN = 0.7, EXHALE = 1.0;
 
 /** a limb segment: unit-height tapered cylinder, stretched between two points each frame */
 class Segment {
@@ -43,6 +49,16 @@ export class DriverArms {
   private puffs: { s: THREE.Sprite; age: number; life: number; v: THREE.Vector3 }[] = [];
   private puffAcc = 0; private puffNext = 0;
   private t = 0;
+  // taking a drag
+  private upperL!: Segment; private shoulderL = new THREE.Vector3();
+  private elbowRest = new THREE.Vector3(); private elbowDrag = new THREE.Vector3();
+  private qDrag = new THREE.Quaternion(); private mouth = new THREE.Vector3();
+  private breath: { s: THREE.Sprite; age: number; life: number; v: THREE.Vector3 }[] = [];
+  private breathAcc = 0; private breathNext = 0;
+  /** seconds until the next drag */
+  nextDrag = 5;
+  /** time into the running drag, -1 while the arm rests on the sill */
+  dragT = -1;
   private pole = new THREE.Vector3(-1, -0.55, -0.15).normalize();
   private static readonly L1 = 0.29;        // upper arm
   private static readonly L2 = 0.28;        // forearm (elbow -> wrist)
@@ -60,7 +76,7 @@ export class DriverArms {
 
     // ---------------- right arm: hand on the wheel ----------------
     const e = s.eye;
-    this.shoulderR = new THREE.Vector3(e.x - 0.21, e.y - 0.24, e.z - 0.04);
+    this.shoulderR = new THREE.Vector3(e.x - 0.21, e.y - 0.24, e.z);
     this.upperR = new Segment(upperGeo, sleeve); this.foreR = new Segment(foreGeo, skin);
     this.elbowR = new THREE.Mesh(smallJoint, skin);
     const shoulderBall = new THREE.Mesh(jointGeo, sleeve); shoulderBall.position.copy(this.shoulderR);
@@ -84,12 +100,13 @@ export class DriverArms {
     this.grip.add(this.wristRef);
 
     // ---------------- left arm: on the window sill, outside the car ----------------
-    const shoulderL = new THREE.Vector3(e.x + 0.24, e.y - 0.23, e.z + 0.02); // leaning on the door
+    const shoulderL = this.shoulderL.set(e.x + 0.24, e.y - 0.23, e.z + 0.02); // leaning on the door
     // elbow on top of the sill, ahead of the shoulder; the forearm then lies forward along the door so the
     // hand is well inside the forward view (about 45 deg to the left) instead of hidden below the sill
     const elbow = _b.set(s.halfWidth + 0.005, s.belt + 0.05, e.z + 0.3);
     const elbowL = new THREE.Vector3().subVectors(elbow, shoulderL).setLength(Math.min(DriverArms.L1 + 0.13, shoulderL.distanceTo(elbow))).add(shoulderL);
-    const upperL = new Segment(upperGeo, sleeve); upperL.set(shoulderL, elbowL);
+    const upperL = this.upperL = new Segment(upperGeo, sleeve); upperL.set(shoulderL, elbowL);
+    this.elbowRest.copy(elbowL);
     const shoulderBallL = new THREE.Mesh(jointGeo, sleeve); shoulderBallL.position.copy(shoulderL);
     this.outside.add(upperL.mesh, shoulderBallL);
     this.leftPivot.position.copy(elbowL);
@@ -137,12 +154,38 @@ export class DriverArms {
     hand.add(cig);
     this.leftPivot.add(foreL.mesh, elbowBallL, cuffL.mesh, hand);
     this.outside.add(this.leftPivot);
+    // ---- the drag pose: filter at the lips, burning end pointing away from the face. The forearm and the
+    // hand turn as one piece about the elbow, so the pose is one rotation + an elbow position: the cigarette
+    // axis fixes the rotation up to a roll about it, and the roll is chosen so the elbow ends up below and
+    // door-side of the mouth at (about) the upper arm's length from the shoulder ----
+    hand.updateMatrix(); cig.updateMatrix();
+    const cigM = new THREE.Matrix4().multiplyMatrices(hand.matrix, cig.matrix);
+    const tipL = new THREE.Vector3(0, 0, -0.034).applyMatrix4(cigM);       // filter end, in the pivot's frame
+    const axisL = new THREE.Vector3(0, 0, 1).transformDirection(cigM);    // filter -> ember
+    // "the mouth" is a little ahead of where the face is, so the hand and the glowing tip are in the cockpit view
+    this.mouth.set(e.x + 0.055, e.y - 0.115, e.z + 0.25);
+    const axis = new THREE.Vector3(0.3, 0.1, 0.95).normalize();
+    const q0 = new THREE.Quaternion().setFromUnitVectors(axisL, axis), upperLen = shoulderL.distanceTo(elbowL);
+    let best = Infinity;
+    for (let i = 0; i < 90; i++) {
+      const q = new THREE.Quaternion().setFromAxisAngle(axis, i / 90 * Math.PI * 2).multiply(q0);
+      const E = _a.copy(tipL).applyQuaternion(q).negate().add(this.mouth);
+      const f = _c.copy(fDir).applyQuaternion(q);
+      const score = Math.abs(E.distanceTo(shoulderL) - upperLen)
+        + 4 * Math.max(0, E.y - (this.mouth.y - 0.14)) + 4 * Math.max(0, this.mouth.x + 0.05 - E.x) + Math.max(0, 0.25 - f.y);
+      if (score < best) { best = score; this.qDrag.copy(q); this.elbowDrag.copy(E); }
+    }
     // a thin trail of smoke from the burning end (a few recycled sprites)
     const smokeTex = puffTexture(); this.disposables.push(smokeTex);
     for (let i = 0; i < 7; i++) {
       const m = new THREE.SpriteMaterial({ map: smokeTex, color: 0xd9d9d9, transparent: true, opacity: 0, depthWrite: false });
       const sp = new THREE.Sprite(m); sp.visible = false; this.outside.add(sp); this.disposables.push(m);
       this.puffs.push({ s: sp, age: 1, life: 1, v: new THREE.Vector3() });
+    }
+    for (let i = 0; i < 8; i++) { // breathed-out smoke
+      const m = new THREE.SpriteMaterial({ map: smokeTex, color: 0xc8c8c8, transparent: true, opacity: 0, depthWrite: false });
+      const sp = new THREE.Sprite(m); sp.visible = false; this.outside.add(sp); this.disposables.push(m);
+      this.breath.push({ s: sp, age: 1, life: 1, v: new THREE.Vector3() });
     }
 
     this.outside.traverse((o) => { o.castShadow = false; o.receiveShadow = false; });
@@ -151,8 +194,9 @@ export class DriverArms {
 
   /** right arm (cockpit view only). wheelRot: steering wheel angle (rad, + = counter-clockwise as the driver sees it) */
   update(wheelRot: number) {
-    // right hand at ~2 o'clock, carried round with the wheel up to ~100 deg, then it slides on the rim
-    const a = 0.42 + Math.max(-0.95, Math.min(1.75, wheelRot)); // lowest ~4 o'clock so it stays in view
+    // right hand at ~2 o'clock, carried round with the wheel up to ~95 deg, then it slides on the rim; turning
+    // right it follows down to half past two only (the lower half of the wheel is below the view)
+    const a = 0.62 + Math.max(-0.4, Math.min(1.62, wheelRot));
     this.grip.position.set(Math.cos(a) * this.s.rim.r, Math.sin(a) * this.s.rim.r, 0);
     this.grip.rotation.set(0, 0, a);
     // world -> our group's space
@@ -175,15 +219,36 @@ export class DriverArms {
   updateOutside(dt: number, speed: number, lat: number) {
     this.t += dt;
     const wind = Math.min(1, Math.abs(speed) / 30);
+    // ---- drag cycle ----
+    if (this.dragT < 0) { this.nextDrag -= dt; if (this.nextDrag <= 0) this.dragT = 0; }
+    else {
+      this.dragT += dt;
+      if (this.dragT > DRAG_UP + DRAG_HOLD + DRAG_DOWN + EXHALE) { this.dragT = -1; this.nextDrag = 9 + Math.random() * 8; }
+    }
+    const T = this.dragT;
+    // 0 = on the sill, 1 = at the mouth
+    const k = T < 0 ? 0 : T < DRAG_UP ? smooth(T / DRAG_UP) : T < DRAG_UP + DRAG_HOLD ? 1 : 1 - smooth((T - DRAG_UP - DRAG_HOLD) / DRAG_DOWN);
+    const draw = T < 0 ? 0 : Math.sin(Math.PI * Math.max(0, Math.min(1, (T - DRAG_UP * 0.9) / (DRAG_HOLD * 0.85)))); // pulling on it
     // the forearm stays on the sill: a little lift in the wind, a little roll with the car's lateral load
-    this.leftPivot.rotation.set(-0.05 * wind + Math.sin(this.t * 6.1) * 0.012 * wind, Math.max(-0.1, Math.min(0.1, lat * 0.012)) + Math.sin(this.t * 1.7) * 0.012, 0);
-    // ember: breathing glow, brighter at speed (the wind fans it)
-    const glow = 0.75 + 0.25 * Math.sin(this.t * 2.3) + 0.35 * wind;
+    _e.set(-0.05 * wind + Math.sin(this.t * 6.1) * 0.012 * wind, Math.max(-0.1, Math.min(0.1, lat * 0.012)) + Math.sin(this.t * 1.7) * 0.012, 0);
+    this.leftPivot.quaternion.setFromEuler(_e);
+    if (k > 0) {
+      // the elbow lifts off the sill and swings in over it; the forearm turns the cigarette to the lips
+      const arc = Math.sin(Math.PI * k);
+      this.leftPivot.quaternion.slerp(_q.copy(this.qDrag), k);
+      this.leftPivot.position.lerpVectors(this.elbowRest, this.elbowDrag, k);
+      this.leftPivot.position.y += 0.07 * arc; this.leftPivot.position.z -= 0.04 * arc;
+      this.leftPivot.position.z -= 0.006 * draw; // the hand presses in a touch while drawing
+    } else this.leftPivot.position.copy(this.elbowRest);
+    this.upperL.set(this.shoulderL, this.leftPivot.position);
+    // ember: breathing glow, brighter at speed (the wind fans it), flaring while the driver draws on it
+    const glow = (0.75 + 0.25 * Math.sin(this.t * 2.3) + 0.35 * wind) * (1 + 1.5 * draw) + 0.12 * draw * Math.sin(this.t * 31);
     this.emberMat.color.setRGB(1.6 * glow, 0.42 * glow, 0.08 * glow);
+    this.ember.scale.setScalar(1 + 0.35 * draw);
     // smoke: rises when standing, streams back along the door when moving
     this.outside.updateWorldMatrix(true, false); this.ember.updateWorldMatrix(true, false);
     const tip = this.outside.worldToLocal(this.ember.getWorldPosition(_c));
-    this.puffAcc += dt * (5 + 6 * wind);
+    this.puffAcc += dt * (5 + 6 * wind) * (1 - 0.8 * draw); // hardly any smoke off the tip while it is drawn through
     while (this.puffAcc >= 1) {
       this.puffAcc -= 1;
       const p = this.puffs[this.puffNext]; this.puffNext = (this.puffNext + 1) % this.puffs.length;
@@ -198,6 +263,28 @@ export class DriverArms {
       p.s.position.addScaledVector(p.v, dt);
       p.s.scale.setScalar(0.018 + k * (0.07 + 0.05 * wind));
       (p.s.material as THREE.SpriteMaterial).opacity = 0.34 * Math.sin(Math.PI * Math.min(1, k * 1.15)) * (1 - 0.35 * wind);
+    }
+    // ---- breathing the smoke out: a soft plume from the mouth once the hand is on its way back; standing
+    // still it hangs in front of the driver, at speed the open window pulls it out and back ----
+    const ex = T < 0 ? -1 : (T - DRAG_UP - DRAG_HOLD - 0.2) / EXHALE;
+    if (ex > 0 && ex < 1) {
+      this.breathAcc += dt * 11 * (1 - ex * 0.6);
+      while (this.breathAcc >= 1) {
+        this.breathAcc -= 1;
+        const p = this.breath[this.breathNext]; this.breathNext = (this.breathNext + 1) % this.breath.length;
+        p.age = 0; p.life = 1.35 - 0.45 * wind; p.s.visible = true;
+        p.s.position.set(this.mouth.x - 0.03 + (Math.random() - 0.5) * 0.02, this.mouth.y + 0.01, this.mouth.z + 0.02);
+        p.v.set((Math.random() - 0.5) * 0.1 + 0.55 * wind, 0.06 + Math.random() * 0.07, 0.4 - 0.55 * wind + Math.random() * 0.12);
+      }
+    }
+    for (const p of this.breath) {
+      if (!p.s.visible) continue;
+      p.age += dt; const k = p.age / p.life;
+      if (k >= 1) { p.s.visible = false; continue; }
+      p.v.multiplyScalar(1 - Math.min(1, dt * 1.6)); // the plume slows down in the cabin air
+      p.s.position.addScaledVector(p.v, dt);
+      p.s.scale.setScalar(0.05 + k * 0.22);
+      (p.s.material as THREE.SpriteMaterial).opacity = 0.26 * Math.sin(Math.PI * Math.min(1, k * 1.1));
     }
   }
 

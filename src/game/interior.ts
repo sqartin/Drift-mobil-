@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { eyePosition } from './cockpit';
+import { DASH, dashGeometry } from './cockpitParts';
 
 /** cars whose models have no usable interior */
 export const SHELL_CARS = ['ae86', 'fc', 's13', 'r34', 'jza80', 'z33', 'fd'];
@@ -93,38 +94,22 @@ export class Interior {
     const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 
     const floor = 0.16;
-    const top = eye.y - 0.2;           // dash top: low enough to see the gauge pod over the steering wheel
-    const lipZ = eye.z + 0.57;         // rear edge of the dash top (over the gauges)
-    const faceZ = eye.z + 0.78;        // dash face behind the gauge cluster
+    const top = eye.y + DASH.top;      // dash top: low, so the windscreen is open down to the bonnet
+    const faceZ = eye.z + DASH.faceZ;  // dash face
     const inner = size.x / 2 - 0.2;    // inner door-card plane
     const width = inner * 2 - 0.02;
 
-    // ---- dashboard: extruded side profile across the car ----
-    const prof = new THREE.Shape();
-    prof.moveTo(eye.z + 1.15, top - 0.02);
-    prof.lineTo(lipZ + 0.06, top + 0.012);
-    prof.quadraticCurveTo(lipZ - 0.01, top + 0.01, lipZ, top - 0.035);
-    prof.lineTo(faceZ - 0.02, top - 0.07);
-    prof.lineTo(faceZ, top - 0.34);
-    prof.quadraticCurveTo(faceZ + 0.02, top - 0.42, faceZ + 0.14, top - 0.46);
-    prof.lineTo(eye.z + 1.15, floor + 0.12);
-    prof.closePath();
-    const dashGeo = new THREE.ExtrudeGeometry(prof, { depth: width, bevelEnabled: false, curveSegments: 6 });
-    // shape is in (z, y); extrude along +Z -> rotate so shape-x becomes car z and the extrusion runs along x
-    dashGeo.rotateY(-Math.PI / 2); dashGeo.translate(width / 2, 0, 0);
-    add(dashGeo, 'plastic', 0, 0, 0);
+    // ---- dashboard: moulded profile across the car with a recessed instrument bay in front of the driver
+    // (the cockpit kit's dials sit in it, read through the top half of the steering wheel) ----
+    add(dashGeometry(eye, inner, floor + 0.12), 'plastic', 0, 0, 0);
     // soft-touch top pad
-    add(rbox(width - 0.06, 0.02, 0.34, 0.009), 'trim', 0, top + 0.004, lipZ + 0.24);
-
-    // gauge pod in front of the driver (the cockpit kit's dials sit at eye.z + 0.72, facing back)
-    add(rbox(0.37, 0.2, 0.1, 0.03), 'plastic', eye.x, eye.y - 0.14, eye.z + 0.79);
-    add(rbox(0.39, 0.014, 0.13, 0.006), 'plastic', eye.x, eye.y - 0.042, eye.z + 0.74, 0.12);
+    add(rbox(width - 0.06, 0.02, 0.28, 0.009), 'trim', 0, top + 0.004, eye.z + 0.88);
     // vents: two centre, one at each end, slats in metal
     const vent = (x: number, w: number) => {
       add(box(w, 0.055, 0.02), 'vent', x, top - 0.12, faceZ - 0.005);
       for (let i = 0; i < 4; i++) add(box(w - 0.01, 0.004, 0.012), 'metal', x, top - 0.1 - i * 0.013, faceZ - 0.017);
     };
-    vent(-0.07, 0.11); vent(0.07, 0.11); vent(-(inner - 0.12), 0.12); vent(inner - 0.12, 0.12);
+    vent(-0.07, 0.11); vent(0.07, 0.11); vent(-Math.sign(eye.x) * (inner - 0.12), 0.12); // (the driver's end is the instrument bay)
     // glovebox on the passenger side
     add(rbox(0.36, 0.13, 0.02, 0.008), 'trim', -eye.x, top - 0.24, faceZ + 0.005);
     add(box(0.06, 0.012, 0.012), 'metal', -eye.x, top - 0.19, faceZ - 0.012);

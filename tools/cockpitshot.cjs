@@ -7,7 +7,7 @@ const [out, cars = 'ae86'] = process.argv.slice(2);
   for (const car of cars.split(',')) {
     const p = await b.newPage({ viewport: { width: 915, height: 412 } });
     p.on('pageerror', (e) => console.log('pageerror', e.message));
-    await p.goto(`http://localhost:5173/dev/play.html?quality=high&map=touge&car=${car}&cam=cockpit`);
+    await p.goto(`http://localhost:5173/dev/play.html?quality=${process.env.Q || 'high'}&map=${process.env.MAP || 'touge'}&car=${car}&cam=cockpit`);
     await p.waitForFunction(() => window.ready, null, { timeout: 300000 });
     const imgs = await p.evaluate(async () => {
       window.manual = true; document.getElementById('info').style.display = 'none';

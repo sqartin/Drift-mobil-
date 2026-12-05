@@ -10,7 +10,64 @@
 //  S15 / 180SX (and the default): deep-dish 3-spoke suede drift wheel
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Vehicle } from '../sim/vehicle';
+
+/**
+ * Dashboard layout relative to the driver's eye (cockpit.ts eyePosition). The dash top is kept low and the
+ * dials sit in a recessed bay below it: they are read through the upper half of the steering wheel, like
+ * in a real car, so nothing stands in the windscreen.
+ */
+export const DASH = {
+  top: -0.23,          // dash top below the eye
+  lipZ: 0.57,          // rear edge of the dash shelf (passenger side / centre)
+  faceZ: 0.78,         // dash face
+  bayHalf: 0.17,       // half-width of the instrument bay in front of the driver
+  gaugeY: -0.305, gaugeZ: 0.713, gaugeTilt: 0.26, gaugeScale: 0.72,
+};
+
+/**
+ * Moulded dashboard: a side profile extruded across the cabin, with a different profile in front of the
+ * driver (no shelf: a small hood over a sloping instrument panel). `inner` = inner door plane (half width),
+ * `bottom` = where the lower edge meets the bulkhead.
+ */
+export function dashGeometry(eye: THREE.Vector3, inner: number, bottom: number): THREE.BufferGeometry {
+  const top = eye.y + DASH.top, z = (dz: number) => eye.z + dz, width = inner * 2 - 0.02;
+  const lower = (p: THREE.Shape) => {
+    p.lineTo(z(DASH.faceZ), top - 0.34);
+    p.quadraticCurveTo(z(DASH.faceZ + 0.02), top - 0.42, z(DASH.faceZ + 0.14), top - 0.46);
+    p.lineTo(z(1.15), bottom);
+    p.closePath();
+  };
+  const std = new THREE.Shape();
+  std.moveTo(z(1.15), top - 0.02);
+  std.lineTo(z(DASH.lipZ + 0.06), top + 0.012);
+  std.quadraticCurveTo(z(DASH.lipZ - 0.01), top + 0.01, z(DASH.lipZ), top - 0.035);
+  std.lineTo(z(DASH.faceZ - 0.02), top - 0.07);
+  lower(std);
+  const drv = new THREE.Shape();
+  drv.moveTo(z(1.15), top - 0.02);
+  drv.lineTo(z(0.76), top + 0.026);                                   // hood crest
+  drv.quadraticCurveTo(z(0.69), top + 0.03, z(0.685), top + 0.004);   // rounded hood lip
+  drv.lineTo(z(0.692), top - 0.004);
+  drv.lineTo(z(0.735), top - 0.01);                                   // under the hood
+  drv.lineTo(z(0.70), top - 0.14);                                    // instrument panel, leaning back to face the eye
+  drv.lineTo(z(0.69), top - 0.165);
+  lower(drv);
+  const seg = (shape: THREE.Shape, x0: number, x1: number) => {
+    const g = new THREE.ExtrudeGeometry(shape, { depth: x1 - x0, bevelEnabled: false, curveSegments: 6 });
+    // shape is in (z, y); the extrusion runs along +Z -> turn it so shape-x becomes car z and it runs along x
+    g.rotateY(-Math.PI / 2); g.translate(x1, 0, 0);
+    return g;
+  };
+  const a = Math.max(-width / 2, eye.x - DASH.bayHalf), b = Math.min(width / 2, eye.x + DASH.bayHalf);
+  const parts = [seg(drv, a, b)];
+  if (a > -width / 2) parts.push(seg(std, -width / 2, a));
+  if (b < width / 2) parts.push(seg(std, b, width / 2));
+  const merged = mergeGeometries(parts, false)!;
+  for (const g of parts) g.dispose();
+  return merged;
+}
 
 type Pad = { shape: 'rect' | 'oval' | 'airbag' | 'round'; w: number; h: number; d: number };
 interface WheelStyle { spokes: number[]; spokeW: [number, number]; spokeT: number; spokeMat: 'black' | 'alu' | 'leather'; pad: Pad; rimR: number; tube: number; hubZ: number; rim: 'leather' | 'suede'; marker?: number; inserts?: boolean }
