@@ -534,10 +534,10 @@ export class Menus {
         rows.push(`<div class="row"><div><label>${T('Keyboard / gamepad')}</label><div class="hint">${T('W/S or ↑/↓ gas · brake/reverse, A/D steer, Space handbrake, Shift clutch kick, E/Q shift, V camera, R reset, L lights, Esc pause. Gamepad: RT/LT, stick, A handbrake, LB/RB shift.')}</div></div></div>`);
         break;
       case 'graphics':
-        seg('quality', 'Preset', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], 'Shadows, AA, textures, draw distance, trees, particles. Applies on the next course load');
+        seg('quality', 'Preset', [['perf', 'Fast'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], 'Fast = for weak phones. Fully applies on the next course');
         slider('resolutionScale', 'Render scale', 0.5, 1, 0.05, 'Lower = faster on high-DPI phones');
         toggle('detailedInterior', 'Detailed interiors', 'Seats, dash, gauges and wheel modelled on each car. Applies from the next run');
-        toggle('adaptiveRes', 'Adaptive resolution', 'Lowers resolution automatically when the frame rate drops');
+        toggle('adaptiveRes', 'Auto performance', 'Watches the frame rate while you drive and trims resolution, effects and shadows until it runs smoothly; gives them back when there is headroom');
         toggle('shadows', 'Dynamic shadows');
         toggle('postFx', 'Post-processing', 'Bloom, tone mapping, anti-aliasing, vignette');
         toggle('ao', 'Ambient occlusion', 'High-end devices only');

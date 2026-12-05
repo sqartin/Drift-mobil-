@@ -108,6 +108,7 @@ export class Cockpit {
     const belt = hasInterior ? eye.y - 0.165 : this.prof.kit === false ? eye.y - 0.2 : eye.y - 0.23;
     this.arms = new DriverArms({ eye, halfWidth: size.x / 2, belt, rim: wheelRim(id), wheelMount });
     this.group.add(this.arms.group);
+    carRoot?.add(this.arms.outside); // the left arm on the window sill is on the car in every camera
     this.group.visible = false;
     this.group.traverse((o) => { o.castShadow = false; o.receiveShadow = false; });
   }
@@ -146,9 +147,10 @@ export class Cockpit {
   update(v: Vehicle, visible: boolean, dt = 1 / 60) {
     this.group.visible = visible;
     this.setInterior(visible);
+    this.arms.updateOutside(dt, v.speed, v.yawRate * v.speed);
     if (!visible) return;
     this.wheel.rotation.z = v.steerAngle * STEER_RATIO; // + = left, counter-clockwise as the driver sees it
-    this.arms.update(dt, this.wheel.rotation.z, v.speed, v.yawRate * v.speed);
+    this.arms.update(this.wheel.rotation.z);
     this.clusterObj.update(v);
     void this.redline;
   }

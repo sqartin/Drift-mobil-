@@ -51,6 +51,8 @@ const _ray = new THREE.Ray();
 
 export class Track implements PhysicsWorld {
   readonly group = new THREE.Group();
+  /** the world is lit without the environment map (GraphicsPreset.worldEnv = false, see render/lite.ts) */
+  liteWorld = false;
   readonly grounds: Ground[] = [];
   readonly segs: Seg[] = [];
   private grid = new Map<number, number[]>();

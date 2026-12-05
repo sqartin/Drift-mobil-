@@ -28,6 +28,7 @@ import { LodManager, impostorTargets } from '../world/scatter';
 import { settings, updateSettings } from '../settings';
 import { t } from '../i18n';
 import { preset } from '../render/presets';
+import { liteWorldMaterials } from '../render/lite';
 import type { GameAudio, AudioFrame } from '../audio/GameAudio';
 
 const DT = 1 / 240;
@@ -142,6 +143,8 @@ export class Game {
     this.lod.nearDist = P.lodNear;
     const track = await map.build({ renderer: this.r.renderer, lod: this.lod, envMap: this.r.envMap, preset: P });
     track.ownedTargets.push(...impostorTargets.splice(0));
+    track.liteWorld = !P.worldEnv;
+    liteWorldMaterials(track.group, { env: P.worldEnv, detail: P.worldDetail });
     await stage('mapBuild');
     track.finalize(P.envShadowCasters);
     await stage('finalize(bvh+static)');
@@ -161,13 +164,14 @@ export class Game {
       this.onEvent({ kind: e.stars > 0 ? 'banked' : 'lost', text: t('ZONE {0}', e.zone + 1) + (e.stars > 0 ? `  ${'★'.repeat(e.stars)}${'☆'.repeat(3 - e.stars)}` : '  ☆☆☆'), value: 0 } as DriftEvent);
     };
     const gd = settings().showGhost ? loadGhost(mapId) : null;
-    if (gd) { this.ghost = new GhostCar(gd); await this.ghost.load(); this.r.scene.add(this.ghost.view.root); }
+    if (gd) { this.ghost = new GhostCar(gd); await this.ghost.load(); this.r.litEnv(this.ghost.view.root); this.r.scene.add(this.ghost.view.root); }
     if (this.mode === 'tandem' && track.path.length) {
       const owned = profile().owned.filter((c) => c !== carId);
       const aiCar = owned.length ? owned[Math.floor(Math.random() * owned.length)] : carId;
       this.ensureCurv();
       this.ai = new AiLeader(aiCar, '#f2f2f0', track, this.allowedSpeed);
       await this.ai.load();
+      this.r.litEnv(this.ai.view.root);
       this.r.scene.add(this.ai.view.root);
     }
     this.r.scene.add(this.smoke.points, this.skids.mesh, this.racingLine.mesh);
@@ -227,6 +231,7 @@ export class Game {
     }
     this.cockpit = new Cockpit(view.size, this.spec.redline, this.spec.limiter, view.root, carId, !!this.interior);
     view.root.add(this.cockpit.group);
+    this.r.litEnv(view.root); // lite tiers: the car keeps its reflections
     this.vehicle = new Vehicle(this.spec, view.wheelGeom(), view.size);
     this.vehicle.autoShift = s.autoShift;
     this.audio?.setCar(this.spec.sound, this.spec.idleRpm, this.spec.limiter);
@@ -348,6 +353,11 @@ export class Game {
         this.renderPos.lerpVectors(this.prevPos, v.position, alpha);
         this.renderQuat.slerpQuaternions(this.prevQuat, v.quaternion, alpha);
       } else { this.renderPos.copy(v.position); this.renderQuat.copy(v.quaternion); }
+      // no shadow map this frame: the cars stand on a blob shadow instead
+      const blob = !this.r.shadowsActive;
+      this.view.blob.visible = blob;
+      if (this.ai) this.ai.view.blob.visible = blob;
+      if (this.remote) this.remote.view.blob.visible = blob && this.remote.visible;
       this.view.sync(v, this.renderPos, this.renderQuat, dt);
       this.ai?.sync(alpha, dt);
       if (!holding) { this.ghost?.update(dt); this.ghostRec.update(dt, this.renderPos, this.renderQuat); }
@@ -516,6 +526,7 @@ export class Game {
     await rc.load();
     if (old) old.dispose(this.r.scene);
     this.remote = rc;
+    this.r.litEnv(rc.view.root);
     this.r.scene.add(rc.view.root);
     this.remoteHalf.set(rc.view.meta.size[0] / 2, rc.view.meta.size[1] / 2, rc.view.meta.size[2] / 2);
     // tandem bonus: drifting close to the friend's car multiplies points (same rule as near-wall)
@@ -660,7 +671,7 @@ export class Game {
       const intensity = paved ? Math.max(0, Math.min(1, (slide - 3.5) / 9)) : Math.max(0, Math.min(1, (slide - 1) / 5 + Math.abs(v.speed) / 60));
       if (intensity <= 0) continue;
       // adaptive density: follows the dynamic-resolution scale when the device is struggling
-      const rate = (paved ? 70 : 40) * intensity * (w.front ? 0.35 : 1) * this.particleRate * Math.max(0.5, this.r.dynScale);
+      const rate = (paved ? 70 : 40) * intensity * (w.front ? 0.35 : 1) * this.particleRate * this.r.fxScale;
       this.emitAcc[i] += rate * dt;
       while (this.emitAcc[i] >= 1) {
         this.emitAcc[i] -= 1;
@@ -686,7 +697,7 @@ export class Game {
       }
     }
     this.skids.update();
-    this.smoke.setViewport(this.r.renderer.domElement.height, this.r.camera.fov);
+    this.smoke.setViewport(this.r.viewHeightPx, this.r.camera.fov);
   }
 
   dispose() {

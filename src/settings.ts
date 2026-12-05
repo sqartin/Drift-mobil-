@@ -28,7 +28,8 @@ export interface Settings {
   drivingMode: 'arcade' | 'sim';
   brakeAssist: boolean;
   guideLine: boolean;        // on-road guide line coloured by safe speed (off by default)      // arcade: automatic braking before tight corners  // arcade: driving aids for touch screens     // pedal force from press height
-  adaptiveRes: boolean;
+  adaptiveRes: boolean;      // performance governor: trims resolution / effects / shadows to hold the frame rate
+  gfxVersion: number;        // graphics settings generation (migrates saved settings to a new tier table)
   /** GPU safety level set automatically after black frames / context loss: 1 = no MSAA, 2 = + no AO,
    *  3 = + no post-processing */
   gpuSafe: number;      // lower render scale automatically when FPS drops     // traction help off the line (not while drifting)
@@ -66,7 +67,7 @@ function defaultLang(): 'tr' | 'en' {
 export const DEFAULTS: Settings = {
   quality: 'medium', resolutionScale: 0.85, shadows: true, postFx: true, motionBlur: false, ao: false,
   fpsCap: 60, showFps: false,
-  steering: 'wheel', steerSensitivity: 0.85, steerAssist: 0.7, autoShift: true, detailedInterior: true, controlsOpacity: 0.85, leftHanded: false, controlScale: 1, forceTouchControls: false, launchAssist: true, analogPedals: false, adaptiveRes: true, gpuSafe: 0, drivingMode: 'arcade', brakeAssist: true, guideLine: false,
+  steering: 'wheel', steerSensitivity: 0.85, steerAssist: 0.7, autoShift: true, detailedInterior: true, controlsOpacity: 0.85, leftHanded: false, controlScale: 1, forceTouchControls: false, launchAssist: true, analogPedals: false, adaptiveRes: true, gfxVersion: 2, gpuSafe: 0, drivingMode: 'arcade', brakeAssist: true, guideLine: false,
   units: 'kmh', language: defaultLang(), camera: 'chase', camDistance: 1, camHeight: 1, camSensitivity: 1, camSmoothing: 1, camFov: 0, camRotation: 0.6, camDrift: 1, camShake: 1, vibration: true,
   volMaster: 0.9, volEngine: 0.85, volSfx: 0.8, volAmbience: 0.5,
   car: 's15', map: 'touge', playerName: 'Driver' + Math.floor(100 + Math.random() * 900), showGhost: true, playMode: 'free', controlLayout: {}, paints: {}, rims: {}, liveries: {}, best: {},
@@ -83,16 +84,22 @@ function load(): Settings {
   let s: Settings = structuredClone(DEFAULTS);
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) s = { ...s, ...JSON.parse(raw) };
+    if (raw) {
+      const saved = JSON.parse(raw);
+      s = { ...s, ...saved };
+      // settings saved before the tier table was rewritten: keep the chosen tier, take its new toggles and
+      // switch the performance governor on
+      if (!(saved.gfxVersion >= 2)) {
+        const q: QualityLevel = PRESETS[s.quality] ? s.quality : 'medium';
+        s = { ...s, quality: q, ...QUALITY_PRESETS[q], adaptiveRes: true, gfxVersion: 2 };
+      }
+    }
   } catch { /* private mode etc. */ }
   // first run: pick a sensible preset for the device
   try {
     if (!localStorage.getItem(KEY)) {
-      const cores = navigator.hardwareConcurrency || 4;
-      const mem = (navigator as any).deviceMemory || 4;
       const q = detectPreset().level;
       s = { ...s, quality: q, ...QUALITY_PRESETS[q] };
-      void cores; void mem;
     }
   } catch { /* ignore */ }
   return s;

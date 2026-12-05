@@ -1,7 +1,8 @@
-// The driver's arms in the cockpit view: the right hand holds the steering wheel (follows it as it turns,
-// sliding along the rim past ~100 deg like a palm on the wheel) and the left arm rests on the open window,
-// forearm hanging out of the car. Cheap tapered cylinders + spheres placed every frame (2-bone IK for the
-// right arm); car-local frame: +X left, +Y up, +Z forward.
+// The driver's arms: the right hand holds the steering wheel (follows it as it turns, sliding along the rim
+// past ~100 deg like a palm on the wheel) and the left arm rests on the open window sill, forearm lying
+// outside the car along the door with a lit cigarette between the fingers. The right arm belongs to the
+// cockpit view; the left arm (`outside`) is on the car in every camera. Cheap tapered cylinders + spheres
+// (2-bone IK for the right arm); car-local frame: +X left, +Y up, +Z forward.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -35,7 +36,12 @@ export class DriverArms {
   private wristRef = new THREE.Object3D();  // where the forearm ends, child of grip
   private shoulderR: THREE.Vector3;
   private upperR: Segment; private foreR: Segment; private elbowR: THREE.Mesh;
-  private leftPivot = new THREE.Group();    // elbow on the window sill, forearm + hand hang from it
+  /** the left arm, visible from every camera: add it to the car root */
+  readonly outside = new THREE.Group();
+  private leftPivot = new THREE.Group();    // elbow on the window sill, forearm + hand turn about it
+  private ember!: THREE.Mesh; private emberMat!: THREE.MeshBasicMaterial;
+  private puffs: { s: THREE.Sprite; age: number; life: number; v: THREE.Vector3 }[] = [];
+  private puffAcc = 0; private puffNext = 0;
   private t = 0;
   private pole = new THREE.Vector3(-1, -0.55, -0.15).normalize();
   private static readonly L1 = 0.29;        // upper arm
@@ -77,34 +83,74 @@ export class DriverArms {
     this.wristRef.position.set(0.022, -0.012, tube + 0.085);
     this.grip.add(this.wristRef);
 
-    // ---------------- left arm: out of the window ----------------
-    const shoulderL = new THREE.Vector3(e.x + 0.22, e.y - 0.23, e.z + 0.02); // leaning on the door
-    // elbow just outside the sill, a little ahead of the shoulder
-    const elbow = _b.set(s.halfWidth + 0.02, s.belt + 0.05, e.z + 0.26);
-    const elbowL = new THREE.Vector3().subVectors(elbow, shoulderL).setLength(Math.min(DriverArms.L1 + 0.12, shoulderL.distanceTo(elbow))).add(shoulderL);
+    // ---------------- left arm: on the window sill, outside the car ----------------
+    const shoulderL = new THREE.Vector3(e.x + 0.24, e.y - 0.23, e.z + 0.02); // leaning on the door
+    // elbow on top of the sill, ahead of the shoulder; the forearm then lies forward along the door so the
+    // hand is well inside the forward view (about 45 deg to the left) instead of hidden below the sill
+    const elbow = _b.set(s.halfWidth + 0.005, s.belt + 0.05, e.z + 0.3);
+    const elbowL = new THREE.Vector3().subVectors(elbow, shoulderL).setLength(Math.min(DriverArms.L1 + 0.13, shoulderL.distanceTo(elbow))).add(shoulderL);
     const upperL = new Segment(upperGeo, sleeve); upperL.set(shoulderL, elbowL);
     const shoulderBallL = new THREE.Mesh(jointGeo, sleeve); shoulderBallL.position.copy(shoulderL);
-    this.group.add(upperL.mesh, shoulderBallL);
-    // forearm + hand hang from the elbow, swinging a little in the wind (leftPivot rotates)
+    this.outside.add(upperL.mesh, shoulderBallL);
     this.leftPivot.position.copy(elbowL);
-    const wristL = new THREE.Vector3(0.42, -0.36, 0.83).setLength(DriverArms.L2); // forearm out and forward, hand hanging
+    const fDir = new THREE.Vector3(0.24, 0.2, 0.95).normalize();           // forward, a little out and up
+    const wristL = fDir.clone().multiplyScalar(DriverArms.L2);
     const foreL = new Segment(foreGeo, skin); foreL.set(new THREE.Vector3(), wristL);
-    const elbowBallL = new THREE.Mesh(smallJoint, skin);
-    // relaxed open hand drooping from the wrist
-    const handGeo = new RoundedBoxGeometry(0.075, 0.1, 0.026, 2, 0.011); handGeo.translate(0, -0.05, 0);
-    const hand = new THREE.Mesh(handGeo, skin);
-    hand.position.copy(wristL); hand.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0.25, -1, 0.3).normalize());
-    hand.rotateY(0.9);
-    const thumbL = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.035, 4, 8), skin); thumbL.position.set(0.042, -0.03, 0.006); thumbL.rotation.z = 0.4; hand.add(thumbL);
-    this.disposables.push(handGeo, thumbL.geometry);
-    this.leftPivot.add(foreL.mesh, elbowBallL, hand);
-    this.group.add(this.leftPivot);
+    const elbowBallL = new THREE.Mesh(smallJoint, sleeve);
+    // short rolled-up sleeve end at the elbow
+    const cuffL = new Segment(new THREE.CylinderGeometry(0.043, 0.045, 1, 12, 1, true), sleeve); cuffL.set(new THREE.Vector3(), fDir.clone().multiplyScalar(0.06));
+    this.disposables.push(cuffL.mesh.geometry);
+    // hand frame: +Y along the fingers, +Z out of the back of the hand (up), +X to the thumb (towards the car)
+    const hand = new THREE.Group();
+    const hy = fDir.clone(), hz = new THREE.Vector3(0, 1, 0).addScaledVector(hy, -hy.y).normalize(), hx = new THREE.Vector3().crossVectors(hy, hz);
+    hand.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(hx, hy, hz));
+    hand.position.copy(wristL);
+    hand.rotateX(-0.12); hand.rotateY(-0.25); // wrist relaxed, palm turned a little towards the door
+    const palmGeoL = new RoundedBoxGeometry(0.08, 0.09, 0.03, 2, 0.012); palmGeoL.translate(0, 0.04, 0);
+    hand.add(new THREE.Mesh(palmGeoL, skin));
+    const fingerGeo = new THREE.CapsuleGeometry(0.0105, 0.046, 4, 8); fingerGeo.translate(0, 0.03, 0);
+    const tipGeo = new THREE.CapsuleGeometry(0.0098, 0.024, 4, 8); tipGeo.translate(0, 0.018, 0);
+    this.disposables.push(palmGeoL, fingerGeo, tipGeo);
+    // index, middle (hold the cigarette, nearly straight), ring, little (curled)
+    const fx = [0.0295, 0.0098, -0.0098, -0.0295], curl = [0.16, 0.24, 0.6, 0.8];
+    for (let i = 0; i < 4; i++) {
+      const k = new THREE.Group(); k.position.set(fx[i], 0.082, 0); k.rotation.x = -curl[i];
+      k.add(new THREE.Mesh(fingerGeo, skin));
+      const tip = new THREE.Mesh(tipGeo, skin); tip.position.set(0, 0.056, 0); tip.rotation.x = -curl[i] * 0.7; k.add(tip);
+      if (i === 3) k.scale.setScalar(0.88);
+      hand.add(k);
+    }
+    const thumbL = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.045, 4, 8), skin);
+    thumbL.position.set(0.05, 0.05, -0.008); thumbL.rotation.set(-0.3, 0, -0.55); hand.add(thumbL);
+    this.disposables.push(thumbL.geometry);
+    // cigarette between index and middle finger: filter under the fingers, burning end up and forward
+    const cig = new THREE.Group(); cig.position.set(0.0197, 0.116, -0.01); cig.rotation.x = 0.5;
+    const paperMat = new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.9, metalness: 0 });
+    const filterMat = new THREE.MeshStandardMaterial({ color: 0xc98a3c, roughness: 0.85, metalness: 0 });
+    const ashMat = new THREE.MeshStandardMaterial({ color: 0x6f6b66, roughness: 1, metalness: 0 });
+    this.emberMat = new THREE.MeshBasicMaterial({ color: 0xff5a14, toneMapped: false });
+    const CR = 0.0062; // a little thicker than life so it reads on a phone screen
+    const part = (len: number, z0: number, mat: THREE.Material, r = CR) => { const g = new THREE.CylinderGeometry(r, r, len, 8); g.rotateX(Math.PI / 2); g.translate(0, 0, z0 + len / 2); this.disposables.push(g); const m = new THREE.Mesh(g, mat); cig.add(m); return m; };
+    part(0.028, -0.034, filterMat); part(0.06, -0.006, paperMat); part(0.008, 0.054, ashMat, CR * 0.96);
+    this.ember = part(0.006, 0.062, this.emberMat, CR * 0.92);
+    this.disposables.push(paperMat, filterMat, ashMat, this.emberMat);
+    hand.add(cig);
+    this.leftPivot.add(foreL.mesh, elbowBallL, cuffL.mesh, hand);
+    this.outside.add(this.leftPivot);
+    // a thin trail of smoke from the burning end (a few recycled sprites)
+    const smokeTex = puffTexture(); this.disposables.push(smokeTex);
+    for (let i = 0; i < 7; i++) {
+      const m = new THREE.SpriteMaterial({ map: smokeTex, color: 0xd9d9d9, transparent: true, opacity: 0, depthWrite: false });
+      const sp = new THREE.Sprite(m); sp.visible = false; this.outside.add(sp); this.disposables.push(m);
+      this.puffs.push({ s: sp, age: 1, life: 1, v: new THREE.Vector3() });
+    }
 
+    this.outside.traverse((o) => { o.castShadow = false; o.receiveShadow = false; });
     this.group.traverse((o) => { o.castShadow = false; o.receiveShadow = false; });
   }
 
-  /** wheelRot: steering wheel angle (rad, + = counter-clockwise as the driver sees it); lat: lateral g-ish */
-  update(dt: number, wheelRot: number, speed: number, lat: number) {
+  /** right arm (cockpit view only). wheelRot: steering wheel angle (rad, + = counter-clockwise as the driver sees it) */
+  update(wheelRot: number) {
     // right hand at ~2 o'clock, carried round with the wheel up to ~100 deg, then it slides on the rim
     const a = 0.42 + Math.max(-0.95, Math.min(1.75, wheelRot)); // lowest ~4 o'clock so it stays in view
     this.grip.position.set(Math.cos(a) * this.s.rim.r, Math.sin(a) * this.s.rim.r, 0);
@@ -123,11 +169,47 @@ export class DriverArms {
     const E = _b.copy(S).addScaledVector(_a, x).addScaledVector(_d, hgt);
     const Wc = _c.copy(S).addScaledVector(_a, d);  // wrist at reach (equals W unless out of reach)
     this.upperR.set(S, E); this.foreR.set(E, Wc); this.elbowR.position.copy(E);
-    // left forearm sways in the wind and with the car's lateral load
-    this.t += dt;
-    const wind = Math.min(1, Math.abs(speed) / 30);
-    this.leftPivot.rotation.set(0.3 * wind + Math.sin(this.t * 7.3) * 0.03 * wind, 0, Math.max(-0.25, Math.min(0.25, lat * 0.03)) + Math.sin(this.t * 2.1) * 0.02);
   }
 
-  dispose() { this.grip.removeFromParent(); for (const d of this.disposables) d.dispose(); }
+  /** the left arm, its cigarette and the smoke: every frame, in every camera */
+  updateOutside(dt: number, speed: number, lat: number) {
+    this.t += dt;
+    const wind = Math.min(1, Math.abs(speed) / 30);
+    // the forearm stays on the sill: a little lift in the wind, a little roll with the car's lateral load
+    this.leftPivot.rotation.set(-0.05 * wind + Math.sin(this.t * 6.1) * 0.012 * wind, Math.max(-0.1, Math.min(0.1, lat * 0.012)) + Math.sin(this.t * 1.7) * 0.012, 0);
+    // ember: breathing glow, brighter at speed (the wind fans it)
+    const glow = 0.75 + 0.25 * Math.sin(this.t * 2.3) + 0.35 * wind;
+    this.emberMat.color.setRGB(1.6 * glow, 0.42 * glow, 0.08 * glow);
+    // smoke: rises when standing, streams back along the door when moving
+    this.outside.updateWorldMatrix(true, false); this.ember.updateWorldMatrix(true, false);
+    const tip = this.outside.worldToLocal(this.ember.getWorldPosition(_c));
+    this.puffAcc += dt * (5 + 6 * wind);
+    while (this.puffAcc >= 1) {
+      this.puffAcc -= 1;
+      const p = this.puffs[this.puffNext]; this.puffNext = (this.puffNext + 1) % this.puffs.length;
+      p.age = 0; p.life = 0.9 - 0.45 * wind;
+      p.s.position.copy(tip); p.s.position.z += 0.012; p.s.visible = true;
+      p.v.set((Math.random() - 0.5) * 0.05 + 0.04 * wind, 0.16 * (1 - 0.7 * wind) + Math.random() * 0.04, -Math.min(2.2, Math.abs(speed) * 0.09) - Math.random() * 0.05);
+    }
+    for (const p of this.puffs) {
+      if (!p.s.visible) continue;
+      p.age += dt; const k = p.age / p.life;
+      if (k >= 1) { p.s.visible = false; continue; }
+      p.s.position.addScaledVector(p.v, dt);
+      p.s.scale.setScalar(0.018 + k * (0.07 + 0.05 * wind));
+      (p.s.material as THREE.SpriteMaterial).opacity = 0.34 * Math.sin(Math.PI * Math.min(1, k * 1.15)) * (1 - 0.35 * wind);
+    }
+  }
+
+  dispose() { this.grip.removeFromParent(); this.outside.removeFromParent(); for (const d of this.disposables) d.dispose(); }
 }
+
+/** soft round puff (alpha) for the cigarette smoke */
+function puffTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d')!; const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+

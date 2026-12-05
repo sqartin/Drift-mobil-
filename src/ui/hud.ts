@@ -28,7 +28,7 @@ export class Hud {
   onCamera: () => void = () => {};
   onReset: () => void = () => {};
   /** optional profiler data for the FPS overlay */
-  perfSource: (() => { cpu: number; phys: number; calls: number; tris: number; res: number } | null) | null = null;
+  perfSource: (() => { cpu: number; phys: number; calls: number; tris: number; res: number; step: number } | null) | null = null;
 
   constructor(root: HTMLElement) {
     this.el = h(`<div id="hud">
@@ -196,7 +196,7 @@ export class Hud {
     this.frames++; this.fpsT += dt;
     if (this.fpsT > 0.5) {
       const p = this.perfSource?.();
-      q.fps.textContent = Math.round(this.frames / this.fpsT) + ' FPS' + (p ? `  ·  cpu ${p.cpu.toFixed(1)} ms (phys ${p.phys.toFixed(1)})  ·  ${p.calls} draws  ·  ${Math.round(p.tris / 1000)}k tris  ·  res ${Math.round(p.res * 100)}%` : '');
+      q.fps.textContent = Math.round(this.frames / this.fpsT) + ' FPS' + (p ? `  ·  cpu ${p.cpu.toFixed(1)} ms (phys ${p.phys.toFixed(1)})  ·  ${p.calls} draws  ·  ${Math.round(p.tris / 1000)}k tris  ·  res ${Math.round(p.res * 100)}%${p.step ? ' (auto ' + p.step + ')' : ''}` : '');
       this.frames = 0; this.fpsT = 0;
     }
   }

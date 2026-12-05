@@ -60,7 +60,8 @@ variant stripping, Addressables) map to their WebGL equivalents below.
 - Smoke: pooled points (no per-particle draw calls), idle frames skip simulation and uploads; skid marks upload
   only the changed range (`addUpdateRange`) with static UVs.
 - Bloom threshold 1.0 so only emissives bloom (fixes blocky smoke and saves bloom work on bright surfaces).
-- Upscaling: dynamic resolution + CAS sharpening pass (the sharpening half of FSR 1) when below native res.
+- Upscaling: CAS sharpening pass (the sharpening half of FSR 1) on High / Ultra when below native res; dynamic
+  resolution is done by the runtime governor (below).
 
 **Memory & loading**
 - 512 px texture tier for LOW/MEDIUM (1.2 MB vs 3.9 MB on disk, ≈4× less VRAM per texture); roughness/AO maps
@@ -70,22 +71,70 @@ variant stripping, Addressables) map to their WebGL equivalents below.
 - Loading is staged and yields between stages; shaders via `compileAsync`; textures uploaded time-sliced under
   the loading screen; a warm-up render compiles shadow/post programs before the first driving frame.
 
-## Graphics presets (`src/render/presets.ts`)
-| | LOW | MEDIUM | HIGH | ULTRA |
-|---|---|---|---|---|
-| Pixel-ratio cap / render scale | 1.0 / 0.8 | 1.35 / 0.9 | 1.75 / 1.0 | 2.25 / 1.0 |
-| Shadows (map / distance / casters) | 512 / 14 m / car | 1024 / 22 m / car+props | 2048 / 32 m / car+props | 4096 / 45 m / all incl. trees |
-| Post-processing | off (AgX on canvas) | bloom, vignette, AgX | + motion blur | + N8AO |
-| Anti-aliasing | none | FXAA | SMAA | SMAA + 4× MSAA |
-| Textures / anisotropy | 512 / 2× | 512 / 4× | 1024 / 8× | 1024 / 16× |
-| Draw distance / terrain res | 500 m / 140 | 900 m / 190 | 1500 m / 240 | 2600 m / 280 |
-| Trees / full-mesh LOD radius | 0.5× / 35 m | 0.8× / 50 m | 1× / 70 m | 1.2× / 95 m |
-| Smoke pool / density | 200 / 0.55× | 360 / 0.85× | 520 / 1× | 720 / 1.2× |
-| Real lamp lights / car clearcoat | 2 / off | 3 / on | 5 / on | 6 / on |
+## Graphics tiers (`src/render/presets.ts`, rewritten in v1.24)
+| | FAST (`perf`) | LOW | MEDIUM | HIGH | ULTRA |
+|---|---|---|---|---|---|
+| Pixel-ratio cap / render scale | 1.0 / 0.8 | 1.1 / 0.9 | 1.3 / 0.9 | 1.75 / 1.0 | 2.25 / 1.0 |
+| World shading | no IBL, colour maps only | no IBL, colour maps only | IBL + normal maps | full PBR | full PBR |
+| Shadows (filter / map / distance / casters) | none: blob under the cars | 1 tap / 1024 / 11 m / car | PCF / 1024 / 20 m / car+props | soft / 2048 / 32 m / car+props | soft / 4096 / 45 m / all |
+| Post-processing | off (AgX on canvas) | off (AgX on canvas) | bloom, vignette, AgX | + motion blur, sharpen | + N8AO |
+| Anti-aliasing | none | none | FXAA | SMAA | SMAA + 4x MSAA |
+| Textures / anisotropy | 512 / 1x | 512 / 2x | 512 / 4x | 1024 / 8x | 1024 / 16x |
+| Draw distance / terrain res | 420 m / 120 | 560 m / 140 | 900 m / 190 | 1500 m / 240 | 2600 m / 280 |
+| Trees / full-mesh LOD radius | 0.35x / 26 m | 0.5x / 34 m | 0.8x / 50 m | 1x / 70 m | 1.2x / 95 m |
+| Smoke pool / density | 140 / 0.4x | 200 / 0.55x | 360 / 0.85x | 520 / 1x | 720 / 1.2x |
+| Real lamp lights / headlight beams / clearcoat | 1 / 1 / off | 2 / 1 / off | 3 / 2 / on | 5 / 2 / on | 6 / 2 / on |
 
-Device detection (`detectPreset`) uses the WebGL renderer string (Adreno/Mali/PowerVR generation), CPU cores
-and device memory; ULTRA is only suggested for flagship GPUs with ≥ 8 GB RAM. At runtime the adaptive
-resolution steps down (never oscillates), then falls back to LOW once if still too slow; smoke density follows it.
+On touch devices High / Ultra are capped to 1.75x pixels, 2048 shadow maps and no MSAA (mobile driver safety).
+
+**Lite world shading (Fast / Low).** The world keeps its colour textures and direct sun / lamp lighting; the
+environment map is not sampled for world pixels and normal / roughness / AO maps are dropped (`render/lite.ts`,
+dropped maps are freed). The ambient term comes from a hemisphere light whose sky / ground colours are the
+solid-angle-weighted average radiance of the HDR's upper / lower half times PI (the irradiance of a uniform
+hemisphere), added to the course's own hemisphere light. Cars get the environment map on their own materials.
+
+**Device detection** (`classifyGpu`, unit-tested): GPU family and generation, then one tier down for <= 3 GB RAM
+or <= 4 cores. Unknown phone GPUs start on LOW; software rasterisers and entry-level Mali / Adreno on FAST.
+
+## Runtime governor (`src/render/governor.ts`, v1.24)
+Replaces the old adaptive resolution (which only decided a lower scale and applied it at the next race).
+- **Measures** the real frame rate in 1.2 s windows (2 s settle after a start or a change; a single long frame
+  is ignored). Target = frame cap, at most 60.
+- **Ladder** (built from the features the settings enable): `100 % -> 87 % -> 76 % -> light post chain -> 66 %
+  -> no shadow pass -> 58 % -> 50 %` render scale, with the smoke emission following.
+- **Down:** two windows under 86 % of target = one rung; one window under 62 % = two rungs.
+  **Up:** ten windows at target = probe one rung; a probe that falls back within 8 s marks that rung unreachable
+  for the session. Unit tests cover: stable device, step-down to the first rung that holds, no oscillation over
+  5 minutes, recovery, hitch rejection, 30 fps cap.
+- **Applying a rung never hitches and never shows a black frame:**
+  - resolution: the drawing buffer keeps its size; the scene is rendered into its bottom-left `scale` corner
+    (viewport + scissor) and the canvas element is enlarged with CSS so that corner covers the screen. The
+    compositor upscales. Only the post-processing targets are resized (not the canvas).
+  - post: a one-pass chain (vignette + AgX) replaces bloom / AA / sharpen by toggling passes of one composer.
+  - shadows: `shadowMap.autoUpdate = false` + shadow intensity 0; cars show their blob shadow.
+  - `tools/govcheck.cjs` forces all 8 rungs: 0 black frames, first frame after a change 3-9 ms of CPU.
+- **Baking:** at the next course load the rung is built for real (no composer -> direct rendering with material
+  tone mapping; no shadow sampling) before the shader warm-up. The rung is stored per settings signature; an
+  app start begins one rung better, so a device that was only hot gets its quality back.
+
+### Measured: tiers before / after v1.24
+`tools/tierbench.cjs`, dev harness, scripted driver, 915x412 CSS px at device pixel ratio 2, SwiftShader
+(CPU rasteriser: fill-rate bound like a weak phone GPU, but **not phone numbers**; run-to-run noise about 8 %).
+
+| Course | Tier | Before (fps) | After (fps) | Note |
+|---|---|---|---|---|
+| touge (day) | Fast | - | 11.8 | new tier; 2.6x the old Low |
+| touge | Low | 4.5 | 5.5 (+22 %) | renders 53 % more pixels than the old Low |
+| touge | Medium | 1.83 | 2.26 (+23 %) | |
+| touge | High | 0.81 | 0.76 | unchanged (within noise) |
+| night | Fast | - | 10.3 | |
+| night | Low | 4.51 | 5.49 (+22 %) | |
+| night | Medium | 1.65 | 1.97 (+19 %) | |
+| industrial | Fast / Low / Medium | - | 14.3 / 7.8 / 2.7 | no "before" run |
+
+Where Medium's time went (touge, one change at a time on the new Medium = 2.1-2.2 fps): hard instead of PCF
+shadows 2.21, no post 2.37, no shadows 2.13, no IBL 2.04, **no normal / roughness / AO maps + cheap terrain
+2.76**, normal maps only 2.41 (chosen for Medium). GL textures alive in a race on Low: 84 -> 55.
 
 ## Evaluated and not used
 - **TAA / temporal upscaling:** needs motion vectors for every material (not available in this pipeline) and

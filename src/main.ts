@@ -68,7 +68,7 @@ const menus = new Menus(ui, {
   camera: () => { game?.cycleCamera(); setPaused(false); },
   settingsChanged: (prev) => {
     const s = settings();
-    const gfx: (keyof Settings)[] = ['quality', 'resolutionScale', 'shadows', 'postFx', 'motionBlur', 'ao'];
+    const gfx: (keyof Settings)[] = ['quality', 'resolutionScale', 'shadows', 'postFx', 'motionBlur', 'ao', 'adaptiveRes', 'fpsCap'];
     if (gfx.some((k) => prev[k] !== s[k])) {
       // choosing a quality yourself clears the automatic GPU safety fallback
       if (prev.quality !== s.quality && s.gpuSafe) updateSettings({ gpuSafe: 0 });
@@ -142,6 +142,7 @@ async function startGame(mapId: string, carId: string, online: 'host' | 'guest' 
   boot.querySelector('.tap-start')?.remove();
   audio.setEngineActive(false);
   if (game) { game.dispose(); game = null; }
+  renderer.prepareRace();
   const g = new Game(renderer, input, audio);
   g.onEvent = (e) => hud.event(e);
   g.mode = online ? 'free' : settings().playMode;
@@ -158,7 +159,7 @@ async function startGame(mapId: string, carId: string, online: 'host' | 'guest' 
   }
   game = g;
   if (online && net.connectedNow && net.remote) await g.attachOnline(net, net.remote);
-  renderer.resetAdaptive();
+  renderer.beginRace();
   game.rig.mode = settings().camera;
   hud.setCar(g.spec.redline, g.spec.limiter, !!g.spec.turbo);
   hud.minimap.setTrack(g.track);
@@ -214,7 +215,7 @@ hud.onReset = () => game?.respawn();
 hud.perfSource = () => {
   if (!game) return null;
   const pf = game.perf, n = Math.max(1, pf.frames), info = renderer.renderer.info.render;
-  const r = { cpu: (pf.physics + pf.logic + pf.render) / n, phys: pf.physics / n, calls: info.calls, tris: info.triangles, res: renderer.dynScale };
+  const r = { cpu: (pf.physics + pf.logic + pf.render) / n, phys: pf.physics / n, calls: info.calls, tris: info.triangles, res: renderer.dynScale, step: renderer.governorLevel };
   pf.physics = pf.logic = pf.render = 0; pf.frames = 0; pf.steps = 0;
   return r;
 };
@@ -243,9 +244,10 @@ function loop(now: number) {
   const tf0 = performance.now();
   if ((mode === 'game' || mode === 'paused') && game) {
     if (input.pause && mode === 'game') { setPaused(true); }
-    // resolution changes reallocate (and clear) the frame buffers: do them BEFORE this frame renders,
-    // otherwise the cleared canvas is what gets shown (a black flash)
-    renderer.adapt(dt);
+    // performance governor: measure the frame rate and pick the render configuration BEFORE this frame is
+    // drawn. Photo mode always renders at the full chosen resolution.
+    renderer.setFullRes(photoMode.active);
+    if (mode === 'game') renderer.govern(dt);
     if (photoMode.active) game.rig.sinceDrag = 0; // the photo camera stays where you put it
     game.frame(dt);
     photoMode.afterRender();

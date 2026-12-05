@@ -483,3 +483,54 @@ Previewed to the player first (contact sheets from `tools/interiorshots.cjs`), t
   a dark sleeve over the sill, forearm out of the car and forward with the hand hanging, swaying a little in the
   wind and with the car's lateral load. Tapered cylinders + spheres, ~20 small meshes, freed with the cockpit.
 - `tools/cockpitshot.cjs`: in-game cockpit view at phone aspect, straight / full left / full right.
+
+## v1.24 — graphics tiers and performance system rewritten, cigarette, left arm in view
+**Performance system, from scratch** (`src/render/presets.ts`, `governor.ts`, `lite.ts`, `renderer.ts`)
+- **Five tiers built around cost classes, not just smaller numbers.** New lowest tier **Fast** (`perf`): no shadow
+  pass (a soft blob shadow under the cars), no post-processing, 1x pixels, short draw distance, 35 % trees. **Low**:
+  car-only 1-tap shadow, no post. **Medium**: 17-tap PCF instead of PCF-soft, bloom + FXAA, no separate sharpen
+  pass. **High / Ultra** as before (soft shadows, SMAA, speed blur, AO / MSAA on desktop).
+- **Lite world shading** on Fast / Low (`worldEnv: false`, `worldDetail: 0`): the world is drawn without
+  image-based lighting and without normal / roughness / AO maps, the terrain shader does 3 texture fetches instead
+  of 7, the sky is not blurred, the car has one wide headlight beam instead of two and the tandem leader no real
+  lights. The ambient light the environment map gave is replaced by a hemisphere light whose two colours are the
+  measured average radiance of the HDR's upper and lower half (x PI), so the courses keep their look (dusk stays
+  warm, night stays readable). Cars keep full PBR paint: they get the environment on their own materials.
+  Medium uses `worldDetail: 1` (normal maps only, cheap terrain) - measured as the single most expensive part.
+- **Runtime governor** (`Governor`, unit-tested): measures the real frame rate in 1.2 s windows and walks a ladder
+  `100 % -> 87 % -> 76 % -> light post chain -> 66 % -> no shadow pass -> 58 % -> 50 %` until the target (the frame
+  cap, at most 60) holds. Two slow windows to step down, one if it is far below (then two rungs at once); ten good
+  windows to probe one rung up; a probe that fails marks that rung unreachable, so it cannot oscillate. The rung
+  is remembered per settings signature and the next app start begins one rung better.
+- **Every live step is hitch-free.** Resolution: the canvas keeps its drawing buffer; the scene is drawn into
+  its bottom-left corner (viewport + scissor) and the canvas element is enlarged with CSS so that corner fills
+  the screen - no buffer reallocation, so no black frame, and it applies in the same frame (it used to wait for
+  the next race). Post: a second one-pass chain (tone mapping + vignette) is switched in instead of bloom + AA.
+  Shadows: the shadow pass stops and the shadow intensity goes to 0 (blob shadows appear). The full switch-off
+  (no composer, no shadow sampling) is baked behind the next loading screen, before the shader warm-up.
+- **Black frames fixed at the source.** One non-finite HDR pixel (a sun glint on clear-coated paint) was spread
+  over the whole screen by the bloom blur: intermittent fully black frames on the post-processing tiers
+  (reproduced on the old build: 3 of 5 probes black when orbiting the car, 0 of 5 now). All lit materials now
+  clamp their output and replace NaN.
+- The black-frame watchdog (12 `readPixels` every 2 s = a GPU stall every 2 s, on every tier) now runs 5 times
+  after a post chain is built and only when one exists.
+- GPU detection (`classifyGpu`, unit-tested) is more conservative: unknown phone GPUs start on Low, entry-level
+  Mali / Adreno on Fast. Saved settings are migrated once (the chosen tier is kept, its new toggles applied,
+  Auto performance switched on).
+- Measured (SwiftShader, 915x412 @2x, touge / night): old Low 4.5 / 4.5 fps -> Fast 11.8 / 10.3, Low 5.5 / 5.5
+  (at 53 % more pixels than the old Low); old Medium 1.83 / 1.65 -> 2.26 / 1.97. GL textures in a race on Low:
+  84 -> 55. Details in PERFORMANCE.md.
+
+**Driver**
+- **Cigarette** in the left hand, between index and middle finger: filter, paper, ash and a glowing ember that
+  breathes and brightens with speed, plus a thin trail of smoke (7 recycled sprites) that rises when standing and
+  streams back along the door when moving.
+- **Left arm in view.** The elbow now rests on top of the window sill and the forearm lies forward along the
+  door (it used to hang below the sill, hidden by the door): hand and cigarette sit about 45 deg to the left in
+  the cockpit view. The hand has a palm, four jointed fingers and a thumb. The left arm is now on the car in
+  every camera, so it is also visible from outside.
+- Tools: `tools/tierbench.cjs` (fps per tier), `tools/tiershot.cjs` (a screenshot per tier), `tools/govcheck.cjs`
+  (forces every governor rung, checks for black frames / hitches), `tools/govflow.cjs` (race -> menu -> race in
+  the real app). Dev harness: `?gov=1`, `?tweak={...}`, `?set={...}`.
+- Known: one GL texture per race is still not freed (same as v1.23).
+

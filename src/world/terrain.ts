@@ -17,13 +17,15 @@ export interface TerrainOpts {
   grass: PBRSet; rock: PBRSet;
   grassTint?: number; rockTint?: number;
   collide?: boolean;
+  lite?: boolean;          // cheap shader of the low graphics tiers (3 texture fetches instead of 7, no normal maps)
 }
 
-export function terrainMaterial(grass: PBRSet, rock: PBRSet, grassTint = 0xffffff, rockTint = 0xffffff) {
-  const mat = new THREE.MeshStandardMaterial({ map: grass.map, normalMap: grass.normalMap, roughness: 1, color: grassTint });
+export function terrainMaterial(grass: PBRSet, rock: PBRSet, grassTint = 0xffffff, rockTint = 0xffffff, lite = false) {
+  const mat = new THREE.MeshStandardMaterial({ map: grass.map, normalMap: lite ? null : grass.normalMap, roughness: 1, color: grassTint });
+  mat.userData.keepMaps = true; // the shader below references its maps by name
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.rockMap = { value: rock.map };
-    sh.uniforms.rockNormal = { value: rock.normalMap };
+    if (!lite) sh.uniforms.rockNormal = { value: rock.normalMap };
     sh.uniforms.rockTint = { value: new THREE.Color(rockTint) };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNrm;')
@@ -34,7 +36,18 @@ varying vec3 vWPos; varying vec3 vWNrm; uniform sampler2D rockMap; uniform sampl
 float tHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float tNoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(tHash(i),tHash(i+vec2(1,0)),f.x), mix(tHash(i+vec2(0,1)),tHash(i+vec2(1,1)),f.x), f.y); }
 float rockW;`)
-      .replace('#include <map_fragment>', `
+      .replace('#include <map_fragment>', lite ? `
+  // lite: one grass fetch, one noise octave, rock from the two side projections only (it shows on steep faces)
+  vec4 gcol = texture2D(map, vWPos.xz / 4.0);
+  float macro = tNoise(vWPos.xz * 0.03);
+  gcol.rgb *= mix(vec3(0.75, 0.82, 0.62), vec3(1.08, 1.0, 0.86), macro);
+  vec3 n = normalize(vWNrm);
+  float bx = abs(n.x) / max(abs(n.x) + abs(n.z), 1e-3);
+  vec4 rcol = mix(texture2D(rockMap, vWPos.xy / 6.0), texture2D(rockMap, vWPos.zy / 6.0), bx);
+  rcol.rgb *= rockTint;
+  rockW = smoothstep(0.72, 0.55, n.y + (macro - 0.5) * 0.2);
+  diffuseColor *= mix(gcol, rcol, rockW);
+` : `
   vec2 guv = vWPos.xz / 4.0;
   vec4 gcol = texture2D(map, guv) * 0.6 + texture2D(map, guv * 0.23) * 0.4;
   float macro = tNoise(vWPos.xz * 0.02) * 0.6 + tNoise(vWPos.xz * 0.07) * 0.4;
@@ -47,7 +60,8 @@ float rockW;`)
   rockW = smoothstep(0.72, 0.55, n.y + (macro - 0.5) * 0.2);
   diffuseColor *= mix(gcol, rcol, rockW);
 `)
-      .replace('#include <normal_fragment_maps>', `
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(1.0, 0.85, rockW);');
+    if (!lite) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `
   {
     vec3 gn = texture2D(normalMap, vWPos.xz / 4.0).xyz * 2.0 - 1.0;
     vec3 rn = texture2D(rockNormal, vWPos.xz / 6.0).xyz * 2.0 - 1.0;
@@ -57,10 +71,9 @@ float rockW;`)
     vec3 b = cross(normal, t);
     normal = normalize(t * tn.x + b * tn.y + normal * tn.z);
   }
-`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(1.0, 0.85, rockW);');
+`);
   };
-  mat.customProgramCacheKey = () => 'terrain';
+  mat.customProgramCacheKey = () => (lite ? 'terrain-lite' : 'terrain');
   return mat;
 }
 
@@ -120,7 +133,7 @@ export function buildTerrain(track: Track, o: TerrainOpts) {
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, terrainMaterial(o.grass, o.rock, o.grassTint, o.rockTint));
+  const mesh = new THREE.Mesh(g, terrainMaterial(o.grass, o.rock, o.grassTint, o.rockTint, !!o.lite));
   mesh.receiveShadow = true;
   mesh.name = 'terrain';
   track.group.add(mesh);

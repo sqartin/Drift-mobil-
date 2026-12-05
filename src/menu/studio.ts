@@ -119,10 +119,11 @@ export class Studio {
     if (this.car) this.car.body.position.y = Math.sin(this.t * 40) * 0.002 * this.revving;
     const prevTM = renderer.toneMapping, prevExp = renderer.toneMappingExposure;
     renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.1;
-    renderer.shadowMap.enabled = true;
+    const sm = renderer.shadowMap, prevOn = sm.enabled, prevAuto = sm.autoUpdate;
+    sm.enabled = true; sm.autoUpdate = true;
     renderer.render(this.scene, this.camera);
     renderer.toneMapping = prevTM; renderer.toneMappingExposure = prevExp;
-    renderer.shadowMap.enabled = settings().shadows;
+    sm.enabled = prevOn; sm.autoUpdate = prevAuto;
     void this.loading;
   }
 }

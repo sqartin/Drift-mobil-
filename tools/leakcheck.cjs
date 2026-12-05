@@ -5,9 +5,11 @@ const { chromium, devices } = require('playwright');
   const ctx = await b.newContext({ ...devices['Pixel 7 landscape'], deviceScaleFactor: 1 });
   const p = await ctx.newPage();
   await p.goto(process.argv[2] || 'http://localhost:5173/'); await p.waitForFunction(() => window.__ready, null, { timeout: 180000 }); await p.tap('.tap-start');
+  // Q=<tier> forces a graphics tier (default: the detected one), N=<cycles>
+  if (process.env.Q) await p.evaluate((q) => { const a = window.__app; a.updateSettings({ quality: q, shadows: q !== 'perf', postFx: q !== 'perf' && q !== 'low', adaptiveRes: true }); a.renderer.applySettings(a.settings()); }, process.env.Q);
   const snap = () => p.evaluate(() => { window.gc(); const i = window.__app.renderer.renderer.info; return `tex ${i.memory.textures} geo ${i.memory.geometries} programs ${i.programs.length} heap ${(performance.memory.usedJSHeapSize / 1048576).toFixed(1)}MB`; });
-  console.log('menu        ', await snap());
-  for (let k = 0; k < 3; k++) for (const m of ['touge', 'parking']) {
+  console.log('menu        ', await snap(), 'tier', await p.evaluate(() => window.__app.settings().quality));
+  for (let k = 0; k < +(process.env.N || 3); k++) for (const m of ['touge', 'parking']) {
     await p.evaluate((m) => window.__app.startGame(m, 's15'), m);
     await p.waitForFunction(() => document.getElementById('hud').classList.contains('active'), null, { timeout: 300000 });
     const inGame = await snap();

@@ -16,7 +16,9 @@ const [out, cars = 'ae86'] = process.argv.slice(2);
       for (let i = 0; i < 90; i++) { t.throttle = 0.7; t.steer = 0; g.frame(1 / 60); } snap('a-straight');
       for (let i = 0; i < 40; i++) { t.throttle = 0.5; t.steer = 1; g.frame(1 / 60); } snap('b-left');
       for (let i = 0; i < 60; i++) { t.throttle = 0.5; t.steer = -1; g.frame(1 / 60); } snap('c-right');
-      for (let i = 0; i < 30; i++) { t.steer = 0; g.rig.orbit = 0; g.frame(1 / 60); }
+      for (let i = 0; i < 40; i++) { t.steer = 0; t.throttle = 0.4; g.rig.orbit = 0.75; g.rig.sinceDrag = 0; g.frame(1 / 60); } snap('d-look-left');
+      g.rig.mode = 'close';
+      for (let i = 0; i < 50; i++) { t.steer = 0; t.throttle = 0.4; g.rig.orbit = -1.25; g.rig.sinceDrag = 0; g.frame(1 / 60); } snap('e-outside');
       return out;
     });
     const fs = require('fs');

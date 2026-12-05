@@ -82,7 +82,7 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
   const res = ctx.preset.terrainRes;
   const terr = buildTerrain(track, {
     center: mid, size, res, height: natural, index, roadHalf: hw + shoulder + 1.3, blend: 24, drop: 0.07, roadCamber: o.camber ?? 0.035, // just under the flush paved shoulder (no trench)
-    grass, rock, grassTint: o.grassTint, rockTint: o.rockTint ?? 0xd8d2c8,
+    grass, rock, grassTint: o.grassTint, rockTint: o.rockTint ?? 0xd8d2c8, lite: ctx.preset.worldDetail < 2,
   });
 
   await stage('terrain');

@@ -6,6 +6,8 @@ import { Vehicle, VehicleInput } from '../sim/vehicle';
 import { CarView } from './carView';
 import { InputManager } from './input';
 import { specById } from '../sim/specs';
+import { preset } from '../render/presets';
+import { settings } from '../settings';
 import type { Track } from '../world/track';
 
 const _l = new THREE.Vector3(), _q = new THREE.Quaternion();
@@ -27,7 +29,8 @@ export class AiLeader {
   }
 
   async load() {
-    await this.view.load(true);
+    // lite tiers: the leader's lamps glow but cast no real light (each real light costs every world pixel)
+    await this.view.load(preset(settings().quality).worldDetail > 0);
     this.view.setPaint(this.paint, false);
     const m = this.view.meta.size;
     this.half.set(m[0] / 2, m[1] / 2, m[2] / 2);

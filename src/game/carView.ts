@@ -37,6 +37,7 @@ export class CarView {
   private headGlowSprites: THREE.Sprite[] = [];
   private tailGlowSprites: THREE.Sprite[] = [];
   lightsOn = false;
+  private headPower = 90;
 
   constructor(readonly spec: CarSpec) {}
 
@@ -113,20 +114,37 @@ export class CarView {
     for (const p of tailPts) { const s = mkSprite(0xff2a12, 0.55); s.position.copy(p).add(new THREE.Vector3(0, 0, -0.05)); this.body.add(s); this.tailGlowSprites.push(s); }
     if (withLights) {
       const fz = this.meta.size[2] / 2;
-      for (const sx of [0.55, -0.55]) {
-        const sl = new THREE.SpotLight(0xfff1dc, 0, 70, 0.42, 0.55, 1.6);
-        const hp = headPts.find((p) => Math.sign(p.x) === Math.sign(sx)) ?? new THREE.Vector3(sx, 0.65, fz);
+      // every real light is evaluated for every pixel of the world: the lite tiers use one wider headlight
+      // beam instead of two and no tail light source
+      const lite = preset(settings().quality).worldDetail === 0;
+      this.headPower = lite ? 150 : 90;
+      for (const sx of lite ? [0] : [0.55, -0.55]) {
+        const sl = new THREE.SpotLight(0xfff1dc, 0, 70, lite ? 0.5 : 0.42, 0.55, 1.6);
+        const hp = sx === 0 ? new THREE.Vector3(0, headPts[0]?.y ?? 0.65, headPts[0]?.z ?? fz) : headPts.find((p) => Math.sign(p.x) === Math.sign(sx)) ?? new THREE.Vector3(sx, 0.65, fz);
         sl.position.copy(hp);
         sl.target.position.set(sx * 1.4, -0.4, fz + 20);
         this.body.add(sl, sl.target);
         this.headlights.push(sl);
       }
-      this.tailGlow = new THREE.PointLight(0xff1a0a, 0, 6, 2);
-      this.tailGlow.position.set(0, 0.6, -this.meta.size[2] / 2 - 0.3);
-      this.body.add(this.tailGlow);
+      if (!lite) {
+        this.tailGlow = new THREE.PointLight(0xff1a0a, 0, 6, 2);
+        this.tailGlow.position.set(0, 0.6, -this.meta.size[2] / 2 - 0.3);
+        this.body.add(this.tailGlow);
+      }
     }
     this.setLights(false, 0);
+    // blob shadow: a soft dark patch on the ground under the car, shown when no shadow map is drawn
+    // (the "perf" tier, or the performance governor dropped the shadow pass)
+    const [bw, , bl] = this.meta.size;
+    const bg = new THREE.PlaneGeometry(bw * 1.5, bl * 1.26); bg.rotateX(-Math.PI / 2);
+    this.blob = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ map: blobTexture(), color: 0x000000, transparent: true, opacity: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 }));
+    this.blob.position.y = this.groundY() + 0.03; this.blob.renderOrder = 1; this.blob.visible = false;
+    this.blob.castShadow = false; this.blob.receiveShadow = false;
+    this.root.add(this.blob);
   }
+  blob!: THREE.Mesh;
+  /** ground height in the car's frame with the suspension at rest */
+  private groundY() { let y = 0; for (const w of this.meta.wheels) y += w.center[1] - w.radius; return y / Math.max(1, this.meta.wheels.length); }
 
   /** Approximate light anchor points (one per side) from tagged material geometry. */
   private lightAnchors(role: 'head' | 'tail'): THREE.Vector3[] {
@@ -150,6 +168,7 @@ export class CarView {
   /** dispose per-instance (cloned) materials; geometry/textures belong to the cached model */
   disposeMaterials() {
     this.root.traverse((o: any) => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) m.dispose(); });
+    this.blob?.geometry.dispose();
     for (const l of this.headlights) l.dispose();
   }
 
@@ -182,7 +201,7 @@ export class CarView {
     for (const m of this.tailMats) m.emissiveIntensity = tail;
     for (const s of this.headGlowSprites) (s.material as THREE.SpriteMaterial).opacity = on ? 0.85 : 0;
     for (const s of this.tailGlowSprites) (s.material as THREE.SpriteMaterial).opacity = Math.min(1, (on ? 0.35 : 0) + brake * 0.8);
-    for (const l of this.headlights) l.intensity = on ? 90 : 0;
+    for (const l of this.headlights) l.intensity = on ? this.headPower : 0;
     if (this.tailGlow) this.tailGlow.intensity = tail * 0.25;
   }
 
@@ -190,11 +209,13 @@ export class CarView {
   sync(v: Vehicle, pos: THREE.Vector3, quat: THREE.Quaternion, dt: number) {
     this.root.position.copy(pos);
     this.root.quaternion.copy(quat);
+    let gy = 0;
     for (let i = 0; i < 4; i++) {
       const w = v.wheels[i], node = this.wheels[i];
       const g = this.meta.wheels[i];
       // suspension: wheel centre = mount - (rest - compression), relative to modelled centre
       const yOff = w.compression - w.staticComp;
+      gy += g.center[1] + yOff - g.radius;
       node.position.set(g.center[0], g.center[1] + yOff, g.center[2]);
       // steer, then a static camber (top of the wheel leans in) - both outside the spin pivot, so the wheel
       // still rolls about its own axle
@@ -203,7 +224,8 @@ export class CarView {
       node.quaternion.copy(_q);
       this.wheelSpin[i].rotation.x = w.spin;
     }
-    // subtle body lag on top of physics (visual only): none — physics already rolls/pitches.
+    // the blob shadow stays on the ground while the body moves on its springs
+    if (this.blob.visible) this.blob.position.y = gy / 4 + 0.03;
     void dt;
   }
 }
@@ -309,6 +331,20 @@ function alignWheel(spin: THREE.Object3D) {
 }
 
 let _glow: THREE.Texture | null = null;
+let _blob: THREE.Texture | null = null;
+/** soft rounded patch (alpha) for the blob shadow, shared by all cars */
+function blobTexture() {
+  if (_blob) return _blob;
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128;
+  const g = c.getContext('2d')!;
+  // layered rounded rectangles = a soft falloff without canvas filters; fully dark under the body
+  for (let i = 0; i < 12; i++) {
+    const k = i / 11, ix = 1 + k * 13, iy = 2 + k * 18;
+    g.fillStyle = 'rgba(255,255,255,0.2)';
+    g.beginPath(); (g as any).roundRect(ix, iy, 64 - ix * 2, 128 - iy * 2, 12); g.fill();
+  }
+  _blob = new THREE.CanvasTexture(c); _blob.colorSpace = THREE.SRGBColorSpace; return _blob;
+}
 function glowTexture() {
   if (_glow) return _glow;
   const c = document.createElement('canvas'); c.width = c.height = 64;
