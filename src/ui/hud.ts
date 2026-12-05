@@ -49,6 +49,7 @@ export class Hud {
         <div class="deg tnum" data-q="deg">0°</div>
       </div>
       <div class="popups" data-q="popups"></div>
+      <div class="countdown" data-q="cd"></div>
       <div class="dash">
         <button class="icon-btn" data-q="resetBtn" aria-label="${t('Reset car')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></button>
         <button class="icon-btn" data-q="camBtn" aria-label="${t('Camera')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
@@ -99,7 +100,8 @@ export class Hud {
 
   // last written values: DOM/SVG writes trigger style recalculation, so only write on change
   private fT = 0;
-  private w = { zOn: false, zPts: -1, zN: -1, tOn: false, tTxt: '', fOn: false, tach: -1, red: false, redl: false, spd: -1, boost: -1, comboOn: false, timer: -1, angOn: false, ang: 999, deg: -1, chOn: false, chClock: '', chLap: '', chKey: '' };
+  private w = { zOn: false, zPts: -1, zN: -1, tOn: false, tTxt: '', fOn: false, tach: -1, red: false, redl: false, spd: -1, boost: -1, comboOn: false, timer: -1, angOn: false, ang: 999, deg: -1, chOn: false, chClock: '', chLap: '', chKey: '', cd: '' };
+  private cdT: any = 0;
   update(s: HudState, dt: number) {
     const q = this.q, w = this.w;
     // tach (quantised to ~0.4 % of the sweep)
@@ -115,6 +117,17 @@ export class Hud {
     if (spd !== w.spd) { w.spd = spd; q.spd.textContent = String(spd); }
     const boost = Math.round(s.boost * 50);
     if (boost !== w.boost) { w.boost = boost; (q.boost as HTMLElement).style.transform = `scaleX(${(boost / 50).toFixed(2)})`; }
+    // start countdown 2, 1, GO
+    const cd = s.countdown > 0 ? String(Math.ceil(s.countdown)) : '';
+    if (cd !== w.cd) {
+      const el = q.cd; clearTimeout(this.cdT);
+      if (cd || w.cd) {
+        el.textContent = cd || t('GO!'); el.classList.toggle('go', !cd);
+        el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+        if (!cd) this.cdT = setTimeout(() => el.classList.remove('on'), 900);
+      }
+      w.cd = cd;
+    }
     // score / combo
     if (s.score !== this.lastScore) { q.score.textContent = num(s.score); this.lastScore = s.score; }
     const comboOn = s.combo > 0;

@@ -77,6 +77,7 @@ export const TR: Record<string, string> = {
   'Change Car': 'Araba Değiştir', 'Done': 'Tamam',
   'Body colour': 'Kaporta rengi', 'Custom': 'Özel', 'Pick any colour': 'İstediğin rengi seç',
   'Original livery': 'Orijinal giydirme', "Model's original texture (S15, 180SX)": 'Modelin orijinal kaplaması (S15, 180SX)',
+  'Custom colour': 'Özel renk', 'Preset colours': 'Hazır renkler', 'Drag on the palette to pick any colour': 'İstediğin rengi seçmek için paletin üzerinde sürükle',
   'Rim finish': 'Jant rengi',
   'Stock': 'Orijinal', 'Gunmetal': 'Füme', 'Bronze': 'Bronz', 'Gloss White': 'Parlak beyaz', 'Satin Black': 'Saten siyah', 'Gold': 'Altın', 'Chrome': 'Krom',
   'Tyres': 'Lastikler', 'Compound': 'Hamur', 'Front grip-biased drift setup': 'Önü daha tutuşlu drift ayarı',

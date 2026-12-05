@@ -45,6 +45,8 @@ export interface HudState {
   challenge: { kind: 'score' | 'time'; clock: number; value: number; targets: [number, number, number]; medal: number; cls: CarClass; lapPct: number } | null;
   /** online: friend's name / score / live combo / distance (m), null offline */
   friend: { name: string; score: number; combo: number; dist: number; ping: number; online: boolean } | null;
+  /** start countdown: seconds left (car held on the line), 0 = racing */
+  countdown: number;
 }
 
 /** lateral acceleration the braking assist / guide line plan corners with: the tyres give ~1.0 g on
@@ -72,12 +74,17 @@ export class Game {
   private offTimer = 0;
   private stuckTimer = 0;
   paused = false;
+  /** start countdown (s): the car waits on the line, the clocks, ghost and AI leader start on GO */
+  countdown = 0;
+  static readonly COUNTDOWN = 2;
+  /** score of a timed score challenge at the buzzer (driving on during the 1.2 s before results doesn't count) */
+  private chScore = 0;
   running = false;
   private emitAcc = [0, 0, 0, 0];
   private aiEmit = [0, 0, 0, 0];
   private prevHandbrake = 0;
   private bovCooldown = 0;
-  readonly hud: HudState = { kmh: 0, rpm: 0, redline: 8000, limiter: 8200, gear: 1, boost: 0, turbo: false, angle: 0, score: 0, combo: 0, multiplier: 1, comboTimer: 0, drifting: false, bestCombo: 0, driftQuality: 0, fps: 60, autoShift: true, camera: 'chase', friend: null, zone: null, tandem: null, challenge: null };
+  readonly hud: HudState = { kmh: 0, rpm: 0, redline: 8000, limiter: 8200, gear: 1, boost: 0, turbo: false, angle: 0, score: 0, combo: 0, multiplier: 1, comboTimer: 0, drifting: false, bestCombo: 0, driftQuality: 0, fps: 60, autoShift: true, camera: 'chase', friend: null, zone: null, tandem: null, challenge: null, countdown: 0 };
   onEvent: (e: DriftEvent) => void = () => {};
   private audioFrame: AudioFrame = { rpm: 0, throttle: 0, load: 0, boost: 0, limiter: false, speed: 0, slip: 0, surface: 'asphalt', shift: 0, bov: false, handbrake: false, impact: 0 };
   private lightsOn = false;
@@ -248,7 +255,9 @@ export class Game {
     this.rig.reset();
     this.sessionTime = 0;
     this.input.clear();
+    this.countdown = Game.COUNTDOWN; this.lastCount = 0;
   }
+  private lastCount = 0;
 
   respawn() {
     this.offTimer = 0;
@@ -276,6 +285,16 @@ export class Game {
     const v = this.vehicle;
     if (!this.paused) {
       const inp = this.input.update(dt, v.rearSlip, v.speed, v.spec.maxSteer * Math.PI / 180, v.frontTravel, v.slipRate);
+      // start countdown: the car is held on the line (handbrake, no gas) until GO
+      const holding = this.countdown > 0;
+      if (holding) {
+        inp.throttle = 0; inp.brake = 0; inp.handbrake = 1; inp.shiftUp = inp.shiftDown = false;
+        const n = Math.ceil(this.countdown);
+        if (n !== this.lastCount) { this.lastCount = n; this.audio?.ui('click'); }
+        this.countdown = Math.max(0, this.countdown - dt);
+        if (this.countdown === 0) this.audio?.ui('confirm');
+      }
+      this.hud.countdown = this.countdown;
       if (this.input.camera) this.cycleCamera();
       if (this.input.reset) this.respawn();
       if (this.input.lights) this.lightsOn = !this.lightsOn;
@@ -285,7 +304,7 @@ export class Game {
       // step at 240 Hz when v.arcade > 0
       // arcade braking assist: ease off / brake before corners the car can't take at this speed
       if (v.arcade > 0 && v.driftLatch <= 0 && this.track.path.length && settings().brakeAssist) this.brakeAssist(inp);
-      if (this.ai) { this.distanceToRoad(); const n = this.track.path.length; const gap = ((this.ai.pathIndex - this.pathIdx + n) % n) * 2; this.ai.drive(dt, gap > n ? 0 : gap); }
+      if (this.ai && !holding) { this.distanceToRoad(); const n = this.track.path.length; const gap = ((this.ai.pathIndex - this.pathIdx + n) % n) * 2; this.ai.drive(dt, gap > n ? 0 : gap); }
       this.acc += dt;
       let steps = 0;
       let shift: -1 | 0 | 1 = 0;
@@ -295,7 +314,7 @@ export class Game {
         this.prevPos.copy(v.position); this.prevQuat.copy(v.quaternion);
         v.step(DT, inp, this.track);
         const ai = this.ai;
-        if (ai) {
+        if (ai && !holding) {
           ai.step(DT);
           v.collideCar(ai.vehicle.position, ai.vehicle.quaternion, ai.half, ai.vehicle.velocity);
           ai.vehicle.collideCar(v.position, v.quaternion, v.bodyHalf, v.velocity);
@@ -308,7 +327,7 @@ export class Game {
       }
       if (steps === 26) this.acc = 0;
       tPhys = performance.now() - tp0; this.perf.steps += steps;
-      this.sessionTime += dt;
+      if (!holding) this.sessionTime += dt;
       // auto-recover
       if (v.upsideDown && v.velocity.length() < 3) { this.flipTimer += dt; if (this.flipTimer > 1.8) { this.respawn(); this.flipTimer = 0; } } else this.flipTimer = 0;
       if (v.position.y < this.track.bounds.min.y - 40) this.respawn();
@@ -331,8 +350,7 @@ export class Game {
       } else { this.renderPos.copy(v.position); this.renderQuat.copy(v.quaternion); }
       this.view.sync(v, this.renderPos, this.renderQuat, dt);
       this.ai?.sync(alpha, dt);
-      this.ghost?.update(dt);
-      this.ghostRec.update(dt, this.renderPos, this.renderQuat);
+      if (!holding) { this.ghost?.update(dt); this.ghostRec.update(dt, this.renderPos, this.renderQuat); }
       this.view.setLights(this.lightsOn, inp.brake > 0.1 && v.gear !== -1 ? 1 : 0);
       this.updateFx(dt);
       const showLine = settings().guideLine && this.track.path.length > 0;
@@ -353,7 +371,7 @@ export class Game {
         if (d < 9 && this.scorer.active) this.tandemSec += dt;
         this.hud.tandem = { dist: Math.round(d), sec: Math.round(this.tandemSec) };
       } else this.hud.tandem = null;
-      this.updateChallenge(dt);
+      if (!holding) this.updateChallenge(dt);
       this.updateOnline(dt, inp.brake);
       this.updateCones(dt);
       for (const e of this.scorer.events) this.onEvent(e);
@@ -549,7 +567,7 @@ export class Game {
       value = this.lapTime ?? this.chT;
     } else {
       value = this.scorer.total + (this.chDone ? 0 : this.scorer.comboValue);
-      if (!this.chDone && this.chT >= c.seconds) { this.scorer.finalize(); this.finishChallenge(); value = this.scorer.total; }
+      if (!this.chDone && this.chT >= c.seconds) { this.scorer.finalize(); this.chScore = this.scorer.total; this.finishChallenge(); value = this.scorer.total; }
     }
     const medal = c.kind === 'score' ? medalFor(c, value) : this.lapTime !== null ? medalFor(c, this.lapTime) : 0;
     this.hud.challenge = { kind: c.kind, clock: c.kind === 'score' ? Math.max(0, c.seconds - this.chT) : (this.lapTime ?? this.chT), value, targets: c.targets, medal, cls: this.carClass, lapPct };
@@ -560,7 +578,7 @@ export class Game {
   challengeResult() {
     const c = this.challenge;
     if (!c) return undefined;
-    const value = c.kind === 'score' ? (this.chDone ? this.scorer.total : null) : this.lapTime;
+    const value = c.kind === 'score' ? (this.chDone ? this.chScore : null) : this.lapTime;
     return { map: this.mapId, cls: this.carClass, kind: c.kind, value, medal: medalFor(c, value), targets: c.targets };
   }
 

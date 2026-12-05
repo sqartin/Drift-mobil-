@@ -22,6 +22,8 @@ export class DriftScorer {
   private lastDir = 0;
   private tierShown = 0;
   private proxTimer = 0;
+  /** after a spin no new combo starts until the car points the right way again */
+  private spinLock = 0;
   events: DriftEvent[] = [];
   proximityTargets: ProximityTarget[] = [];
   /** wall distance supplied by the game each frame (m), for near-wall bonus */
@@ -34,7 +36,7 @@ export class DriftScorer {
 
   reset() {
     this.total = 0; this.current = 0; this.multiplier = 1; this.comboTime = 0; this.active = false; this.grace = 0;
-    this.bestCombo = 0; this.maxAngle = 0; this.driftDistance = 0; this.events.length = 0; this.tierShown = 0;
+    this.bestCombo = 0; this.maxAngle = 0; this.driftDistance = 0; this.events.length = 0; this.tierShown = 0; this.spinLock = 0;
   }
 
   update(dt: number, v: Vehicle) {
@@ -45,9 +47,15 @@ export class DriftScorer {
     const abs = Math.abs(ang);
     const sliding = abs > DriftScorer.MIN_ANGLE && kmh > DriftScorer.MIN_SPEED && v.groundedWheels >= 3 && v.speed > 0;
 
-    // spin-out or crash ends the combo without points
-    if (this.current > 0 && (abs > 105 || v.speed < -0.5)) { this.lose(t('SPIN OUT')); return; }
+    // spin-out ends the combo but keeps its points (banked); a crash into a wall still loses them
+    if (this.current > 0 && (abs > 105 || v.speed < -0.5)) { this.bank(); this.events.push({ kind: 'lost', text: t('SPIN OUT') }); this.spinLock = 0.6; return; }
     if (this.current > 0 && v.wallContact && v.lastImpact > 2.5) { this.lose(t('CRASH')); return; }
+    // still spinning (or rolling backwards): wait until the car is pointing forward again
+    if (this.spinLock > 0) {
+      if (abs > 90 || v.speed < 0) this.spinLock = 0.6; else this.spinLock -= dt;
+      this.active = false; this.quality *= 0.98;
+      return;
+    }
 
     if (sliding) {
       if (!this.active && this.current === 0) this.events.push({ kind: 'start', text: '' });

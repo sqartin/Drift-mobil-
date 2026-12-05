@@ -1,0 +1,44 @@
+import { describe, it, expect } from 'vitest';
+import { DriftScorer } from './drift';
+
+// a minimal stand-in for the vehicle fields the scorer reads
+const car = (angleDeg: number, kmh: number, speedSign = 1) => ({
+  velocity: { x: 0, z: kmh / 3.6 }, slipAngle: angleDeg * Math.PI / 180, groundedWheels: 4, speed: speedSign * kmh / 3.6,
+  yawRate: 0, position: { x: 0, z: 0 }, wallContact: false, lastImpact: 0,
+}) as any;
+
+const drift = (sc: DriftScorer, secs: number, ang = 40) => { for (let t = 0; t < secs; t += 1 / 60) sc.update(1 / 60, car(ang, 70)); };
+
+describe('drift scoring', () => {
+  it('keeps the combo points when the car spins out', () => {
+    const sc = new DriftScorer();
+    drift(sc, 3);
+    const combo = sc.comboValue;
+    expect(combo).toBeGreaterThan(0);
+    sc.update(1 / 60, car(130, 40));            // spun past 105 deg
+    expect(sc.total).toBe(combo);
+    expect(sc.events.some((e) => e.kind === 'lost')).toBe(true);
+    // still spinning: no new combo starts and the score doesn't change
+    for (let i = 0; i < 30; i++) sc.update(1 / 60, car(150, 30));
+    expect(sc.current).toBe(0);
+    expect(sc.total).toBe(combo);
+  });
+
+  it('banks a drift still running when the run ends', () => {
+    const sc = new DriftScorer();
+    drift(sc, 2);
+    const combo = sc.comboValue;
+    sc.finalize();
+    expect(sc.total).toBe(combo);
+    expect(sc.current).toBe(0);
+  });
+
+  it('scores again after recovering from a spin', () => {
+    const sc = new DriftScorer();
+    drift(sc, 2); sc.update(1 / 60, car(130, 40));
+    const t0 = sc.total;
+    for (let i = 0; i < 60; i++) sc.update(1 / 60, car(0, 50));   // straight again
+    drift(sc, 2); sc.finalize();
+    expect(sc.total).toBeGreaterThan(t0);
+  });
+});

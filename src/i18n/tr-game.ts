@@ -1,5 +1,6 @@
 // Turkish strings for the in-game UI (HUD, tutorial, photo mode, missions, achievements, maps).
 export const TR_GAME: Record<string, string> = {
+  'GO!': 'BAŞLA!',
   // ---------------- boot / main ----------------
   'Starting': 'Başlatılıyor',
   'ROTATE YOUR DEVICE': 'CİHAZINI ÇEVİR',

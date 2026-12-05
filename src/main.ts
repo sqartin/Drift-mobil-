@@ -187,6 +187,8 @@ function setPaused(p: boolean) {
 
 function endRun() {
   if (!game) return;
+  // a drift still running when the run ends is banked into the total (it used to be dropped)
+  game.scorer.finalize();
   const st = runStats();
   const mapId = settings().map;
   const prevBest = settings().best[mapId] ?? 0;

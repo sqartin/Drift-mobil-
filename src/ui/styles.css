@@ -141,7 +141,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .tabs button.on { color: var(--bone); border-color: var(--red); }
 .garage-panel { position: absolute; right: calc(24px + var(--safe-r)); top: calc(78px + var(--safe-t)); bottom: calc(80px + var(--safe-b)); width: min(380px, 40vw); background: rgba(8,9,11,.78); backdrop-filter: blur(10px); border: 1px solid var(--line); display: flex; flex-direction: column; }
 .garage-panel .body { padding: 16px; overflow-y: auto; flex: 1; touch-action: pan-y; }
-.swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; }
 .swatch { aspect-ratio: 1; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); position: relative; }
 .swatch.on::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid var(--bone); }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
@@ -151,6 +151,11 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .rim { padding: 12px; border: 1px solid var(--line); display: flex; align-items: center; gap: 10px; font-size: 15px; letter-spacing: .1em; text-transform: uppercase; }
 .rim i { width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 3px rgba(0,0,0,.4); }
 .rim.on { border-color: var(--red); }
+.cpick { display: flex; gap: 10px; align-items: stretch; height: 120px; }
+.cpick canvas { border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); touch-action: none; height: 100%; }
+.cpick .sv { flex: 1; min-width: 0; width: 100%; }
+.cpick .hue { width: 28px; flex: none; }
+.cpick .cprev { width: 34px; flex: none; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
 input[type=color] { width: 44px; height: 32px; border: 1px solid var(--line-2); background: none; padding: 0; }
 
 /* toggles / sliders / segmented */
@@ -192,6 +197,11 @@ input[type=color] { width: 44px; height: 32px; border: 1px solid var(--line-2); 
 .angle-gauge { position: absolute; top: calc(92px + var(--safe-t)); left: 50%; transform: translateX(-50%); width: 220px; height: 64px; opacity: .0; transition: opacity .25s; }
 .angle-gauge.on { opacity: 1; }
 .angle-gauge .deg { position: absolute; left: 0; right: 0; bottom: -2px; text-align: center; font-family: var(--mono); font-size: 13px; color: var(--bone); }
+/* start countdown: big centred number, pops in each second */
+#hud .countdown { position: absolute; top: 22%; left: 50%; transform: translateX(-50%); font-size: clamp(90px, 30vh, 150px); font-weight: 800; font-style: italic; line-height: 1; color: var(--bone); text-shadow: 0 4px 30px rgba(0,0,0,.6); opacity: 0; pointer-events: none; white-space: nowrap; transition: opacity .25s; }
+#hud .countdown.on { opacity: 1; animation: cdpop .35s var(--ease); }
+#hud .countdown.go { color: #3ddc84; font-size: clamp(64px, 22vh, 110px); }
+@keyframes cdpop { 0% { opacity: 0; transform: translateX(-50%) scale(1.6); } 100% { opacity: 1; transform: translateX(-50%) scale(1); } }
 .popups { position: absolute; top: calc(30% + var(--safe-t)); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .popup { font-size: 34px; font-weight: 800; font-style: italic; letter-spacing: .04em; text-transform: uppercase; animation: pop 1.3s var(--ease) forwards; text-shadow: 0 2px 20px rgba(0,0,0,.6); white-space: nowrap; }
 .popup.small { font-size: 22px; color: var(--amber); }

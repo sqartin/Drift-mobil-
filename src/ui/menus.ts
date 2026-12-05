@@ -406,16 +406,16 @@ export class Menus {
     if (this.garageTab === 'paint') {
       const cur = (s.paints[id] ?? sp.defaultPaint).toLowerCase();
       const livery = !!s.liveries[id];
-      body.innerHTML = `<div class="eyebrow" style="margin-bottom:12px">${T('Body colour')}</div>
+      body.innerHTML = `<div class="eyebrow" style="margin-bottom:8px">${T('Body colour')} · <span data-m="hex" class="tnum" style="color:var(--bone)">${cur.toUpperCase()}</span></div>
+        <div class="cpick"><canvas class="sv" data-m="sv" width="240" height="120"></canvas><canvas class="hue" data-m="hue" width="28" height="120"></canvas><i class="cprev" data-m="prev" style="background:${cur}"></i></div>
+        <div class="hint" style="margin:6px 0 12px">${T('Drag on the palette to pick any colour')}</div>
+        <div class="eyebrow" style="margin-bottom:8px">${T('Preset colours')}</div>
         <div class="swatches">${sp.paints.map((p) => `<button class="swatch ${!livery && p.toLowerCase() === cur ? 'on' : ''}" style="background:${p}" data-p="${p}" aria-label="${T('Paint')} ${p}"></button>`).join('')}</div>
-        <div class="row"><div><label>${T('Custom')}</label><div class="hint">${T('Pick any colour')}</div></div><input type="color" data-m="custom" value="${cur}"></div>
         <div class="row" data-m="livrow"><div><label>${T('Original livery')}</label><div class="hint">${T("Model's original texture (S15, 180SX)")}</div></div><button class="toggle ${livery ? 'on' : ''}" data-m="liv"></button></div>`;
       body.querySelectorAll<HTMLElement>('[data-p]').forEach((b) => b.addEventListener('click', () => {
         this.api.ui('click'); updateSettings({ paints: { ...settings().paints, [id]: b.dataset.p! }, liveries: { ...settings().liveries, [id]: false } }); this.api.refreshLook(); this.renderGarage();
       }));
-      (body.querySelector('[data-m=custom]') as HTMLInputElement).addEventListener('input', (e) => {
-        updateSettings({ paints: { ...settings().paints, [id]: (e.target as HTMLInputElement).value }, liveries: { ...settings().liveries, [id]: false } }); this.api.refreshLook();
-      });
+      this.colorPicker(body, id, cur);
       const livBtn = body.querySelector('[data-m=liv]') as HTMLElement;
       (body.querySelector('[data-m=livrow]') as HTMLElement).style.display = id === 's15' ? '' : 'none';
       livBtn.addEventListener('click', () => { this.api.ui('click'); updateSettings({ liveries: { ...settings().liveries, [id]: !settings().liveries[id] } }); this.api.refreshLook(); this.renderGarage(); });
@@ -443,6 +443,56 @@ export class Menus {
       ];
       body.innerHTML = `<div class="specs">${cells.map(([k, v]) => `<div><b>${k}</b><span>${v}</span></div>`).join('')}</div>`;
     }
+  }
+
+  /** in-game colour palette (the Android WebView has no native colour picker): saturation/brightness
+   *  square + hue bar, drag to paint the car live */
+  private pick = { h: 0, s: 0, v: 1 };
+  private colorPicker(body: HTMLElement, id: string, cur: string) {
+    const sv = body.querySelector('[data-m=sv]') as HTMLCanvasElement, hue = body.querySelector('[data-m=hue]') as HTMLCanvasElement;
+    const prev = body.querySelector('[data-m=prev]') as HTMLElement, hexEl = body.querySelector('[data-m=hex]') as HTMLElement;
+    const c0 = hexToHsv(cur);
+    // keep the hue the player chose when the colour is grey (hue is undefined at s = 0)
+    if (c0.s > 0.02 && c0.v > 0.02) this.pick.h = c0.h;
+    this.pick.s = c0.s; this.pick.v = c0.v;
+    const draw = () => {
+      const g = sv.getContext('2d')!, W = sv.width, H = sv.height, pk = this.pick;
+      g.fillStyle = hsvToHex(pk.h, 1, 1); g.fillRect(0, 0, W, H);
+      const wg = g.createLinearGradient(0, 0, W, 0); wg.addColorStop(0, '#fff'); wg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = wg; g.fillRect(0, 0, W, H);
+      const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, 'rgba(0,0,0,0)'); bg.addColorStop(1, '#000'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+      const x = pk.s * W, y = (1 - pk.v) * H;
+      g.lineWidth = 3; g.strokeStyle = '#000'; g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.stroke();
+      g.lineWidth = 2; g.strokeStyle = '#fff'; g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.stroke();
+      const hg = hue.getContext('2d')!, HW = hue.width, HH = hue.height;
+      const rg = hg.createLinearGradient(0, 0, 0, HH);
+      for (let i = 0; i <= 6; i++) rg.addColorStop(i / 6, hsvToHex(i / 6, 1, 1));
+      hg.fillStyle = rg; hg.fillRect(0, 0, HW, HH);
+      const hy = pk.h * HH;
+      hg.fillStyle = '#fff'; hg.fillRect(0, hy - 2, HW, 4); hg.strokeStyle = '#000'; hg.lineWidth = 1; hg.strokeRect(0.5, hy - 2.5, HW - 1, 5);
+    };
+    let raf = 0;
+    const apply = () => {
+      const hex = hsvToHex(this.pick.h, this.pick.s, this.pick.v);
+      prev.style.background = hex; hexEl.textContent = hex.toUpperCase();
+      body.querySelectorAll<HTMLElement>('[data-p]').forEach((b) => b.classList.toggle('on', b.dataset.p!.toLowerCase() === hex));
+      draw();
+      if (!raf) raf = requestAnimationFrame(() => {
+        raf = 0;
+        updateSettings({ paints: { ...settings().paints, [id]: hsvToHex(this.pick.h, this.pick.s, this.pick.v) }, liveries: { ...settings().liveries, [id]: false } });
+        this.api.refreshLook();
+      });
+    };
+    const drag = (cv: HTMLCanvasElement, fn: (fx: number, fy: number) => void) => {
+      let pid: number | null = null;
+      const at = (e: PointerEvent) => { const r = cv.getBoundingClientRect(); fn(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))); apply(); };
+      cv.addEventListener('pointerdown', (e) => { pid = e.pointerId; cv.setPointerCapture(e.pointerId); at(e); e.preventDefault(); });
+      cv.addEventListener('pointermove', (e) => { if (e.pointerId === pid) at(e); });
+      const up = (e: PointerEvent) => { if (e.pointerId === pid) { pid = null; this.api.ui('click'); } };
+      cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    };
+    drag(sv, (fx, fy) => { this.pick.s = fx; this.pick.v = 1 - fy; });
+    drag(hue, (_fx, fy) => { this.pick.h = Math.min(0.999, fy); });
+    draw();
   }
 
   // ---------------- settings ----------------
@@ -635,6 +685,19 @@ export class Menus {
   }
 }
 
+function hsvToHex(h: number, s: number, v: number) {
+  const f = (n: number) => { const k = (n + h * 6) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+  const x = (c: number) => Math.round(c * 255).toString(16).padStart(2, '0');
+  return '#' + x(f(5)) + x(f(3)) + x(f(1));
+}
+function hexToHsv(hex: string) {
+  const n = parseInt(hex.replace('#', '').padEnd(6, '0').slice(0, 6), 16) || 0;
+  const r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0;
+  if (d > 0) h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: h / 6, s: mx ? d / mx : 0, v: mx };
+}
 function carClassOf(id: string): CarClass { return classOf(perfIndex(tunedSpec(id))); }
 /** daily task label in the current language (the profile stores the English text) */
 function dailyText(d: { id: string; text: string; target: number; car?: string }) {

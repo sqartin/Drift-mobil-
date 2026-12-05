@@ -456,3 +456,17 @@ Previewed to the player first (contact sheets from `tools/interiorshots.cjs`), t
   is rebuilt. A new player gets the phone's language. Numbers use the language's grouping (12.000 / 12,000), and
   `<html lang>` is set so CSS uppercase gives the Turkish İ. `tools/i18ncheck.cjs` walks every menu tab and a run
   in Turkish and lists untranslated strings (only units and numbers remain).
+
+## v1.22 — colour palette, start countdown, spin keeps the points, last drift counts
+- **Custom paint colour.** The garage used `<input type="color">`, which opens nothing in the Android WebView.
+  It is now an in-game palette at the top of the Paint tab: saturation/brightness square + hue bar + preview and
+  hex code; dragging repaints the car live (settings write once per frame). The car's preset colours follow below.
+- **Start countdown 2 · 1 · GO.** Every run (and Restart) starts with a 2 s countdown: big centred number with a
+  click per second and the confirm sound on GO. The car is held on the line (handbrake, no gas), and the run clock,
+  challenge timer, ghost and the AI tandem leader only start on GO. Physics unchanged.
+- **Spin-outs keep the points.** A spin used to throw the whole combo away; now the combo is banked (the popup
+  still says SPIN OUT) and no new combo starts until the car points forward again. Crashing into a wall still
+  loses the combo.
+- **Last drift of the run counted.** Quitting / finishing while a combo was running dropped it; `endRun` now banks
+  it before the results. A timed score challenge keeps the score at the buzzer.
+- `src/game/drift.test.ts`: spin keeps the combo, end-of-run banking, scoring resumes after a spin (51 tests).
