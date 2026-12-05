@@ -244,3 +244,6 @@ export function buildSteeringWheel(id: string): { wheel: THREE.Group; dispose():
   add(badge, chrome);
   return { wheel, dispose: () => disp.forEach((d) => d.dispose()) };
 }
+
+/** rim radius and tube of the car's steering wheel (where the driver's hand grips it) */
+export function wheelRim(id: string) { const st = WHEELS[id] ?? WHEELS.dish; return { r: st.rimR, tube: st.tube }; }

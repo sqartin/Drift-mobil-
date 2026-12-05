@@ -470,3 +470,16 @@ Previewed to the player first (contact sheets from `tools/interiorshots.cjs`), t
 - **Last drift of the run counted.** Quitting / finishing while a combo was running dropped it; `endRun` now banks
   it before the results. A timed score challenge keeps the score at the buzzer.
 - `src/game/drift.test.ts`: spin keeps the combo, end-of-run banking, scoring resumes after a spin (51 tests).
+
+## v1.23 — left-hand drive cockpit, driver's arms
+- **Steering wheel on the left.** The driver now sits on the left (`eyePosition` x = +0.36): the cockpit camera,
+  our wheel, gauge pod, procedural interior (driver seat, handbrake, glovebox on the passenger side) all follow.
+  The S15 / 180SX models' own right-hand wheels are still cut out and ours sits on the left; the FD's own wheel
+  is replaced in place by our turning one.
+- **Driver's arms** (`src/game/driverArms.ts`, cockpit view only): the right hand grips the wheel at about
+  2 o'clock in a black glove with a red cuff (palm, four wrapped fingers, thumb) and follows the wheel as it turns
+  (up over the top when turning left, down to ~4 o'clock turning right, then it slides on the rim); the arm is a
+  2-bone IK from the shoulder with the elbow out to the side. The left arm rests on the open window: upper arm in
+  a dark sleeve over the sill, forearm out of the car and forward with the hand hanging, swaying a little in the
+  wind and with the car's lateral load. Tapered cylinders + spheres, ~20 small meshes, freed with the cockpit.
+- `tools/cockpitshot.cjs`: in-game cockpit view at phone aspect, straight / full left / full right.

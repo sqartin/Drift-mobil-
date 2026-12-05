@@ -17,7 +17,7 @@ const { chromium } = require('playwright'); const fs = require('fs');
       for (let i = 0; i < 60; i++) { t.steer = 0.35; g.frame(1 / 60); }
       const out = {};
       const snap = (n) => { out[n] = document.querySelector('canvas').toDataURL('image/jpeg', 0.88); };
-      const e = [-0.36, g.viewSize.y * 0.82, -0.3];
+      const e = [0.36, g.viewSize.y * 0.82, -0.3]; // driver on the left (LHD)
       g.vehicle.rpm = 5200;
       g.rig.mode = 'cockpit'; g.rig.reset(); for (let i = 0; i < 20; i++) { t.throttle = 0.6; g.frame(1 / 60); } snap('1-cockpit');
       t.throttle = 0;
@@ -26,7 +26,8 @@ const { chromium } = require('playwright'); const fs = require('fs');
       free('0a-wheel', [e[0], e[1] - 0.1, -0.3 + 0.1], [e[0], e[1] - 0.3, -0.3 + 0.46], 52);
       free('0b-gauges', [e[0], e[1] - 0.07, -0.3 + 0.4], [e[0], e[1] - 0.135, -0.3 + 0.725], 42);
       free('0-dash', [e[0], e[1] - 0.04, -0.12], [e[0], e[1] - 0.2, 0.6], 48);
-      free('2-passenger', [0.36, e[1], -0.2], [-0.5, e[1] - 0.35, 0.3]);
+      free('2-passenger', [-0.36, e[1], -0.2], [0.5, e[1] - 0.35, 0.3]);
+      g.cockpit.update(g.vehicle, true); free('6-left', [e[0], e[1], e[2]], [e[0] + 1, e[1] - 0.3, e[2] + 0.6]);
       free('3-rear', [0, e[1] + 0.05, -1.15], [0, e[1] - 0.25, 0.6]);
       g.cockpit.update(g.vehicle, false); g.rig.mode = 'chase';
       free('4-window', [2.1, 1.25, -0.5], [0, 0.6, -0.1], 55);

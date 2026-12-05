@@ -398,7 +398,7 @@ export class Game {
       v.bovEvent = false;
       v.lastImpact = 0;
     }
-    this.cockpit?.update(v, this.rig.mode === 'cockpit');
+    this.cockpit?.update(v, this.rig.mode === 'cockpit', dt);
     this.rig.update(dt, v, this.view.root.position, this.view.root.quaternion, this.viewSize, -1);
     if (!this.simOnly) {
       this.lod.update(this.r.camera.position);

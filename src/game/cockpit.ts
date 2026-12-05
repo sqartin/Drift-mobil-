@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import type { Vehicle } from '../sim/vehicle';
 import { splitGeometry } from './carView';
-import { buildSteeringWheel, Cluster } from './cockpitParts';
+import { buildSteeringWheel, Cluster, wheelRim } from './cockpitParts';
+import { DriverArms } from './driverArms';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 /**
@@ -16,17 +17,18 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
  */
 interface CockpitProfile { kit?: boolean; wheel?: [number, number, number]; cull?: [number, number, number, number][]; hide?: RegExp; eye?: [number, number, number] }
 const PROFILES: Record<string, CockpitProfile> = {
-  s180: { kit: false, wheel: [-0.36, 0.70, 0.18], cull: [[-0.36, 0.70, 0.18, 0.2]] },
-  s15: { kit: false, wheel: [-0.36, 0.72, 0.18], cull: [[-0.36, 0.72, 0.18, 0.24]] },
-  fd: { cull: [[0.38, 0.72, 0.12, 0.3]] },  // the model's interior is left-hand drive; ours is the JDM right
+  // these models' own wheels are on the right (RHD): cut out, ours goes on the left in front of the driver
+  s180: { kit: false, wheel: [0.36, 0.70, 0.18], cull: [[-0.36, 0.70, 0.18, 0.2]] },
+  s15: { kit: false, wheel: [0.36, 0.72, 0.18], cull: [[-0.36, 0.72, 0.18, 0.24]] },
+  fd: { wheel: [0.38, 0.72, 0.12], cull: [[0.38, 0.72, 0.12, 0.3]] },  // the model's own (static) wheel is replaced by our turning one
   z33: { hide: /^dummy$/ },                  // black placeholder blocks filling the cabin
 };
 export const cockpitProfile = (id: string): CockpitProfile => PROFILES[id] ?? {};
 
-/** driver's eye in the car's local frame (+X left, +Y up, +Z forward); JDM cars are right-hand drive */
+/** driver's eye in the car's local frame (+X left, +Y up, +Z forward); the driver sits on the left (left-hand drive) */
 export function eyePosition(size: THREE.Vector3, out: THREE.Vector3, id = '') {
   const e = PROFILES[id]?.eye;
-  return e ? out.set(e[0], e[1], e[2]) : out.set(-0.36, size.y * 0.82, -0.3);
+  return e ? out.set(e[0], e[1], e[2]) : out.set(0.36, size.y * 0.82, -0.3);
 }
 
 /** steering wheel turns per road-wheel angle (quick drift rack, ~1.3 turns lock to lock at 55 deg) */
@@ -36,6 +38,7 @@ export class Cockpit {
   readonly group = new THREE.Group();
   private wheel = new THREE.Group();
   private clusterObj!: Cluster;
+  private arms: DriverArms;
   private redline: number;
   private disposables: { dispose(): void }[] = [];
 
@@ -100,6 +103,11 @@ export class Cockpit {
       this.disposables.push(trim, faceGeo, doorGeo);
       (dashMat as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
     }
+    // the driver's arms: right hand on the wheel, left arm out of the window
+    wheelMount.updateMatrixWorld(true);
+    const belt = hasInterior ? eye.y - 0.165 : this.prof.kit === false ? eye.y - 0.2 : eye.y - 0.23;
+    this.arms = new DriverArms({ eye, halfWidth: size.x / 2, belt, rim: wheelRim(id), wheelMount });
+    this.group.add(this.arms.group);
     this.group.visible = false;
     this.group.traverse((o) => { o.castShadow = false; o.receiveShadow = false; });
   }
@@ -135,14 +143,15 @@ export class Cockpit {
     for (const s of it.sprites) s.visible = !on;
   }
 
-  update(v: Vehicle, visible: boolean) {
+  update(v: Vehicle, visible: boolean, dt = 1 / 60) {
     this.group.visible = visible;
     this.setInterior(visible);
     if (!visible) return;
     this.wheel.rotation.z = v.steerAngle * STEER_RATIO; // + = left, counter-clockwise as the driver sees it
+    this.arms.update(dt, this.wheel.rotation.z, v.speed, v.yawRate * v.speed);
     this.clusterObj.update(v);
     void this.redline;
   }
 
-  dispose() { this.setInterior(false); for (const d of this.disposables) d.dispose(); }
+  dispose() { this.setInterior(false); this.arms.dispose(); for (const d of this.disposables) d.dispose(); }
 }
