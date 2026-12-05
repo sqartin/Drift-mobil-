@@ -442,3 +442,17 @@ Previewed to the player first (contact sheets from `tools/interiorshots.cjs`), t
   cluster. Live tach, speedo, boost and oil-pressure needles; gradient faces, red zones, chrome bezels.
 - Leak check with an interior car: interior/cockpit geometry is freed on exit (texture count pattern unchanged
   from before).
+
+## v1.21 — main menu fits every phone, Turkish / English language option
+- **Main menu Settings off-screen.** On a 740×360 landscape phone the Settings item sat 14 px below the bottom
+  edge (the vertical 峠ドリフト next to the logo made the column ~150 px tall). The column now sizes its type to the
+  screen height, lays the kanji flat beside KAZE on short screens and scrolls as a last resort (`justify-content:
+  safe center`). The Android WebView also followed the phone's font-size setting, which scaled every
+  menu up — `setTextZoom(100)` keeps the layout as designed. Checked at 915×412, 740×360, 640×320 and 740×360 with
+  130 % text (`tools/menushot.cjs`): Settings is fully visible in all of them.
+- **Language option (Türkçe / English).** `src/i18n/`: English source text is the key, Turkish dictionaries
+  (`tr.ts` menus, `tr-game.ts` HUD / tutorial / missions / achievements / maps / online errors), `{0}` placeholders.
+  Switch from the TR | EN buttons on the main menu or Settings → Game & language; the page reloads so every screen
+  is rebuilt. A new player gets the phone's language. Numbers use the language's grouping (12.000 / 12,000), and
+  `<html lang>` is set so CSS uppercase gives the Turkish İ. `tools/i18ncheck.cjs` walks every menu tab and a run
+  in Turkish and lists untranslated strings (only units and numbers remain).

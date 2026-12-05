@@ -4,6 +4,7 @@
 //  - state channel (unreliable, unordered): car snapshots at 20 Hz - a late snapshot is useless, so it is
 //    better dropped than retransmitted (no head-of-line blocking)
 import Peer, { DataConnection, PeerOptions } from 'peerjs';
+import { t } from '../i18n';
 
 export const PROTOCOL = 1;
 const PREFIX = 'kaze-drift-v1-';
@@ -109,7 +110,7 @@ export class NetSession {
       const peer = new Peer(brokerOptions());
       this.peer = peer;
       const fail = (msg: string) => { this.set('error', msg); reject(new Error(msg)); };
-      const timer = setTimeout(() => { if (this.status !== 'connected') fail('No answer from that room. Check the code and that your friend is still on the room screen.'); }, 15000);
+      const timer = setTimeout(() => { if (this.status !== 'connected') fail(t('No answer from that room. Check the code and that your friend is still on the room screen.')); }, 15000);
       peer.on('open', () => {
         const ctrl = peer.connect(PREFIX + code, { label: 'ctrl', reliable: true, serialization: 'json' });
         const state = peer.connect(PREFIX + code, { label: 'state', reliable: false, serialization: 'json' });
@@ -156,7 +157,7 @@ export class NetSession {
   private handleCtrl(m: Ctrl) {
     switch (m.k) {
       case 'hello':
-        if (m.v !== PROTOCOL) { this.set('error', 'Your friend has a different game version. Both of you need the same version.'); return; }
+        if (m.v !== PROTOCOL) { this.set('error', t('Your friend has a different game version. Both of you need the same version.')); return; }
         this.remote = m.info; this.onHello(m.info); break;
       case 'start': this.onStart(m.map); break;
       case 'lobby': this.onLobby(); break;
@@ -187,11 +188,11 @@ export class NetSession {
 
   private describe(e: any): string {
     switch (e?.type) {
-      case 'peer-unavailable': return 'Room not found. Check the code.';
-      case 'network': case 'server-error': case 'socket-error': case 'socket-closed': return 'Cannot reach the matchmaking server. Check your internet connection.';
-      case 'browser-incompatible': return 'This device does not support online play (WebRTC).';
-      case 'webrtc': return 'Could not connect directly to your friend. Try both being on the same Wi-Fi or one phone\'s hotspot.';
-      default: return 'Connection error: ' + (e?.message || e?.type || e);
+      case 'peer-unavailable': return t('Room not found. Check the code.');
+      case 'network': case 'server-error': case 'socket-error': case 'socket-closed': return t('Cannot reach the matchmaking server. Check your internet connection.');
+      case 'browser-incompatible': return t('This device does not support online play (WebRTC).');
+      case 'webrtc': return t('Could not connect directly to your friend. Try both being on the same Wi-Fi or one phone\'s hotspot.');
+      default: return t('Connection error: {0}', String(e?.message || e?.type || e));
     }
   }
 }

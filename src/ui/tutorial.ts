@@ -1,6 +1,7 @@
 // First-run tutorial: a few short goals shown over the game, each checked from the live car state.
 // Skippable; finishing it (or skipping) marks it done in the profile and pays a starter bonus.
 import type { Game } from '../game/game';
+import { t } from '../i18n';
 
 interface Step { title: string; text: string; done: (g: Game, s: StepState) => boolean }
 interface StepState { t: number; yaw: number; lastHeading: number | null }
@@ -23,7 +24,7 @@ export class Tutorial {
   constructor(root: HTMLElement, private onComplete: () => void) {
     this.el = document.createElement('div');
     this.el.className = 'tutorial';
-    this.el.innerHTML = `<div class="tstep"><span class="tn"></span><b class="tt"></b></div><p class="tx"></p><div class="tdots"></div><button class="tskip">Skip tutorial</button>`;
+    this.el.innerHTML = `<div class="tstep"><span class="tn"></span><b class="tt"></b></div><p class="tx"></p><div class="tdots"></div><button class="tskip">${t('Skip tutorial')}</button>`;
     root.appendChild(this.el);
     this.el.querySelector('.tskip')!.addEventListener('click', () => { this.onComplete(); this.stop(); });
   }
@@ -33,13 +34,13 @@ export class Tutorial {
   private render() {
     if (this.i >= STEPS.length) {
       this.el.querySelector('.tn')!.textContent = '✓';
-      this.el.querySelector('.tt')!.textContent = 'Tutorial complete';
-      this.el.querySelector('.tx')!.textContent = 'Starter bonus +¥ 2,000. Find the DRIFT ZONE arches for stars!';
+      this.el.querySelector('.tt')!.textContent = t('Tutorial complete');
+      this.el.querySelector('.tx')!.textContent = t('Starter bonus +¥ 2,000. Find the DRIFT ZONE arches for stars!');
     } else {
       const s = STEPS[this.i];
       this.el.querySelector('.tn')!.textContent = String(this.i + 1);
-      this.el.querySelector('.tt')!.textContent = s.title;
-      this.el.querySelector('.tx')!.textContent = s.text;
+      this.el.querySelector('.tt')!.textContent = t(s.title);
+      this.el.querySelector('.tx')!.textContent = t(s.text);
     }
     this.el.querySelector('.tdots')!.innerHTML = STEPS.map((_, k) => `<i class="${k < this.i ? 'ok' : k === this.i ? 'cur' : ''}"></i>`).join('');
   }

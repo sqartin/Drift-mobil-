@@ -7,6 +7,7 @@ import { LAYOUTS } from '../world/maps/layouts';
 import { CLASSES, CLASS_COLOR, CarClass, challengeFor, classOf, perfIndex, MEDAL_ICON, MEDAL_NAME, fmtTime, Challenge } from '../game/challenge';
 import { RIM_FINISHES } from '../game/carView';
 import { detectPreset } from '../render/presets';
+import { t as T, LANGS, Lang, num, dateStr, lang } from '../i18n';
 let _gpu: { level: string; gpu: string } | null = null;
 const gpuInfo = () => (_gpu ??= detectPreset());
 import { settings, updateSettings, QUALITY_PRESETS, Settings, QualityLevel } from '../settings';
@@ -33,7 +34,7 @@ export interface MenuApi {
 
 const h = (html: string) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild as HTMLElement; };
 const BACK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5 8 12l7 7"/></svg>`;
-const fmt = (n: number) => Math.round(n).toLocaleString();
+const fmt = (n: number) => num(Math.round(n));
 
 type ScreenId = 'menu' | 'events' | 'online' | 'maps' | 'cars' | 'garage' | 'settings' | 'pause' | 'results' | 'none';
 
@@ -73,18 +74,19 @@ export class Menus {
       <div class="stamp kanji">峠</div>
       <div class="side">
         <div class="logo"><div class="word">KAZE<span>.</span></div><div class="kanji">峠ドリフト</div></div>
-        <div class="eyebrow tag">Touge drift club · 走り屋</div>
+        <div class="eyebrow tag">${T('Touge drift club')} · 走り屋</div>
         <nav>
-          <button class="primary" data-go="maps"><span class="n">01</span>Play<span class="kanji">走る</span></button>
-          <button data-go="online"><span class="n">02</span>Online · 2P<span class="kanji">対戦</span></button>
-          <button data-go="events"><span class="n">03</span>Events &amp; Missions<span class="kanji">挑戦</span></button>
-          <button data-go="garage"><span class="n">04</span>Garage<span class="kanji">ガレージ</span></button>
-          <button data-go="cars"><span class="n">05</span>Car Select<span class="kanji">車両</span></button>
-          <button data-go="settings" data-tab="controls"><span class="n">06</span>Settings<span class="kanji">設定</span></button>
+          <button class="primary" data-go="maps"><span class="n">01</span>${T('Play')}<span class="kanji">走る</span></button>
+          <button data-go="online"><span class="n">02</span>${T('Online · 2P')}<span class="kanji">対戦</span></button>
+          <button data-go="events"><span class="n">03</span>${T('Events &amp; Missions')}<span class="kanji">挑戦</span></button>
+          <button data-go="garage"><span class="n">04</span>${T('Garage')}<span class="kanji">ガレージ</span></button>
+          <button data-go="cars"><span class="n">05</span>${T('Car Select')}<span class="kanji">車両</span></button>
+          <button data-go="settings" data-tab="controls"><span class="n">06</span>${T('Settings')}<span class="kanji">設定</span></button>
         </nav>
       </div>
       <div class="carline"><div class="name" data-m="name"></div><div class="sub" data-m="sub"></div></div>
       <div class="pchip" data-m="pchip"></div>
+      <div class="langpick" data-m="lang">${LANGS.map((l) => `<button data-lang="${l.id}" class="${l.id === settings().language ? 'on' : ''}" aria-label="${l.name}">${l.id.toUpperCase()}</button>`).join('')}</div>
       <div class="toast" data-m="toast"></div>
     </div>`));
     el.querySelectorAll<HTMLButtonElement>('nav button').forEach((b) => b.addEventListener('click', () => {
@@ -93,6 +95,14 @@ export class Menus {
       this.returnTo = 'menu';
       this.show(b.dataset.go as ScreenId);
     }));
+    el.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => b.addEventListener('click', () => this.setLanguage(b.dataset.lang as Lang)));
+  }
+  /** switch the UI language: saved, then the page reloads so every screen is rebuilt in it */
+  private setLanguage(l: Lang) {
+    if (l === settings().language) return;
+    this.api.ui('confirm'); updateSettings({ language: l });
+    document.documentElement.lang = l;
+    setTimeout(() => location.reload(), 120);
   }
   private refreshMenu() {
     const el = this.screens.get('menu')!; const sp = specById(settings().car);
@@ -117,7 +127,7 @@ export class Menus {
   private eventsTab: 'daily' | 'medals' | 'weekly' | 'missions' | 'ach' | 'records' = 'daily';
   private buildEvents() {
     const el = this.add('events', h(`<div style="background:var(--ink)">
-      <div class="topbar"><button class="back">${BACK}Back</button><div class="title">Events &amp; Missions<span class="kanji">挑戦</span></div><div class="spacer"></div><div class="pchip inline" data-m="pchip"></div></div>
+      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Events &amp; Missions')}<span class="kanji">挑戦</span></div><div class="spacer"></div><div class="pchip inline" data-m="pchip"></div></div>
       <div class="wrap"><div class="cats" data-m="cats"></div><div class="pane" data-m="pane"></div></div>
     </div>`));
     el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.show('menu'); });
@@ -125,38 +135,38 @@ export class Menus {
   private renderEvents() {
     const el = this.screens.get('events')!, p = profile();
     el.querySelector('[data-m=pchip]')!.innerHTML = this.profileChip();
-    const tabs: [typeof this.eventsTab, string][] = [['daily', 'Daily'], ['medals', 'Medals'], ['weekly', 'Weekly'], ['missions', 'Missions'], ['ach', 'Achievements'], ['records', 'Records']];
+    const tabs: [typeof this.eventsTab, string][] = [['daily', T('Daily')], ['medals', T('Medals')], ['weekly', T('Weekly')], ['missions', T('Missions')], ['ach', T('Achievements')], ['records', T('Records')]];
     const cats = el.querySelector('[data-m=cats]')!;
     cats.innerHTML = tabs.map(([k, n]) => `<button class="${k === this.eventsTab ? 'on' : ''}" data-k="${k}">${n}</button>`).join('');
     cats.querySelectorAll<HTMLElement>('button').forEach((b) => b.addEventListener('click', () => { this.api.ui('click'); this.eventsTab = b.dataset.k as any; this.renderEvents(); }));
     const pane = el.querySelector('[data-m=pane]')!;
-    const mapName = (id: string) => MAPS.find((m) => m.id === id)?.name ?? id;
+    const mapName = (id: string) => T(MAPS.find((m) => m.id === id)?.name ?? id);
     let html = '';
     if (this.eventsTab === 'daily') {
-      html = `<div class="eyebrow">Today · login streak ${p.daily.streak} day${p.daily.streak === 1 ? '' : 's'} (bonus ¥ ${fmt(1000 * Math.min(7, p.daily.streak))}/day)</div>` +
-        p.daily.tasks.map((t, i) => `<div class="task"><div><b>${t.text}</b><div class="tbar"><i style="width:${Math.min(100, t.progress / t.target * 100).toFixed(0)}%"></i></div><span class="hint">${t.kind === 'driftKm' ? t.progress.toFixed(1) : Math.round(t.progress)} / ${t.target} · reward ¥ ${fmt(t.reward)}</span></div>
-          <button class="btn ${t.done && !t.claimed ? 'red' : 'ghost'} sm" data-claim="${i}" ${t.done && !t.claimed ? '' : 'disabled'}>${t.claimed ? 'Claimed' : t.done ? 'Claim' : 'In progress'}</button></div>`).join('') +
-        `<p class="hint">New tasks every day. Progress counts when you finish a run.</p>`;
+      html = `<div class="eyebrow">${T(p.daily.streak === 1 ? 'Today · login streak {0} day (bonus ¥ {1}/day)' : 'Today · login streak {0} days (bonus ¥ {1}/day)', p.daily.streak, fmt(1000 * Math.min(7, p.daily.streak)))}</div>` +
+        p.daily.tasks.map((t, i) => `<div class="task"><div><b>${dailyText(t)}</b><div class="tbar"><i style="width:${Math.min(100, t.progress / t.target * 100).toFixed(0)}%"></i></div><span class="hint">${t.kind === 'driftKm' ? t.progress.toFixed(1) : Math.round(t.progress)} / ${t.target} · ${T('reward')} ¥ ${fmt(t.reward)}</span></div>
+          <button class="btn ${t.done && !t.claimed ? 'red' : 'ghost'} sm" data-claim="${i}" ${t.done && !t.claimed ? '' : 'disabled'}>${t.claimed ? T('Claimed') : t.done ? T('Claim') : T('In progress')}</button></div>`).join('') +
+        `<p class="hint">${T('New tasks every day. Progress counts when you finish a run.')}</p>`;
     } else if (this.eventsTab === 'medals') {
       const mine = carClassOf(settings().car);
-      html = `<div class="eyebrow">Medal challenges · your car is class ${mine} · pick "Medal challenge" in course select</div><div class="medalgrid"><div class="h"></div>${CLASSES.map((c) => `<div class="h"><i class="clsbadge" style="background:${CLASS_COLOR[c]}">${c}</i></div>`).join('')}` +
-        MAPS.map((m) => `<div class="nm">${m.name}<small>${MAP_TYPE_NAME[m.type]}</small></div>` + CLASSES.map((c) => {
+      html = `<div class="eyebrow">${T('Medal challenges · your car is class {0} · pick "Medal challenge" in course select', mine)}</div><div class="medalgrid"><div class="h"></div>${CLASSES.map((c) => `<div class="h"><i class="clsbadge" style="background:${CLASS_COLOR[c]}">${c}</i></div>`).join('')}` +
+        MAPS.map((m) => `<div class="nm">${T(m.name)}<small>${T(MAP_TYPE_NAME[m.type])}</small></div>` + CLASSES.map((c) => {
           const r = p.medals[m.id]?.[c], ch = challengeFor(m.id, c)!;
           const best = r && r.best ? (ch.kind === 'time' ? fmtTime(r.best) : fmt(r.best)) : '';
           return `<div>${r?.medal ? MEDAL_ICON[r.medal] : '—'}<small>${best || (ch.kind === 'time' ? '🥇 ' + fmtTime(ch.targets[2]) : '🥇 ' + fmt(ch.targets[2]))}</small></div>`;
         }).join('')).join('') + '</div>';
     } else if (this.eventsTab === 'weekly') {
       const w = weeklyChallenge();
-      html = `<div class="eyebrow">Weekly challenge</div><div class="task"><div><b>${specById(w.car).name} on ${mapName(w.map)}</b><span class="hint">Best this week: ${fmt(p.weekly.best)} points. Drive this car on this course - tiers pay out automatically.</span></div></div>` +
-        w.tiers.map((t, i) => `<div class="task"><div><b>Tier ${i + 1}: ${fmt(t)} points</b><span class="hint">Reward ¥ ${fmt(w.rewards[i])}</span></div><span class="chip">${p.weekly.claimed.includes(i) ? '✔ done' : p.weekly.best >= t ? '✔' : '—'}</span></div>`).join('') +
-        (owns(w.car) ? '' : `<p class="hint">You don't own the ${specById(w.car).name} yet.</p>`);
+      html = `<div class="eyebrow">${T('Weekly challenge')}</div><div class="task"><div><b>${T('{0} on {1}', specById(w.car).name, mapName(w.map))}</b><span class="hint">${T('Best this week: {0} points. Drive this car on this course - tiers pay out automatically.', fmt(p.weekly.best))}</span></div></div>` +
+        w.tiers.map((t, i) => `<div class="task"><div><b>${T('Tier {0}: {1} points', i + 1, fmt(t))}</b><span class="hint">${T('Reward')} ¥ ${fmt(w.rewards[i])}</span></div><span class="chip">${p.weekly.claimed.includes(i) ? '✔ ' + T('done') : p.weekly.best >= t ? '✔' : '—'}</span></div>`).join('') +
+        (owns(w.car) ? '' : `<p class="hint">${T("You don't own the {0} yet.", specById(w.car).name)}</p>`);
     } else if (this.eventsTab === 'missions') {
-      html = MAPS.map((m) => `<div class="eyebrow" style="margin-top:10px">${m.name} · ★ ${Object.values(p.stars[m.id] ?? {}).reduce((a, b) => a + b, 0)}</div>` +
-        (MAP_MISSIONS[m.id] ?? []).map((x) => `<div class="task"><div><b>${x.text}</b><span class="hint">Reward ¥ ${fmt(x.reward)}</span></div><span class="chip">${p.missions[x.id] ? '✔' : '—'}</span></div>`).join('')).join('');
+      html = MAPS.map((m) => `<div class="eyebrow" style="margin-top:10px">${T(m.name)} · ★ ${Object.values(p.stars[m.id] ?? {}).reduce((a, b) => a + b, 0)}</div>` +
+        (MAP_MISSIONS[m.id] ?? []).map((x) => `<div class="task"><div><b>${T(x.text)}</b><span class="hint">${T('Reward')} ¥ ${fmt(x.reward)}</span></div><span class="chip">${p.missions[x.id] ? '✔' : '—'}</span></div>`).join('')).join('');
     } else if (this.eventsTab === 'ach') {
-      html = `<div class="eyebrow">${Object.keys(p.achievements).length} / ${ACHIEVEMENTS.length} · each pays ¥ 1,500</div>` + ACHIEVEMENTS.map((a) => `<div class="task ${p.achievements[a.id] ? 'done' : ''}"><div><b>${p.achievements[a.id] ? '🏆 ' : ''}${a.name}</b><span class="hint">${a.desc}</span></div><span class="chip">${p.achievements[a.id] ? '✔' : '🔒'}</span></div>`).join('');
+      html = `<div class="eyebrow">${Object.keys(p.achievements).length} / ${ACHIEVEMENTS.length} · ${T('each pays ¥ {0}', fmt(1500))}</div>` + ACHIEVEMENTS.map((a) => `<div class="task ${p.achievements[a.id] ? 'done' : ''}"><div><b>${p.achievements[a.id] ? '🏆 ' : ''}${T(a.name)}</b><span class="hint">${T(a.desc)}</span></div><span class="chip">${p.achievements[a.id] ? '✔' : '🔒'}</span></div>`).join('');
     } else {
-      html = MAPS.map((m) => `<div class="eyebrow" style="margin-top:10px">${m.name}</div>` + ((p.records[m.id] ?? []).length ? (p.records[m.id]).map((r, i) => `<div class="task"><div><b>${i + 1}. ${fmt(r.score)}</b><span class="hint">${specById(r.car).name} · ${new Date(r.date).toLocaleDateString()}</span></div></div>`).join('') : `<p class="hint">No runs yet.</p>`)).join('');
+      html = MAPS.map((m) => `<div class="eyebrow" style="margin-top:10px">${T(m.name)}</div>` + ((p.records[m.id] ?? []).length ? (p.records[m.id]).map((r, i) => `<div class="task"><div><b>${i + 1}. ${fmt(r.score)}</b><span class="hint">${specById(r.car).name} · ${dateStr(new Date(r.date))}</span></div></div>`).join('') : `<p class="hint">${T('No runs yet.')}</p>`)).join('');
     }
     pane.innerHTML = html;
     pane.querySelectorAll<HTMLElement>('[data-claim]').forEach((b) => b.addEventListener('click', () => { if (claimDaily(profile().daily.tasks[+b.dataset.claim!])) this.api.ui('confirm'); this.renderEvents(); }));
@@ -167,18 +177,18 @@ export class Menus {
   private onlineMaps = false;
   private buildOnline() {
     const el = this.add('online', h(`<div style="background:linear-gradient(90deg,rgba(8,9,11,.96),rgba(8,9,11,.82))">
-      <div class="topbar"><button class="back">${BACK}Back</button><div class="title">Online · 2 Players<span class="kanji">対戦</span></div><div class="spacer"></div><span class="chip" data-m="car"></span></div>
+      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Online · 2 Players')}<span class="kanji">対戦</span></div><div class="spacer"></div><span class="chip" data-m="car"></span></div>
       <div class="online">
         <div class="ocol">
-          <label class="eyebrow">Your name</label>
+          <label class="eyebrow">${T('Your name')}</label>
           <input class="otext" data-m="name" maxlength="14" autocomplete="off" spellcheck="false">
-          <button class="btn red" data-m="host">Create room</button>
-          <div class="eyebrow or">or join your friend's room</div>
-          <div class="ojoin"><input class="otext code" data-m="code" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" data-m="join">Join</button></div>
+          <button class="btn red" data-m="host">${T('Create room')}</button>
+          <div class="eyebrow or">${T("or join your friend's room")}</div>
+          <div class="ojoin"><input class="otext code" data-m="code" maxlength="6" placeholder="${T('CODE')}" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" data-m="join">${T('Join')}</button></div>
         </div>
         <div class="ocol ostatus" data-m="status"></div>
       </div>
-      <div class="bottombar"><button class="btn ghost" data-m="leave">Leave room</button><button class="btn ghost" data-m="garage">Garage</button><div class="spacer"></div><button class="btn red" data-m="course">Choose course &amp; start</button></div>
+      <div class="bottombar"><button class="btn ghost" data-m="leave">${T('Leave room')}</button><button class="btn ghost" data-m="garage">${T('Garage')}</button><div class="spacer"></div><button class="btn red" data-m="course">${T('Choose course &amp; start')}</button></div>
     </div>`));
     const name = el.querySelector('[data-m=name]') as HTMLInputElement;
     const code = el.querySelector('[data-m=code]') as HTMLInputElement;
@@ -222,30 +232,30 @@ export class Menus {
     const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
     let html = '';
     if (st === 'idle' || st === 'closed') {
-      html = `<div class="eyebrow">How it works</div><ol class="steps">
-        <li>One of you taps <b>Create room</b> and gets a 6-letter code.</li>
-        <li>The other types the code and taps <b>Join</b>.</li>
-        <li>The room creator chooses the course and starts - you drive together, each in your own car.</li></ol>
-        <p class="hint">Both phones need internet. If you can't connect on mobile data, put both phones on the same Wi-Fi, or turn on one phone's hotspot and connect the other to it.</p>
-        ${st === 'closed' && net?.error ? `<p class="err">${esc(net.error)}</p>` : ''}`;
+      html = `<div class="eyebrow">${T('How it works')}</div><ol class="steps">
+        <li>${T('One of you taps <b>Create room</b> and gets a 6-letter code.')}</li>
+        <li>${T('The other types the code and taps <b>Join</b>.')}</li>
+        <li>${T('The room creator chooses the course and starts - you drive together, each in your own car.')}</li></ol>
+        <p class="hint">${T("Both phones need internet. If you can't connect on mobile data, put both phones on the same Wi-Fi, or turn on one phone's hotspot and connect the other to it.")}</p>
+        ${st === 'closed' && net?.error ? `<p class="err">${esc(T(net.error))}</p>` : ''}`;
     } else if (st === 'connecting') {
-      html = `<div class="eyebrow">Connecting…</div><div class="spinner"></div>`;
+      html = `<div class="eyebrow">${T('Connecting…')}</div><div class="spinner"></div>`;
     } else if (st === 'waiting') {
-      html = `<div class="eyebrow">Room code · tell your friend</div><div class="roomcode tnum">${esc(net!.code)}</div>
-        <button class="btn ghost" data-m="share">Share code</button>
-        <p class="hint">Waiting for your friend to join…</p>`;
+      html = `<div class="eyebrow">${T('Room code · tell your friend')}</div><div class="roomcode tnum">${esc(net!.code)}</div>
+        <button class="btn ghost" data-m="share">${T('Share code')}</button>
+        <p class="hint">${T('Waiting for your friend to join…')}</p>`;
     } else if (st === 'connected') {
       const r = net!.remote;
-      html = `<div class="eyebrow">Room ${esc(net!.code)} · connected</div>
-        <div class="pl"><span class="dot"></span><b>${esc(settings().playerName)}</b> · ${esc(specById(settings().car).name)} <span class="hint">(you${net!.role === 'host' ? ', host' : ''})</span></div>
+      html = `<div class="eyebrow">${T('Room {0} · connected', esc(net!.code))}</div>
+        <div class="pl"><span class="dot"></span><b>${esc(settings().playerName)}</b> · ${esc(specById(settings().car).name)} <span class="hint">(${net!.role === 'host' ? T('you, host') : T('you')})</span></div>
         <div class="pl"><span class="dot"></span><b>${r ? esc(r.name) : '…'}</b> · ${r ? esc(specById(r.car).name) : ''} <span class="hint">${net!.rttMs ? Math.round(net!.rttMs) + ' ms' : ''}</span></div>
-        <p class="hint">${net!.role === 'host' ? 'Choose the course and start. You can change your car in the Garage first.' : 'Waiting for the host to start the run. You can change your car in the Garage.'}</p>`;
+        <p class="hint">${net!.role === 'host' ? T('Choose the course and start. You can change your car in the Garage first.') : T('Waiting for the host to start the run. You can change your car in the Garage.')}</p>`;
     } else if (st === 'error') {
-      html = `<div class="eyebrow">Problem</div><p class="err">${esc(net?.error || 'Connection error')}</p>`;
+      html = `<div class="eyebrow">${T('Problem')}</div><p class="err">${esc(T(net?.error || 'Connection error'))}</p>`;
     }
     box.innerHTML = html;
     box.querySelector('[data-m=share]')?.addEventListener('click', async () => {
-      const text = `KAZE Drift - join my room: ${net!.code}`;
+      const text = T('KAZE Drift - join my room: {0}', net!.code);
       try { if ((navigator as any).share) await (navigator as any).share({ text }); else await navigator.clipboard.writeText(net!.code); } catch { /* cancelled */ }
     });
   }
@@ -253,13 +263,13 @@ export class Menus {
   // ---------------- map select ----------------
   private buildMaps() {
     const el = this.add('maps', h(`<div style="background:var(--ink)">
-      <div class="topbar"><button class="back">${BACK}Back</button><div class="title">Select Location<span class="kanji">コース</span></div><div class="spacer"></div><span class="chip" data-m="car"></span></div>
+      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Select Location')}<span class="kanji">コース</span></div><div class="spacer"></div><span class="chip" data-m="car"></span></div>
       <div class="grid" data-m="grid"></div>
-      <div class="bottombar"><button class="btn ghost" data-m="garage">Garage</button>
-        <div class="seg modeseg"><button data-mode="free">Free run</button><button data-mode="challenge">Medal challenge</button><button data-mode="tandem">Tandem vs AI</button></div>
-        <button class="btn ghost sm" data-m="ghost">Ghost</button>
+      <div class="bottombar"><button class="btn ghost" data-m="garage">${T('Garage')}</button>
+        <div class="seg modeseg"><button data-mode="free">${T('Free run')}</button><button data-mode="challenge">${T('Medal challenge')}</button><button data-mode="tandem">${T('Tandem vs AI')}</button></div>
+        <button class="btn ghost sm" data-m="ghost">${T('Ghost')}</button>
         <div class="chinfo" data-m="chinfo"></div>
-        <div class="spacer"></div><button class="btn red" data-m="go">Start Run</button></div>
+        <div class="spacer"></div><button class="btn red" data-m="go">${T('Start Run')}</button></div>
     </div>`));
     el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.show(this.onlineMaps ? 'online' : 'menu'); });
     el.querySelector('[data-m=garage]')!.addEventListener('click', () => { this.api.ui('click'); this.returnTo = 'maps'; this.show('garage'); });
@@ -273,11 +283,11 @@ export class Menus {
   }
   private renderMaps() {
     const el = this.screens.get('maps')!; const grid = el.querySelector('[data-m=grid]')!;
-    (el.querySelector('[data-m=go]') as HTMLElement).textContent = this.onlineMaps ? 'Start online run' : 'Start Run';
+    (el.querySelector('[data-m=go]') as HTMLElement).textContent = this.onlineMaps ? T('Start online run') : T('Start Run');
     const sm = settings();
     el.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === sm.playMode));
     (el.querySelector('.modeseg') as HTMLElement).style.display = this.onlineMaps ? 'none' : '';
-    const gb = el.querySelector('[data-m=ghost]') as HTMLElement; gb.textContent = sm.showGhost ? 'Ghost ✓' : 'Ghost ✗'; gb.style.display = this.onlineMaps ? 'none' : '';
+    const gb = el.querySelector('[data-m=ghost]') as HTMLElement; gb.textContent = T('Ghost') + (sm.showGhost ? ' ✓' : ' ✗'); gb.style.display = this.onlineMaps ? 'none' : '';
     const cls = carClassOf(settings().car);
     el.querySelector('[data-m=car]')!.innerHTML = `<i class="clsbadge" style="background:${CLASS_COLOR[cls]}">${cls}</i>${specById(settings().car).name}`;
     const selMap = MAPS.find((m) => m.id === this.selectedMap) ?? MAPS[0];
@@ -291,13 +301,13 @@ export class Menus {
       const card = h(`<button class="mapcard ${m.id === this.selectedMap ? 'sel' : ''}">
         <canvas width="300" height="400"></canvas><div class="shade"></div>
         <div class="jp kanji">${m.jp}</div>
-        <div class="eyebrow">${m.time}</div>
-        <div class="nm">${m.name}</div>
-        <div class="meta"><span class="chip">${m.length}</span><span class="chip">${m.subtitle.split('·')[0].trim()}</span></div>
-        ${sm.playMode === 'challenge' && !this.onlineMaps ? '' : `<div class="best">${best ? 'BEST ' + fmt(best) : 'NO RECORD'}</div>`}
-        <div class="mmedal">${md ? MEDAL_ICON[md] + ' ' + MEDAL_NAME[md] : 'No medal'} · class ${cls}</div>
+        <div class="eyebrow">${T(m.time)}</div>
+        <div class="nm">${T(m.name)}</div>
+        <div class="meta"><span class="chip">${T(m.length)}</span><span class="chip">${T(m.subtitle.split('·')[0].trim())}</span></div>
+        ${sm.playMode === 'challenge' && !this.onlineMaps ? '' : `<div class="best">${best ? T('BEST') + ' ' + fmt(best) : T('NO RECORD')}</div>`}
+        <div class="mmedal">${md ? MEDAL_ICON[md] + ' ' + T(MEDAL_NAME[md]) : T('No medal')} · ${T('class')} ${cls}</div>
         ${sm.playMode === 'challenge' && !this.onlineMaps ? `<div class="chinfo">${challengeText(challengeFor(m.id, cls)!, cls, true)}</div>` : ''}
-        <div class="mstars">★ ${Object.values(profile().stars[m.id] ?? {}).reduce((a, b) => a + b, 0)} · missions ${(MAP_MISSIONS[m.id] ?? []).filter((x) => profile().missions[x.id]).length}/${(MAP_MISSIONS[m.id] ?? []).length}${LAYOUTS[m.id] ? '' : ' · no AI tandem'}</div>
+        <div class="mstars">★ ${Object.values(profile().stars[m.id] ?? {}).reduce((a, b) => a + b, 0)} · ${T('missions')} ${(MAP_MISSIONS[m.id] ?? []).filter((x) => profile().missions[x.id]).length}/${(MAP_MISSIONS[m.id] ?? []).length}${LAYOUTS[m.id] ? '' : ' · ' + T('no AI tandem')}</div>
       </button>`);
       drawMapArt(card.querySelector('canvas')!, m.id);
       card.addEventListener('click', () => { this.api.ui('click'); this.selectedMap = m.id; this.renderMaps(); });
@@ -310,7 +320,7 @@ export class Menus {
   private buildCars() {
     const el = this.add('cars', h(`<div>
       <div class="vignette-l"></div><div class="vignette-b"></div>
-      <div class="topbar"><button class="back">${BACK}Back</button><div class="title">Car Select<span class="kanji">車両</span></div><div class="spacer"></div><span class="pager" data-m="pager"></span></div>
+      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Car Select')}<span class="kanji">車両</span></div><div class="spacer"></div><span class="pager" data-m="pager"></span></div>
       <div class="carpanel">
         <div class="eng" data-m="eng"></div>
         <div class="nm" data-m="nm"></div>
@@ -319,10 +329,10 @@ export class Menus {
         <div class="lockinfo" data-m="lock"></div>
       </div>
       <div class="arrows">
-        <button class="icon-btn" data-m="prev" aria-label="Previous car"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5 8 12l7 7"/></svg></button>
-        <button class="icon-btn" data-m="next" aria-label="Next car"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 5 7 7-7 7"/></svg></button>
+        <button class="icon-btn" data-m="prev" aria-label="${T('Previous car')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5 8 12l7 7"/></svg></button>
+        <button class="icon-btn" data-m="next" aria-label="${T('Next car')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 5 7 7-7 7"/></svg></button>
       </div>
-      <div class="bottombar"><span class="eyebrow">Drag to rotate · hold <b style="color:var(--bone)">REV</b> to hear it</span><div class="spacer"></div><button class="btn ghost" data-m="rev">Rev</button><button class="btn ghost" data-m="garage">Customize</button><button class="btn red" data-m="select">Select</button></div>
+      <div class="bottombar"><span class="eyebrow">${T('Drag to rotate · hold <b style="color:var(--bone)">REV</b> to hear it')}</span><div class="spacer"></div><button class="btn ghost" data-m="rev">${T('Rev')}</button><button class="btn ghost" data-m="garage">${T('Customize')}</button><button class="btn red" data-m="select">${T('Select')}</button></div>
     </div>`));
     el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.show(this.returnTo === 'cars' ? 'menu' : this.returnTo); });
     el.querySelector('[data-m=prev]')!.addEventListener('click', () => this.stepCar(-1));
@@ -347,16 +357,16 @@ export class Menus {
     q('pager').textContent = `${String(this.carIndex + 1).padStart(2, '0')} / ${String(CAR_SPECS.length).padStart(2, '0')}`;
     const s = sp.stats;
     const rows: [string, number, string][] = [
-      ['Power', s.power / 600, `${s.power}`], ['Torque', s.torque / 700, `${s.torque}`], ['Weight', s.weight / 1700, `${s.weight}`],
-      ['Accel', s.accel, ''], ['Handling', s.handling, ''], ['Drift', s.drift, ''],
+      [T('Power'), s.power / 600, `${s.power}`], [T('Torque'), s.torque / 700, `${s.torque}`], [T('Weight'), s.weight / 1700, `${s.weight}`],
+      [T('Accel'), s.accel, ''], [T('Handling'), s.handling, ''], [T('Drift'), s.drift, ''],
     ];
     const pi = perfIndex(tunedSpec(sp.id)), cls = classOf(pi);
     q('eng').innerHTML = `<i class="clsbadge" style="background:${CLASS_COLOR[cls]}">${cls} ${pi}</i>${sp.engineLabel}`;
     q('stats').innerHTML = rows.map(([k, v, t]) => `<div class="stat"><span>${k}</span><div class="bar"><i style="width:${Math.round(v * 100)}%"></i></div><span class="v">${t}</span></div>`).join('');
     const shop = CAR_SHOP[sp.id], p = profile(), sel = el.querySelector('[data-m=select]') as HTMLElement;
-    if (owns(sp.id)) { q('lock').innerHTML = `<span class="ok">OWNED</span>`; sel.textContent = 'Select'; sel.classList.remove('locked'); }
-    else if (p.level < shop.level) { q('lock').innerHTML = `<span class="no">🔒 Unlocks at level ${shop.level}</span> · ¥ ${fmt(shop.price)}`; sel.textContent = `Level ${shop.level}`; sel.classList.add('locked'); }
-    else { q('lock').innerHTML = `Price <b>¥ ${fmt(shop.price)}</b> · you have ¥ ${fmt(p.money)}`; sel.textContent = p.money >= shop.price ? `Buy ¥ ${fmt(shop.price)}` : 'Not enough ¥'; sel.classList.toggle('locked', p.money < shop.price); }
+    if (owns(sp.id)) { q('lock').innerHTML = `<span class="ok">${T('OWNED')}</span>`; sel.textContent = T('Select'); sel.classList.remove('locked'); }
+    else if (p.level < shop.level) { q('lock').innerHTML = `<span class="no">🔒 ${T('Unlocks at level {0}', shop.level)}</span> · ¥ ${fmt(shop.price)}`; sel.textContent = T('Level {0}', shop.level); sel.classList.add('locked'); }
+    else { q('lock').innerHTML = `${T('Price')} <b>¥ ${fmt(shop.price)}</b> · ${T('you have')} ¥ ${fmt(p.money)}`; sel.textContent = p.money >= shop.price ? T('Buy ¥ {0}', fmt(shop.price)) : T('Not enough ¥'); sel.classList.toggle('locked', p.money < shop.price); }
     this.api.showCar(sp.id);
   }
   private dragArea(el: HTMLElement) {
@@ -371,13 +381,13 @@ export class Menus {
   private buildGarage() {
     const el = this.add('garage', h(`<div>
       <div class="vignette-b"></div>
-      <div class="topbar"><button class="back">${BACK}Back</button><div class="title">Garage<span class="kanji">ガレージ</span></div><div class="spacer"></div></div>
+      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Garage')}<span class="kanji">ガレージ</span></div><div class="spacer"></div></div>
       <div class="carpanel" style="width:min(300px,30vw)"><div class="eng" data-m="eng"></div><div class="nm" data-m="nm"></div><div class="sub" data-m="sub"></div></div>
       <div class="garage-panel">
-        <div class="tabs" style="padding:0 8px;border-bottom:1px solid var(--line)"><button data-t="paint">Paint</button><button data-t="wheels">Wheels</button><button data-t="tune">Upgrades</button><button data-t="specs">Specs</button></div>
+        <div class="tabs" style="padding:0 8px;border-bottom:1px solid var(--line)"><button data-t="paint">${T('Paint')}</button><button data-t="wheels">${T('Wheels')}</button><button data-t="tune">${T('Upgrades')}</button><button data-t="specs">${T('Specs')}</button></div>
         <div class="body" data-m="body"></div>
       </div>
-      <div class="bottombar"><button class="btn ghost" data-m="cars">Change Car</button><div class="spacer"></div><button class="btn red" data-m="done">Done</button></div>
+      <div class="bottombar"><button class="btn ghost" data-m="cars">${T('Change Car')}</button><div class="spacer"></div><button class="btn red" data-m="done">${T('Done')}</button></div>
     </div>`));
     el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.show(this.returnTo === 'garage' ? 'menu' : this.returnTo); });
     el.querySelector('[data-m=done]')!.addEventListener('click', () => { this.api.ui('confirm'); this.show(this.returnTo === 'garage' ? 'menu' : this.returnTo); });
@@ -396,10 +406,10 @@ export class Menus {
     if (this.garageTab === 'paint') {
       const cur = (s.paints[id] ?? sp.defaultPaint).toLowerCase();
       const livery = !!s.liveries[id];
-      body.innerHTML = `<div class="eyebrow" style="margin-bottom:12px">Body colour</div>
-        <div class="swatches">${sp.paints.map((p) => `<button class="swatch ${!livery && p.toLowerCase() === cur ? 'on' : ''}" style="background:${p}" data-p="${p}" aria-label="Paint ${p}"></button>`).join('')}</div>
-        <div class="row"><div><label>Custom</label><div class="hint">Pick any colour</div></div><input type="color" data-m="custom" value="${cur}"></div>
-        <div class="row" data-m="livrow"><div><label>Original livery</label><div class="hint">Model's original texture (S15, 180SX)</div></div><button class="toggle ${livery ? 'on' : ''}" data-m="liv"></button></div>`;
+      body.innerHTML = `<div class="eyebrow" style="margin-bottom:12px">${T('Body colour')}</div>
+        <div class="swatches">${sp.paints.map((p) => `<button class="swatch ${!livery && p.toLowerCase() === cur ? 'on' : ''}" style="background:${p}" data-p="${p}" aria-label="${T('Paint')} ${p}"></button>`).join('')}</div>
+        <div class="row"><div><label>${T('Custom')}</label><div class="hint">${T('Pick any colour')}</div></div><input type="color" data-m="custom" value="${cur}"></div>
+        <div class="row" data-m="livrow"><div><label>${T('Original livery')}</label><div class="hint">${T("Model's original texture (S15, 180SX)")}</div></div><button class="toggle ${livery ? 'on' : ''}" data-m="liv"></button></div>`;
       body.querySelectorAll<HTMLElement>('[data-p]').forEach((b) => b.addEventListener('click', () => {
         this.api.ui('click'); updateSettings({ paints: { ...settings().paints, [id]: b.dataset.p! }, liveries: { ...settings().liveries, [id]: false } }); this.api.refreshLook(); this.renderGarage();
       }));
@@ -411,25 +421,25 @@ export class Menus {
       livBtn.addEventListener('click', () => { this.api.ui('click'); updateSettings({ liveries: { ...settings().liveries, [id]: !settings().liveries[id] } }); this.api.refreshLook(); this.renderGarage(); });
     } else if (this.garageTab === 'wheels') {
       const cur = s.rims[id] ?? 'stock';
-      body.innerHTML = `<div class="eyebrow" style="margin-bottom:12px">Rim finish</div><div class="rims">${RIM_FINISHES.map((r) => `<button class="rim ${r.id === cur ? 'on' : ''}" data-r="${r.id}"><i style="background:${r.metalness < 0 ? 'conic-gradient(#999,#eee,#777,#ddd,#999)' : '#' + r.color.toString(16).padStart(6, '0')}"></i>${r.name}</button>`).join('')}</div>
-        <div class="eyebrow" style="margin:18px 0 6px">Tyres</div><div class="row"><div><label>Compound</label><div class="hint">Front grip-biased drift setup</div></div><span class="chip">F ${sp.gripFront.toFixed(2)}μ · R ${sp.gripRear.toFixed(2)}μ</span></div>`;
+      body.innerHTML = `<div class="eyebrow" style="margin-bottom:12px">${T('Rim finish')}</div><div class="rims">${RIM_FINISHES.map((r) => `<button class="rim ${r.id === cur ? 'on' : ''}" data-r="${r.id}"><i style="background:${r.metalness < 0 ? 'conic-gradient(#999,#eee,#777,#ddd,#999)' : '#' + r.color.toString(16).padStart(6, '0')}"></i>${T(r.name)}</button>`).join('')}</div>
+        <div class="eyebrow" style="margin:18px 0 6px">${T('Tyres')}</div><div class="row"><div><label>${T('Compound')}</label><div class="hint">${T('Front grip-biased drift setup')}</div></div><span class="chip">F ${sp.gripFront.toFixed(2)}μ · R ${sp.gripRear.toFixed(2)}μ</span></div>`;
       body.querySelectorAll<HTMLElement>('[data-r]').forEach((b) => b.addEventListener('click', () => { this.api.ui('click'); updateSettings({ rims: { ...settings().rims, [id]: b.dataset.r! } }); this.api.refreshLook(); this.renderGarage(); }));
     } else if (this.garageTab === 'tune') {
       const p = profile(), ts = tunedSpec(id);
-      if (!owns(id)) { body.innerHTML = `<p class="hint">Buy this car in Car Select to upgrade it.</p>`; return; }
+      if (!owns(id)) { body.innerHTML = `<p class="hint">${T('Buy this car in Car Select to upgrade it.')}</p>`; return; }
       const peak = (c: typeof sp) => Math.round(Math.max(...c.torqueCurve.map((x) => x.nm)) * 1.1 * (c.turbo ? 1 : 1));
-      body.innerHTML = `<div class="row"><div><label>Wallet</label></div><span class="chip">¥ ${fmt(p.money)}</span></div>
+      body.innerHTML = `<div class="row"><div><label>${T('Wallet')}</label></div><span class="chip">¥ ${fmt(p.money)}</span></div>
         ${PARTS.map((pt) => { const l = partLevel(id, pt.id); const price = l < 3 ? pt.prices[l] : 0;
-          return `<div class="part"><div class="pinfo"><b>${pt.name}</b><span class="dots">${[0, 1, 2].map((i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span><div class="hint">${pt.desc}</div></div>
+          return `<div class="part"><div class="pinfo"><b>${T(pt.name)}</b><span class="dots">${[0, 1, 2].map((i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span><div class="hint">${T(pt.desc)}</div></div>
           <button class="btn ${l >= 3 ? 'ghost' : 'red'} sm" data-part="${pt.id}" ${l >= 3 || p.money < price ? 'disabled' : ''}>${l >= 3 ? 'MAX' : '¥ ' + fmt(price)}</button></div>`; }).join('')}
-        <div class="hint" style="margin-top:10px">Now: peak torque ${peak(ts)} Nm${ts.turbo ? ` · boost ${ts.turbo.maxBoost.toFixed(2)} bar` : ''} · grip F ${ts.gripFront.toFixed(2)} / R ${ts.gripRear.toFixed(2)} · ${Math.round(ts.mass)} kg</div>`;
+        <div class="hint" style="margin-top:10px">${T('Now: peak torque {0} Nm', peak(ts))}${ts.turbo ? ` · ${T('boost')} ${ts.turbo.maxBoost.toFixed(2)} bar` : ''} · ${T('grip')} F ${ts.gripFront.toFixed(2)} / R ${ts.gripRear.toFixed(2)} · ${Math.round(ts.mass)} kg</div>`;
       body.querySelectorAll<HTMLElement>('[data-part]').forEach((b) => b.addEventListener('click', () => { if (buyPart(id, b.dataset.part as any)) this.api.ui('confirm'); else this.api.ui('back'); this.renderGarage(); }));
     } else {
       const top = Math.round(sp.stats.topSpeed);
       const cells: [string, string][] = [
-        ['Engine', sp.engineLabel.split('·')[0]], ['Aspiration', sp.turbo ? 'Turbo' : 'Natural'], ['Power', `${sp.stats.power} PS`], ['Torque', `${sp.stats.torque} Nm`],
-        ['Redline', `${sp.redline.toLocaleString()} rpm`], ['Gearbox', `${sp.gears.length}-speed`], ['Weight', `${sp.mass} kg`], ['Balance F/R', `${Math.round(sp.frontWeight * 100)} / ${Math.round((1 - sp.frontWeight) * 100)}`],
-        ['Drive', `RWD · ${sp.diff.type === 'lsd' ? 'LSD' : sp.diff.type}`], ['Steering lock', `${sp.maxSteer}°`], ['Top speed', `${top} km/h`], ['Power/weight', `${Math.round(sp.stats.power / sp.mass * 1000)} PS/t`],
+        [T('Engine'), sp.engineLabel.split('·')[0]], [T('Aspiration'), sp.turbo ? 'Turbo' : T('Natural')], [T('Power'), `${sp.stats.power} PS`], [T('Torque'), `${sp.stats.torque} Nm`],
+        [T('Redline'), `${num(sp.redline)} rpm`], [T('Gearbox'), T('{0}-speed', sp.gears.length)], [T('Weight'), `${sp.mass} kg`], [T('Balance F/R'), `${Math.round(sp.frontWeight * 100)} / ${Math.round((1 - sp.frontWeight) * 100)}`],
+        [T('Drive'), `${T('RWD')} · ${sp.diff.type === 'lsd' ? 'LSD' : sp.diff.type}`], [T('Steering lock'), `${sp.maxSteer}°`], [T('Top speed'), `${top} km/h`], [T('Power/weight'), `${Math.round(sp.stats.power / sp.mass * 1000)} PS/t`],
       ];
       body.innerHTML = `<div class="specs">${cells.map(([k, v]) => `<div><b>${k}</b><span>${v}</span></div>`).join('')}</div>`;
     }
@@ -438,7 +448,7 @@ export class Menus {
   // ---------------- settings ----------------
   private buildSettings() {
     const el = this.add('settings', h(`<div style="background:var(--ink)">
-      <div class="topbar"><button class="back">${BACK}Back</button><div class="title">Settings<span class="kanji">設定</span></div><div class="spacer"></div></div>
+      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Settings')}<span class="kanji">設定</span></div><div class="spacer"></div></div>
       <div class="wrap"><div class="cats" data-m="cats"></div><div class="pane" data-m="pane"></div></div>
     </div>`));
     el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.show(this.returnTo === 'settings' ? 'menu' : this.returnTo); });
@@ -447,14 +457,14 @@ export class Menus {
   private renderSettings() {
     const el = this.screens.get('settings')!;
     const cats = el.querySelector('[data-m=cats]')!, pane = el.querySelector('[data-m=pane]') as HTMLElement;
-    const tabs: [string, string][] = [['controls', 'Controls'], ['camera', 'Camera'], ['graphics', 'Graphics'], ['audio', 'Audio'], ['gameplay', 'Gameplay'], ['dev', 'Developer'], ['credits', 'Credits']];
+    const tabs: [string, string][] = [['controls', T('Controls')], ['camera', T('Camera')], ['graphics', T('Graphics')], ['audio', T('Audio')], ['gameplay', T('Game & language')], ['dev', T('Developer')], ['credits', T('Credits')]];
     cats.innerHTML = tabs.map(([k, n]) => `<button class="${k === this.settingsTab ? 'on' : ''}" data-k="${k}">${n}</button>`).join('');
     cats.querySelectorAll<HTMLElement>('button').forEach((b) => b.addEventListener('click', () => { this.api.ui('click'); this.settingsTab = b.dataset.k!; this.renderSettings(); }));
     const s = settings();
     const rows: string[] = [];
-    const toggle = (key: keyof Settings, label: string, hint = '') => rows.push(`<div class="row"><div><label>${label}</label>${hint ? `<div class="hint">${hint}</div>` : ''}</div><button class="toggle ${s[key] ? 'on' : ''}" data-toggle="${key}" aria-pressed="${!!s[key]}"></button></div>`);
-    const seg = (key: keyof Settings, label: string, opts: [string | number, string][], hint = '') => rows.push(`<div class="row"><div><label>${label}</label>${hint ? `<div class="hint">${hint}</div>` : ''}</div><div class="seg">${opts.map(([v, n]) => `<button class="${s[key] === v ? 'on' : ''}" data-seg="${key}" data-v="${v}">${n}</button>`).join('')}</div></div>`);
-    const slider = (key: keyof Settings, label: string, min: number, max: number, step: number, hint = '') => rows.push(`<div class="row"><div><label>${label}</label>${hint ? `<div class="hint">${hint}</div>` : ''}</div><input class="slider" type="range" min="${min}" max="${max}" step="${step}" value="${s[key]}" data-slider="${key}"></div>`);
+    const toggle = (key: keyof Settings, label: string, hint = '') => rows.push(`<div class="row"><div><label>${T(label)}</label>${hint ? `<div class="hint">${T(hint)}</div>` : ''}</div><button class="toggle ${s[key] ? 'on' : ''}" data-toggle="${key}" aria-pressed="${!!s[key]}"></button></div>`);
+    const seg = (key: keyof Settings, label: string, opts: [string | number, string][], hint = '') => rows.push(`<div class="row"><div><label>${T(label)}</label>${hint ? `<div class="hint">${T(hint)}</div>` : ''}</div><div class="seg">${opts.map(([v, n]) => `<button class="${s[key] === v ? 'on' : ''}" data-seg="${key}" data-v="${v}">${T(n)}</button>`).join('')}</div></div>`);
+    const slider = (key: keyof Settings, label: string, min: number, max: number, step: number, hint = '') => rows.push(`<div class="row"><div><label>${T(label)}</label>${hint ? `<div class="hint">${T(hint)}</div>` : ''}</div><input class="slider" type="range" min="${min}" max="${max}" step="${step}" value="${s[key]}" data-slider="${key}"></div>`);
     switch (this.settingsTab) {
       case 'controls':
         seg('drivingMode', 'Driver aids', [['arcade', 'Assisted'], ['sim', 'Off (Sim)']], 'Assisted: traction & stability control, ABS and drift throttle control - drift with the E-BRAKE. Off: same tyre physics, no aids');
@@ -465,13 +475,13 @@ export class Menus {
         slider('steerAssist', 'Steering assist', 0, 1, 0.05, 'Speed-sensitive steering and countersteer in a slide (relative to the direction of travel). 0 = raw');
         toggle('autoShift', 'Automatic gearbox', 'Off: shift with the +/− paddles (E / Q on keyboard)');
         toggle('analogPedals', 'Analog pedals', 'Press higher on a pedal for more gas/brake. Off = full pedal anywhere');
-        rows.push(`<div class="row"><div><label>Control layout</label><div class="hint">Move and resize the wheel, pedals and E-BRAKE</div></div><button class="btn red" data-m="editLayout" style="height:36px">Edit layout</button></div>`);
+        rows.push(`<div class="row"><div><label>${T('Control layout')}</label><div class="hint">${T('Move and resize the wheel, pedals and E-BRAKE')}</div></div><button class="btn red" data-m="editLayout" style="height:36px">${T('Edit layout')}</button></div>`);
         slider('controlsOpacity', 'Controls opacity', 0.2, 1, 0.05);
         slider('controlScale', 'Controls size', 0.8, 1.3, 0.05);
         toggle('leftHanded', 'Swap sides', 'Pedals on the left, steering on the right');
         toggle('vibration', 'Vibration', 'Haptic feedback on supported devices');
         toggle('forceTouchControls', 'Show touch controls on desktop');
-        rows.push(`<div class="row"><div><label>Keyboard / gamepad</label><div class="hint">W/S or ↑/↓ gas · brake/reverse, A/D steer, Space handbrake, Shift clutch kick, E/Q shift, V camera, R reset, L lights, Esc pause. Gamepad: RT/LT, stick, A handbrake, LB/RB shift.</div></div></div>`);
+        rows.push(`<div class="row"><div><label>${T('Keyboard / gamepad')}</label><div class="hint">${T('W/S or ↑/↓ gas · brake/reverse, A/D steer, Space handbrake, Shift clutch kick, E/Q shift, V camera, R reset, L lights, Esc pause. Gamepad: RT/LT, stick, A handbrake, LB/RB shift.')}</div></div></div>`);
         break;
       case 'graphics':
         seg('quality', 'Preset', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], 'Shadows, AA, textures, draw distance, trees, particles. Applies on the next course load');
@@ -484,14 +494,15 @@ export class Menus {
         toggle('motionBlur', 'Speed motion blur');
         seg('fpsCap', 'Frame cap', [[30, '30'], [60, '60'], [120, '120']], '30 saves battery');
         toggle('showFps', 'Performance overlay', 'FPS, CPU time, draw calls, triangles, resolution');
-        rows.push(`<div class="row"><div><label>Detected GPU</label><div class="hint">${gpuInfo().gpu.replace(/[<>&]/g, '') || 'unknown'} → suggested ${gpuInfo().level.toUpperCase()}</div></div></div>`);
+        rows.push(`<div class="row"><div><label>${T('Detected GPU')}</label><div class="hint">${gpuInfo().gpu.replace(/[<>&]/g, '') || T('unknown')} → ${T('suggested')} ${gpuInfo().level.toUpperCase()}</div></div></div>`);
         break;
       case 'audio':
         slider('volMaster', 'Master volume', 0, 1, 0.05); slider('volEngine', 'Engine', 0, 1, 0.05); slider('volSfx', 'Effects', 0, 1, 0.05); slider('volAmbience', 'Ambience', 0, 1, 0.05);
         break;
       case 'gameplay':
+        rows.push(`<div class="row"><div><label>${T('Language')} · ${lang() === 'tr' ? 'Language' : 'Dil'}</label><div class="hint">${T('The menus reload in the new language')}</div></div><div class="seg">${LANGS.map((l) => `<button class="${s.language === l.id ? 'on' : ''}" data-lang="${l.id}">${l.name}</button>`).join('')}</div></div>`);
         seg('units', 'Speed units', [['kmh', 'km/h'], ['mph', 'mph']]);
-        rows.push(`<div class="row"><div><label>Reset progress</label><div class="hint">Clears best scores and car customisation</div></div><button class="btn ghost" data-m="resetAll" style="height:36px">Reset</button></div>`);
+        rows.push(`<div class="row"><div><label>${T('Reset progress')}</label><div class="hint">${T('Clears best scores and car customisation')}</div></div><button class="btn ghost" data-m="resetAll" style="height:36px">${T('Reset')}</button></div>`);
         break;
       case 'camera':
         seg('camera', 'Camera', [['chase', 'Chase'], ['close', 'Close'], ['far', 'Far'], ['hood', 'Hood'], ['cockpit', 'Cockpit'], ['cinematic', 'Cinema']], 'Also switch in game with the camera button. Drag on the screen to look around');
@@ -503,21 +514,21 @@ export class Menus {
         slider('camSmoothing', 'Smoothing', 0.5, 1.8, 0.05, 'Low = tight and direct, high = soft and floaty');
         slider('camSensitivity', 'Look-around sensitivity', 0.4, 2, 0.05, 'Drag-to-look speed');
         slider('camShake', 'Camera shake', 0, 1.5, 0.05, 'Impacts and high-speed rumble. 0 = off');
-        rows.push(`<div class="row"><div><label>Defaults</label><div class="hint">Restore the recommended camera tuning</div></div><button class="btn ghost" data-m="camReset" style="height:36px">Reset</button></div>`);
+        rows.push(`<div class="row"><div><label>${T('Defaults')}</label><div class="hint">${T('Restore the recommended camera tuning')}</div></div><button class="btn ghost" data-m="camReset" style="height:36px">${T('Reset')}</button></div>`);
         break;
       case 'dev': {
         const p = profile();
-        rows.push(`<div class="row"><div><label>Profile</label><div class="hint">Level ${p.level} · ${fmt(p.xp)} XP · ¥ ${fmt(p.money)} · ${p.owned.length}/${CAR_SPECS.length} cars · ${Object.keys(p.achievements).length}/${ACHIEVEMENTS.length} achievements</div></div></div>`);
+        rows.push(`<div class="row"><div><label>${T('Profile')}</label><div class="hint">${T('Level {0}', p.level)} · ${fmt(p.xp)} XP · ¥ ${fmt(p.money)} · ${p.owned.length}/${CAR_SPECS.length} ${T('cars')} · ${Object.keys(p.achievements).length}/${ACHIEVEMENTS.length} ${T('achievements')}</div></div></div>`);
         const devBtns: [string, string][] = [['m10k', '+¥ 10,000'], ['m100k', '+¥ 100,000'], ['m1m', '+¥ 1,000,000'], ['lvl1', '+1 level'], ['lvl5', '+5 levels'], ['cars', 'Unlock all cars'], ['parts', 'Max all parts'], ['stock', 'Stock parts'], ['day', 'New day (daily tasks)'], ['daily', 'Complete daily tasks'], ['tut', 'Replay tutorial'], ['reset', 'Reset profile']];
-        rows.push(`<div class="devgrid">${devBtns.map(([k, n]) => `<button class="btn ghost sm" data-dev="${k}">${n}</button>`).join('')}</div><p class="hint">Developer options for testing. They change your saved profile.</p>`);
+        rows.push(`<div class="devgrid">${devBtns.map(([k, n]) => `<button class="btn ghost sm" data-dev="${k}">${T(n)}</button>`).join('')}</div><p class="hint">${T('Developer options for testing. They change your saved profile.')}</p>`);
         break;
       }
       case 'credits':
-        rows.push(`<div class="credits"><h3 class="eyebrow">Cars — CC BY 4.0 (Sketchfab), modified</h3>
+        rows.push(`<div class="credits"><h3 class="eyebrow">${T('Cars')} — CC BY 4.0 (Sketchfab), ${T('modified')}</h3>
           <p>S15: "Nissan Silvia Drift Tuned (S15)" by VuckyZ123 · R34: "Nissan Skyline R34 GT-R" by Lexyc16 · AE86: "Toyota Corolla AE86 Trueno" by Lexyc16 · FD3S: "Mazda RX-7 FD" by Lexyc16 · JZA80: "Toyota Supra MK4 (LowPoly)" by MikeFarrant · S13: "1992 Nissan Silvia S13" by lstance · 180SX: "Nissan 180SX Game Ready" by losson · FC3S: "Mazda RX-7 FC" by Lexyc16 · Z33: "Nissan 350Z" by Blueberry12. Licensed CC BY 4.0. Vehicle names are trademarks of their owners; no affiliation or endorsement (Nissan, Toyota, Mazda).</p>
-          <h3 class="eyebrow">Environment</h3><p>${(envCredits as any[]).map((c) => `${c.title} — ${c.author} (${c.license})`).join(' · ')}</p>
-          <h3 class="eyebrow">Audio</h3><p>${(audioCredits as any[]).map((c) => `${c.title} — ${c.author} (${c.license})`).join(' · ')}</p>
-          <h3 class="eyebrow">Software</h3><p>three.js (MIT), postprocessing (Zlib), three-mesh-bvh (MIT), N8AO (CC0), Barlow Condensed / Noto Sans JP / JetBrains Mono (OFL). Engine sound is synthesised in real time.</p></div>`);
+          <h3 class="eyebrow">${T('Environment')}</h3><p>${(envCredits as any[]).map((c) => `${c.title} — ${c.author} (${c.license})`).join(' · ')}</p>
+          <h3 class="eyebrow">${T('Audio')}</h3><p>${(audioCredits as any[]).map((c) => `${c.title} — ${c.author} (${c.license})`).join(' · ')}</p>
+          <h3 class="eyebrow">${T('Software')}</h3><p>three.js (MIT), postprocessing (Zlib), three-mesh-bvh (MIT), N8AO (CC0), Barlow Condensed / Noto Sans JP / JetBrains Mono (OFL). ${T('Engine sound is synthesised in real time.')}</p></div>`);
     }
     pane.innerHTML = rows.join('');
     pane.querySelectorAll<HTMLElement>('[data-toggle]').forEach((b) => b.addEventListener('click', () => this.apply({ [b.dataset.toggle!]: !(settings() as any)[b.dataset.toggle!] } as any)));
@@ -527,15 +538,16 @@ export class Menus {
       else this.apply({ [key]: v } as any);
     }));
     pane.querySelectorAll<HTMLInputElement>('[data-slider]').forEach((i) => i.addEventListener('input', () => this.apply({ [i.dataset.slider!]: +i.value } as any, false)));
+    pane.querySelectorAll<HTMLElement>('[data-lang]').forEach((b) => b.addEventListener('click', () => this.setLanguage(b.dataset.lang as Lang)));
     pane.querySelector('[data-m=editLayout]')?.addEventListener('click', () => { this.api.ui('confirm'); this.api.editControls(); });
     pane.querySelectorAll<HTMLElement>('[data-dev]').forEach((b) => b.addEventListener('click', () => {
       const k = b.dataset.dev!;
-      if (k === 'reset' && !confirm('Reset the whole profile (level, money, cars, parts, stars)?')) return;
+      if (k === 'reset' && !confirm(T('Reset the whole profile (level, money, cars, parts, stars)?'))) return;
       ({ m10k: () => dev.addMoney(10000), m100k: () => dev.addMoney(100000), m1m: () => dev.addMoney(1000000), lvl1: () => dev.addLevel(1), lvl5: () => dev.addLevel(5), cars: () => dev.unlockAllCars(), parts: () => dev.maxAllParts(), stock: () => dev.stockAllParts(), day: () => dev.newDay(), daily: () => dev.completeDaily(), tut: () => dev.resetTutorial(), reset: () => dev.reset() } as Record<string, () => void>)[k]();
       this.api.ui('confirm'); this.api.refreshLook(); this.renderSettings();
     }));
     pane.querySelector('[data-m=camReset]')?.addEventListener('click', () => this.apply({ camDistance: 1, camHeight: 1, camSensitivity: 1, camSmoothing: 1, camFov: 0, camRotation: 0.6, camDrift: 1, camShake: 1 }));
-    pane.querySelector('[data-m=resetAll]')?.addEventListener('click', () => { if (confirm('Reset best scores and customisation?')) this.apply({ best: {}, paints: {}, rims: {}, liveries: {} }); this.api.refreshLook(); });
+    pane.querySelector('[data-m=resetAll]')?.addEventListener('click', () => { if (confirm(T('Reset best scores and customisation?'))) this.apply({ best: {}, paints: {}, rims: {}, liveries: {} }); this.api.refreshLook(); });
   }
   private apply(patch: Partial<Settings>, rerender = true) {
     const prev = settings();
@@ -548,9 +560,9 @@ export class Menus {
   // ---------------- pause / results ----------------
   private buildPause() {
     const el = this.add('pause', h(`<div>
-      <div class="inner"><div class="h">Paused</div>
-        <button class="item" data-a="resume">Resume</button><button class="item" data-a="restart">Restart</button>
-        <button class="item" data-a="camera">Camera</button><button class="item" data-a="photo">Photo</button><button class="item" data-a="settings">Settings</button><button class="item" data-a="quit">Quit run</button></div>
+      <div class="inner"><div class="h">${T('Paused')}</div>
+        <button class="item" data-a="resume">${T('Resume')}</button><button class="item" data-a="restart">${T('Restart')}</button>
+        <button class="item" data-a="camera">${T('Camera')}</button><button class="item" data-a="photo">${T('Photo')}</button><button class="item" data-a="settings">${T('Settings')}</button><button class="item" data-a="quit">${T('Quit run')}</button></div>
       <div class="stats-box" data-m="stats"></div>
     </div>`));
     el.querySelectorAll<HTMLElement>('[data-a]').forEach((b) => b.addEventListener('click', () => {
@@ -570,19 +582,19 @@ export class Menus {
   }
   private statRows(s: { score: number; best: number; maxAngle: number; distance: number; time: number }) {
     const t = `${Math.floor(s.time / 60)}:${String(Math.floor(s.time % 60)).padStart(2, '0')}`;
-    return `<div class="eyebrow" style="margin-bottom:6px">This run</div>
-      <div class="kv">Score <b>${fmt(s.score)}</b></div><div class="kv">Best combo <b>${fmt(s.best)}</b></div>
-      <div class="kv">Max angle <b>${Math.round(s.maxAngle)}°</b></div><div class="kv">Drift distance <b>${(s.distance / 1000).toFixed(2)} km</b></div><div class="kv">Time <b>${t}</b></div>`;
+    return `<div class="eyebrow" style="margin-bottom:6px">${T('This run')}</div>
+      <div class="kv">${T('Score')} <b>${fmt(s.score)}</b></div><div class="kv">${T('Best combo')} <b>${fmt(s.best)}</b></div>
+      <div class="kv">${T('Max angle')} <b>${Math.round(s.maxAngle)}°</b></div><div class="kv">${T('Drift distance')} <b>${(s.distance / 1000).toFixed(2)} km</b></div><div class="kv">${T('Time')} <b>${t}</b></div>`;
   }
   private buildResults() {
     // two columns so the buttons are always on screen on a landscape phone (the old single column pushed
     // them below the bottom edge: "quit run doesn't go back to the menu")
     const el = this.add('results', h(`<div><div class="inner"><div class="card">
       <div class="rleft">
-        <div class="eyebrow">Run complete · 結果</div><div class="newbest" data-m="nb"></div>
+        <div class="eyebrow">${T('Run complete')} · 結果</div><div class="newbest" data-m="nb"></div>
         <div class="big tnum" data-m="score">0</div>
         <div class="rewards" data-m="rewards"></div>
-        <div class="rbtns"><button class="btn ghost" data-a="menu">Main menu</button><button class="btn red" data-a="again">Drive again</button></div>
+        <div class="rbtns"><button class="btn ghost" data-a="menu">${T('Main menu')}</button><button class="btn red" data-a="again">${T('Drive again')}</button></div>
       </div>
       <div class="rright" data-m="rows"></div>
     </div></div></div>`));
@@ -601,33 +613,37 @@ export class Menus {
     if (rw) {
       if (rw.medal) {
         const m = rw.medal, v = m.value === null ? (m.kind === 'time' ? 'DNF' : '—') : m.kind === 'time' ? fmtTime(m.value) : fmt(m.value);
-        lines.push(`<span class="rw lvl">${m.medal ? MEDAL_ICON[m.medal] + ' ' + MEDAL_NAME[m.medal].toUpperCase() : 'NO MEDAL'} · CLASS ${m.cls} · ${v}</span>`);
-        if (m.reward) lines.push(`<span class="rw money">New medal +¥ ${fmt(m.reward)}</span>`);
-        else if (m.medal < 3) { const t = m.targets[m.medal]; lines.push(`<span class="rw">Next: ${MEDAL_ICON[m.medal + 1]} ${m.kind === 'time' ? fmtTime(t) : fmt(t)}</span>`); }
+        lines.push(`<span class="rw lvl">${m.medal ? MEDAL_ICON[m.medal] + ' ' + T(MEDAL_NAME[m.medal]).toLocaleUpperCase(lang() === 'tr' ? 'tr-TR' : 'en-US') : T('NO MEDAL')} · ${T('CLASS')} ${m.cls} · ${v}</span>`);
+        if (m.reward) lines.push(`<span class="rw money">${T('New medal')} +¥ ${fmt(m.reward)}</span>`);
+        else if (m.medal < 3) { const t = m.targets[m.medal]; lines.push(`<span class="rw">${T('Next')}: ${MEDAL_ICON[m.medal + 1]} ${m.kind === 'time' ? fmtTime(t) : fmt(t)}</span>`); }
       }
       lines.push(`<span class="rw">+${fmt(rw.xp)} XP</span><span class="rw money">+¥ ${fmt(rw.money)}</span>`);
-      if (rw.levelUps > 0) lines.push(`<span class="rw lvl">LEVEL UP → ${rw.newLevel}</span>`);
-      for (const m of rw.missions) lines.push(`<span class="rw ok">✔ ${m.text} (+¥ ${fmt(m.reward)})</span>`);
-      for (const d of rw.daily) lines.push(`<span class="rw ok">✔ Daily: ${d.text} - claim in Events</span>`);
-      for (const t of rw.weeklyTiers) lines.push(`<span class="rw ok">✔ Weekly challenge tier ${t + 1}</span>`);
-      for (const a of rw.achievements) lines.push(`<span class="rw ach">🏆 ${a}</span>`);
-      if (rw.record) lines.push(`<span class="rw lvl">NEW COURSE RECORD</span>`);
-      if (ghostSaved) lines.push(`<span class="rw">Ghost saved - race it next time</span>`);
+      if (rw.levelUps > 0) lines.push(`<span class="rw lvl">${T('LEVEL UP')} → ${rw.newLevel}</span>`);
+      for (const m of rw.missions) lines.push(`<span class="rw ok">✔ ${T(m.text)} (+¥ ${fmt(m.reward)})</span>`);
+      for (const d of rw.daily) lines.push(`<span class="rw ok">✔ ${T('Daily: {0} - claim in Events', dailyText(d))}</span>`);
+      for (const t of rw.weeklyTiers) lines.push(`<span class="rw ok">✔ ${T('Weekly challenge tier {0}', t + 1)}</span>`);
+      for (const a of rw.achievements) lines.push(`<span class="rw ach">🏆 ${T(a)}</span>`);
+      if (rw.record) lines.push(`<span class="rw lvl">${T('NEW COURSE RECORD')}</span>`);
+      if (ghostSaved) lines.push(`<span class="rw">${T('Ghost saved - race it next time')}</span>`);
     }
     el.querySelector('[data-m=rewards]')!.innerHTML = lines.join('');
     el.querySelector('[data-m=score]')!.textContent = fmt(stats.score);
-    el.querySelector('[data-m=nb]')!.textContent = newBest ? 'New personal best' : '';
+    el.querySelector('[data-m=nb]')!.textContent = newBest ? T('New personal best') : '';
     el.querySelector('[data-m=rows]')!.innerHTML = this.statRows(stats);
-    (el.querySelector('[data-a=menu]') as HTMLElement).textContent = this.afterResults() === 'online' ? 'Back to room' : 'Main menu';
+    (el.querySelector('[data-a=menu]') as HTMLElement).textContent = this.afterResults() === 'online' ? T('Back to room') : T('Main menu');
     this.show('results');
   }
 }
 
 function carClassOf(id: string): CarClass { return classOf(perfIndex(tunedSpec(id))); }
+/** daily task label in the current language (the profile stores the English text) */
+function dailyText(d: { id: string; text: string; target: number; car?: string }) {
+  return d.id === 'd-car' && d.car ? T('Score {0} with the {1}', fmt(d.target), specById(d.car).name) : T(d.text);
+}
 function challengeText(ch: Challenge, cls: CarClass, short = false) {
   const t = (x: number) => ch.kind === 'time' ? fmtTime(x).replace(/\.0$/, '') : x >= 1000 ? (x / 1000).toFixed(x % 1000 ? 1 : 0) + 'k' : String(x);
-  const head = ch.kind === 'time' ? 'Lap' : `${Math.round(ch.seconds / 60 * 10) / 10} min`;
-  if (short) return `${ch.kind === 'time' ? '⏱ lap' : '⏱ ' + head}<br>${ch.targets.map((x, i) => `${MEDAL_ICON[i + 1]}<b>${t(x)}</b>`).join(' ')}`;
+  const head = ch.kind === 'time' ? T('Lap') : `${Math.round(ch.seconds / 60 * 10) / 10} ${T('min')}`;
+  if (short) return `${ch.kind === 'time' ? '⏱ ' + T('lap') : '⏱ ' + head}<br>${ch.targets.map((x, i) => `${MEDAL_ICON[i + 1]}<b>${t(x)}</b>`).join(' ')}`;
   return `<i class="clsbadge" style="background:${CLASS_COLOR[cls]}">${cls}</i>${head} ${ch.targets.map((x, i) => `${MEDAL_ICON[i + 1]}<b>${t(x)}</b>`).join(' ')}`;
 }
 

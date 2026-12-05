@@ -18,6 +18,9 @@ public class MainActivity extends BridgeActivity {
         getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         WebSettings ws = getBridge().getWebView().getSettings();
         ws.setMediaPlaybackRequiresUserGesture(false);
+        // the layout is sized for the screen, not for the phone's font-size setting (a large system font
+        // pushed the main menu's Settings off the bottom edge)
+        ws.setTextZoom(100);
         hideSystemBars();
     }
 

@@ -33,6 +33,7 @@ export interface Settings {
    *  3 = + no post-processing */
   gpuSafe: number;      // lower render scale automatically when FPS drops     // traction help off the line (not while drifting)
   units: 'kmh' | 'mph';
+  language: 'tr' | 'en';
   camera: CameraMode;
   // camera tuning (multipliers / offsets around the per-mode defaults)
   camDistance: number;     // 0.75..1.35 x
@@ -57,11 +58,16 @@ export interface Settings {
   best: Record<string, number>;        // mapId -> best run score
 }
 
+/** the phone's language if we have it (Turkish), else English */
+function defaultLang(): 'tr' | 'en' {
+  try { return (navigator.language || '').toLowerCase().startsWith('tr') ? 'tr' : 'en'; } catch { return 'en'; }
+}
+
 export const DEFAULTS: Settings = {
   quality: 'medium', resolutionScale: 0.85, shadows: true, postFx: true, motionBlur: false, ao: false,
   fpsCap: 60, showFps: false,
   steering: 'wheel', steerSensitivity: 0.85, steerAssist: 0.7, autoShift: true, detailedInterior: true, controlsOpacity: 0.85, leftHanded: false, controlScale: 1, forceTouchControls: false, launchAssist: true, analogPedals: false, adaptiveRes: true, gpuSafe: 0, drivingMode: 'arcade', brakeAssist: true, guideLine: false,
-  units: 'kmh', camera: 'chase', camDistance: 1, camHeight: 1, camSensitivity: 1, camSmoothing: 1, camFov: 0, camRotation: 0.6, camDrift: 1, camShake: 1, vibration: true,
+  units: 'kmh', language: defaultLang(), camera: 'chase', camDistance: 1, camHeight: 1, camSensitivity: 1, camSmoothing: 1, camFov: 0, camRotation: 0.6, camDrift: 1, camShake: 1, vibration: true,
   volMaster: 0.9, volEngine: 0.85, volSfx: 0.8, volAmbience: 0.5,
   car: 's15', map: 'touge', playerName: 'Driver' + Math.floor(100 + Math.random() * 900), showGhost: true, playMode: 'free', controlLayout: {}, paints: {}, rims: {}, liveries: {}, best: {},
 };

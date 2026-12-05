@@ -23,12 +23,19 @@ import { NetSession } from './net/session';
 import { profile, finishRun, dailyCheck, owns, completeTutorial, onProfile } from './game/profile';
 import { Tutorial } from './ui/tutorial';
 import { PhotoMode } from './ui/photo';
+import { t, num } from './i18n';
 
 const stage = document.getElementById('stage')!;
 const ui = document.getElementById('ui')!;
 const boot = document.getElementById('boot')!;
 const bootBar = boot.querySelector('.loadbar i') as HTMLElement;
 const bootMsg = boot.querySelector('.loadmsg') as HTMLElement;
+// static boot / rotate-device texts from index.html
+bootMsg.textContent = t('Starting');
+{
+  const rot = document.querySelector('#rotate > div')?.children;
+  if (rot && rot.length >= 3) { rot[1].textContent = t('ROTATE YOUR DEVICE'); rot[2].textContent = t('Landscape · 横向き'); }
+}
 
 const renderer = new Renderer(stage);
 const studio = new Studio(renderer.renderer);
@@ -114,7 +121,7 @@ menus.net = net;
 net.onStatus = () => { if (menus.current === 'online') menus.renderOnline(); };
 net.onHello = (info) => { if (menus.current === 'online') menus.renderOnline(); game?.onFriendHello(info); };
 net.onSnapshot = (sn, at) => game?.remote?.push(sn, at);
-net.onLeave = () => { if (menus.current === 'online') menus.renderOnline(); if (game?.remote) { game.friendLeft(); hud.event({ kind: 'lost', text: 'FRIEND LEFT' } as any); } };
+net.onLeave = () => { if (menus.current === 'online') menus.renderOnline(); if (game?.remote) { game.friendLeft(); hud.event({ kind: 'lost', text: t('FRIEND LEFT') } as any); } };
 // guest: the host started a run -> load the same course (from any screen, also mid-run)
 net.onStart = (mapId) => { if (net.role === 'guest') { updateSettings({ map: mapId }); void startGame(mapId, settings().car, 'guest'); } };
 // keep our car info current for the friend (car / paint changes in the garage)
@@ -130,7 +137,7 @@ async function startGame(mapId: string, carId: string, online: 'host' | 'guest' 
   mode = 'loading';
   menus.show('none');
   boot.classList.remove('hide');
-  bootMsg.textContent = 'Loading course';
+  bootMsg.textContent = t('Loading course');
   bootBar.style.width = '0%';
   boot.querySelector('.tap-start')?.remove();
   audio.setEngineActive(false);
@@ -146,7 +153,7 @@ async function startGame(mapId: string, carId: string, online: 'host' | 'guest' 
     await g.load(mapId, carId, (f) => { bootBar.style.width = Math.round(f * 100) + '%'; });
   } catch (e) {
     console.error(e);
-    bootMsg.textContent = 'Failed to load course — ' + (e as Error).message;
+    bootMsg.textContent = t('Failed to load course — {0}', (e as Error).message);
     return;
   }
   game = g;
@@ -265,14 +272,14 @@ requestAnimationFrame(loop);
 
 // ---------------- boot ----------------
 (async () => {
-  bootMsg.textContent = 'Loading garage';
+  bootMsg.textContent = t('Loading garage');
   // only the selected car is loaded at boot; others load on demand in car select (and are freed again)
   trackProgress((d, t) => { bootBar.style.width = Math.round((t ? d / t : 0) * 100) + '%'; });
   await studio.showCar(settings().car);
   trackProgress(null);
   bootMsg.textContent = '';
   const btn = document.createElement('button');
-  btn.className = 'btn red tap-start'; btn.textContent = 'Tap to start';
+  btn.className = 'btn red tap-start'; btn.textContent = t('Tap to start');
   boot.querySelector('.bootinner')!.appendChild(btn);
   btn.addEventListener('click', async () => {
     try { await audio.unlock(); await audio.loadSamples(); } catch (e) { console.warn(e); }
@@ -283,7 +290,7 @@ requestAnimationFrame(loop);
     menus.show('menu');
     // daily login reward (once per day, streak bonus)
     const d = dailyCheck();
-    if (d) setTimeout(() => menus.toast(`Daily login  +¥ ${d.loginReward.toLocaleString()}  ·  streak ${d.streak}`), 600);
+    if (d) setTimeout(() => menus.toast(t('Daily login  +¥ {0}  ·  streak {1}', num(d.loginReward), d.streak)), 600);
   }, { once: true });
   (window as any).__ready = true;
 })();

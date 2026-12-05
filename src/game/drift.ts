@@ -1,5 +1,6 @@
 // Drift scoring: rewards sustained, controlled angle at speed; combos chain drifts.
 import type { Vehicle } from '../sim/vehicle';
+import { t, num } from '../i18n';
 
 export type DriftEventKind = 'start' | 'transition' | 'banked' | 'lost' | 'tier' | 'proximity';
 export interface DriftEvent { kind: DriftEventKind; text: string; value?: number }
@@ -45,8 +46,8 @@ export class DriftScorer {
     const sliding = abs > DriftScorer.MIN_ANGLE && kmh > DriftScorer.MIN_SPEED && v.groundedWheels >= 3 && v.speed > 0;
 
     // spin-out or crash ends the combo without points
-    if (this.current > 0 && (abs > 105 || v.speed < -0.5)) { this.lose('SPIN OUT'); return; }
-    if (this.current > 0 && v.wallContact && v.lastImpact > 2.5) { this.lose('CRASH'); return; }
+    if (this.current > 0 && (abs > 105 || v.speed < -0.5)) { this.lose(t('SPIN OUT')); return; }
+    if (this.current > 0 && v.wallContact && v.lastImpact > 2.5) { this.lose(t('CRASH')); return; }
 
     if (sliding) {
       if (!this.active && this.current === 0) this.events.push({ kind: 'start', text: '' });
@@ -54,7 +55,7 @@ export class DriftScorer {
       const dir = Math.sign(ang);
       if (this.lastDir !== 0 && dir !== this.lastDir && this.comboTime > 0.4) {
         this.multiplier = Math.min(8, this.multiplier + 0.5);
-        this.events.push({ kind: 'transition', text: 'TRANSITION' });
+        this.events.push({ kind: 'transition', text: t('TRANSITION') });
       }
       this.lastDir = dir;
       // angle factor peaks 35-60 deg, penalise beyond 80
@@ -67,7 +68,7 @@ export class DriftScorer {
       if (this.wallDistance < 1.6) {
         pts *= 1.6;
         this.proxTimer += dt;
-        if (this.proxTimer > 0.35) { this.events.push({ kind: 'proximity', text: 'NEAR WALL' }); this.proxTimer = -1.5; }
+        if (this.proxTimer > 0.35) { this.events.push({ kind: 'proximity', text: t('NEAR WALL') }); this.proxTimer = -1.5; }
       }
       for (const t of this.proximityTargets) {
         const d = t.distanceTo(v.position.x, v.position.z);
@@ -82,7 +83,7 @@ export class DriftScorer {
       if (target > this.multiplier) this.multiplier = Math.min(8, target);
       const tiers = [[1500, 'GOOD DRIFT'], [4000, 'GREAT DRIFT'], [9000, 'AWESOME'], [18000, 'INSANE'], [35000, 'LEGENDARY']] as const;
       for (let i = this.tierShown; i < tiers.length; i++) {
-        if (this.current * this.multiplier >= tiers[i][0]) { this.events.push({ kind: 'tier', text: tiers[i][1] }); this.tierShown = i + 1; }
+        if (this.current * this.multiplier >= tiers[i][0]) { this.events.push({ kind: 'tier', text: t(tiers[i][1]) }); this.tierShown = i + 1; }
       }
     } else {
       this.active = false;
@@ -101,7 +102,7 @@ export class DriftScorer {
     const value = Math.round(this.current * this.multiplier);
     this.total += value;
     this.bestCombo = Math.max(this.bestCombo, value);
-    this.events.push({ kind: 'banked', text: '+' + value.toLocaleString(), value });
+    this.events.push({ kind: 'banked', text: '+' + num(value), value });
     this.clearCombo();
   }
 

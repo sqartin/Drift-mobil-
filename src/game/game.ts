@@ -26,6 +26,7 @@ import { mapById } from '../world/maps';
 import { LodManager, impostorTargets } from '../world/scatter';
 
 import { settings, updateSettings } from '../settings';
+import { t } from '../i18n';
 import { preset } from '../render/presets';
 import type { GameAudio, AudioFrame } from '../audio/GameAudio';
 
@@ -150,7 +151,7 @@ export class Game {
       const z = this.zones!.zones[e.zone];
       const gained = recordStars(this.mapId, e.zone, e.stars);
       if (gained > 0) z.best = e.stars;
-      this.onEvent({ kind: e.stars > 0 ? 'banked' : 'lost', text: e.stars > 0 ? `ZONE ${e.zone + 1}  ${'★'.repeat(e.stars)}${'☆'.repeat(3 - e.stars)}` : `ZONE ${e.zone + 1}  ☆☆☆`, value: 0 } as DriftEvent);
+      this.onEvent({ kind: e.stars > 0 ? 'banked' : 'lost', text: t('ZONE {0}', e.zone + 1) + (e.stars > 0 ? `  ${'★'.repeat(e.stars)}${'☆'.repeat(3 - e.stars)}` : '  ☆☆☆'), value: 0 } as DriftEvent);
     };
     const gd = settings().showGhost ? loadGhost(mapId) : null;
     if (gd) { this.ghost = new GhostCar(gd); await this.ghost.load(); this.r.scene.add(this.ghost.view.root); }
@@ -264,7 +265,7 @@ export class Game {
     const i = CAMERA_MODES.indexOf(this.rig.mode);
     this.rig.setMode(CAMERA_MODES[(i + 1) % CAMERA_MODES.length]); // blended, no teleport
     updateSettings({ camera: this.rig.mode });
-    this.onEvent({ kind: 'transition', text: CAMERA_LABELS[this.rig.mode].toUpperCase() + ' CAM' });
+    this.onEvent({ kind: 'transition', text: t('{0} CAM', t(CAMERA_LABELS[this.rig.mode])) });
   }
 
   frame(dtReal: number) {

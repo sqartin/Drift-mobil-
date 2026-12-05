@@ -4,6 +4,7 @@
 import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
 import { Filesystem, Directory } from '@capacitor/filesystem';
+import { t } from '../i18n';
 
 export class PhotoMode {
   active = false;
@@ -12,7 +13,7 @@ export class PhotoMode {
   constructor(root: HTMLElement, private canvas: HTMLCanvasElement, private onExit: () => void) {
     this.el = document.createElement('div');
     this.el.className = 'photobar';
-    this.el.innerHTML = `<span class="hint">Drag to move the camera</span><button class="btn red sm" data-p="shot">Save / Share</button><button class="btn ghost sm" data-p="exit">Back</button><div class="flash"></div>`;
+    this.el.innerHTML = `<span class="hint">${t('Drag to move the camera')}</span><button class="btn red sm" data-p="shot">${t('Save / Share')}</button><button class="btn ghost sm" data-p="exit">${t('Back')}</button><div class="flash"></div>`;
     root.appendChild(this.el);
     this.el.querySelector('[data-p=exit]')!.addEventListener('click', () => { this.stop(); this.onExit(); });
     this.el.querySelector('[data-p=shot]')!.addEventListener('click', () => this.shoot());

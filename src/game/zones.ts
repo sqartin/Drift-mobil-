@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { Track } from '../world/track';
 import type { DriftScorer } from './drift';
 import type { Vehicle } from '../sim/vehicle';
+import { t } from '../i18n';
 
 export interface Zone {
   id: number;
@@ -91,7 +92,7 @@ export class ZoneSystem {
         const g = new THREE.Group();
         const postGeo = new THREE.BoxGeometry(0.18, 5.2, 0.18); postGeo.translate(0, 2.6, 0);
         const beamGeo = new THREE.BoxGeometry(w * 2 + 0.2, 0.7, 0.12);
-        const tex = bannerTexture(`DRIFT ZONE ${z.id + 1}`); this.texs.push(tex);
+        const tex = bannerTexture(t('DRIFT ZONE {0}', z.id + 1)); this.texs.push(tex);
         const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
         this.mats.push(beam.material as THREE.Material); this.geos.push(postGeo, beamGeo);
         const a = new THREE.Mesh(postGeo, post), c = new THREE.Mesh(postGeo, post);
@@ -107,7 +108,7 @@ export class ZoneSystem {
         const mat = new THREE.MeshBasicMaterial({ color: 0xffa21a, transparent: true, opacity: 0.55, toneMapped: false, depthWrite: false });
         this.mats.push(mat);
         const ring = new THREE.Mesh(ringGeo, mat); ring.position.set(z.cx, y, z.cz); ring.renderOrder = 2;
-        const tex = bannerTexture(`ZONE ${z.id + 1}`); this.texs.push(tex);
+        const tex = bannerTexture(t('ZONE {0}', z.id + 1)); this.texs.push(tex);
         const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, toneMapped: false, depthWrite: false }));
         this.mats.push(sign.material); sign.scale.set(6, 1.1, 1); sign.position.set(z.cx, y + 3.2, z.cz);
         this.group.add(ring, sign);
@@ -157,7 +158,7 @@ function bannerTexture(text: string) {
   g.fillStyle = '#121316'; g.fillRect(0, 0, 512, 96);
   g.fillStyle = '#ffa21a'; g.fillRect(0, 0, 512, 8); g.fillRect(0, 88, 512, 8);
   g.font = 'bold italic 52px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffffff';
-  g.fillText(text, 256, 50);
+  g.fillText(text, 256, 50, 492);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }

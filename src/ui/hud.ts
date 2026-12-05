@@ -5,6 +5,7 @@ import type { InputManager } from '../game/input';
 import { CLASS_COLOR, MEDAL_ICON, fmtTime } from '../game/challenge';
 import { settings, updateSettings } from '../settings';
 import { Minimap } from './minimap';
+import { t, num } from '../i18n';
 
 const h = (html: string) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild as HTMLElement; };
 const ARC_START = 135, ARC_SWEEP = 270; // tach arc (degrees, SVG coordinates: 0 = right, clockwise)
@@ -33,7 +34,7 @@ export class Hud {
     this.el = h(`<div id="hud">
       <div class="fps tnum" data-q="fps"></div>
       <div class="top">
-        <div class="score-total">Score <b class="tnum" data-q="score">0</b></div>
+        <div class="score-total">${t('Score')} <b class="tnum" data-q="score">0</b></div>
         <div class="chbar" data-q="chbar"><span class="cls" data-q="chcls"></span><span class="clock tnum" data-q="chclock"></span><span class="lap tnum" data-q="chlap"></span><span class="tg" data-q="chtg"></span></div>
         <div class="combo" data-q="combo"><span class="val tnum" data-q="comboVal">0</span><span class="mult" data-q="mult">×1.0</span></div>
         <div class="combo-timer"><i data-q="timer" style="transform:scaleX(0)"></i></div>
@@ -49,11 +50,11 @@ export class Hud {
       </div>
       <div class="popups" data-q="popups"></div>
       <div class="dash">
-        <button class="icon-btn" data-q="resetBtn" aria-label="Reset car"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></button>
-        <button class="icon-btn" data-q="camBtn" aria-label="Camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
-        <button class="icon-btn" data-q="pauseBtn" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg></button>
+        <button class="icon-btn" data-q="resetBtn" aria-label="${t('Reset car')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></button>
+        <button class="icon-btn" data-q="camBtn" aria-label="${t('Camera')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+        <button class="icon-btn" data-q="pauseBtn" aria-label="${t('Pause')}"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg></button>
       </div>
-      <div class="boost" data-q="boostWrap">BOOST <div class="b"><i data-q="boost" style="transform:scaleX(0)"></i></div></div>
+      <div class="boost" data-q="boostWrap">${t('BOOST')} <div class="b"><i data-q="boost" style="transform:scaleX(0)"></i></div></div>
       <div class="tach" data-q="tach">
         <svg viewBox="0 0 210 210" data-q="tachSvg"></svg>
         <div class="gear" data-q="gear">N</div>
@@ -115,10 +116,10 @@ export class Hud {
     const boost = Math.round(s.boost * 50);
     if (boost !== w.boost) { w.boost = boost; (q.boost as HTMLElement).style.transform = `scaleX(${(boost / 50).toFixed(2)})`; }
     // score / combo
-    if (s.score !== this.lastScore) { q.score.textContent = s.score.toLocaleString(); this.lastScore = s.score; }
+    if (s.score !== this.lastScore) { q.score.textContent = num(s.score); this.lastScore = s.score; }
     const comboOn = s.combo > 0;
     if (comboOn !== w.comboOn) { w.comboOn = comboOn; q.combo.classList.toggle('on', comboOn); (q.timer.parentElement as HTMLElement).style.opacity = comboOn ? '1' : '0'; }
-    if (comboOn && s.combo !== this.lastCombo) { q.comboVal.textContent = s.combo.toLocaleString(); q.mult.textContent = '×' + s.multiplier.toFixed(1); this.lastCombo = s.combo; }
+    if (comboOn && s.combo !== this.lastCombo) { q.comboVal.textContent = num(s.combo); q.mult.textContent = '×' + s.multiplier.toFixed(1); this.lastCombo = s.combo; }
     const timer = Math.round(s.comboTimer * 100);
     if (timer !== w.timer) { w.timer = timer; q.timer.style.transform = `scaleX(${(timer / 100).toFixed(2)})`; }
     // drift angle gauge (needle rotates around arc centre; 0 deg = up)
@@ -137,7 +138,7 @@ export class Hud {
       if (!w.zOn) { w.zOn = true; q.zonebar.classList.add('on'); }
       if (z.pts !== w.zPts || z.n !== w.zN) {
         w.zPts = z.pts; w.zN = z.n;
-        q.zn.textContent = 'ZONE ' + z.n; q.zp.textContent = z.pts.toLocaleString();
+        q.zn.textContent = t('ZONE {0}', z.n); q.zp.textContent = num(z.pts);
         const st = z.pts >= z.t[2] ? 3 : z.pts >= z.t[1] ? 2 : z.pts >= z.t[0] ? 1 : 0;
         q.zs.textContent = '★'.repeat(st) + '☆'.repeat(3 - st);
       }
@@ -161,7 +162,7 @@ export class Hud {
     if (!td) { if (w.tOn) { w.tOn = false; q.tandem.classList.remove('on'); } }
     else {
       if (!w.tOn) { w.tOn = true; q.tandem.classList.add('on'); }
-      const txt = `TANDEM  ${td.dist} m  ·  ${td.sec} s`;
+      const txt = t('TANDEM  {0} m  ·  {1} s', td.dist, td.sec);
       if (txt !== w.tTxt) { w.tTxt = txt; q.tandem.textContent = txt; q.tandem.classList.toggle('close', td.dist < 9); }
     }
     // online friend
@@ -172,9 +173,9 @@ export class Hud {
       this.fT -= dt;
       if (this.fT <= 0) {
         this.fT = 0.2;
-        q.fname.textContent = fr.name; q.fscore.textContent = fr.score.toLocaleString();
-        q.fcombo.textContent = fr.combo > 0 ? '+' + fr.combo.toLocaleString() : '';
-        q.fmeta.textContent = fr.online ? `${fr.dist} m · ${fr.ping} ms` : 'connection lost';
+        q.fname.textContent = fr.name; q.fscore.textContent = num(fr.score);
+        q.fcombo.textContent = fr.combo > 0 ? '+' + num(fr.combo) : '';
+        q.fmeta.textContent = fr.online ? `${fr.dist} m · ${fr.ping} ms` : t('connection lost');
         q.fdot.classList.toggle('off', !fr.online);
       }
     }
@@ -191,7 +192,7 @@ export class Hud {
     let cls = '', text = e.text;
     if (e.kind === 'start') return;
     if (e.kind === 'banked') cls = 'green';
-    else if (e.kind === 'lost') { cls = 'red'; text = e.text + (e.value ? ` −${e.value.toLocaleString()}` : ''); }
+    else if (e.kind === 'lost') { cls = 'red'; text = e.text + (e.value ? ` −${num(e.value)}` : ''); }
     else if (e.kind === 'transition' || e.kind === 'proximity') cls = 'small';
     const p = document.createElement('div');
     p.className = 'popup ' + cls; p.textContent = text;
@@ -223,16 +224,16 @@ export class TouchControls {
         </svg>
       </div>
       <div class="ctl steer-btns" data-c="steerBtns">
-        <button class="pad" data-c="left" aria-label="Steer left"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 4 7 12l8 8z"/></svg></button>
-        <button class="pad" data-c="right" aria-label="Steer right"><svg viewBox="0 0 24 24" fill="currentColor"><path d="m9 4 8 8-8 8z"/></svg></button>
+        <button class="pad" data-c="left" aria-label="${t('Steer left')}"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 4 7 12l8 8z"/></svg></button>
+        <button class="pad" data-c="right" aria-label="${t('Steer right')}"><svg viewBox="0 0 24 24" fill="currentColor"><path d="m9 4 8 8-8 8z"/></svg></button>
       </div>
-      <button class="ctl pad ebrake" data-c="ebrake"><span class="lbl">E-BRAKE</span></button>
+      <button class="ctl pad ebrake" data-c="ebrake"><span class="lbl">${t('E-BRAKE')}</span></button>
       <div class="ctl shifter" data-c="shifter">
         <button class="pad" data-c="down"><span class="lbl">−</span></button>
         <button class="pad" data-c="up"><span class="lbl">+</span></button>
       </div>
-      <button class="ctl pad pedal brake" data-c="brake"><div class="fill"></div><span class="lbl">BRAKE</span></button>
-      <button class="ctl pad pedal gas" data-c="gas"><div class="fill"></div><div class="grip"><i></i><i></i><i></i></div><span class="lbl">GAS</span></button>
+      <button class="ctl pad pedal brake" data-c="brake"><div class="fill"></div><span class="lbl">${t('BRAKE')}</span></button>
+      <button class="ctl pad pedal gas" data-c="gas"><div class="fill"></div><div class="grip"><i></i><i></i><i></i></div><span class="lbl">${t('GAS')}</span></button>
     </div>`);
     root.appendChild(this.el);
     const c = (n: string) => this.el.querySelector(`[data-c=${n}]`) as HTMLElement;
@@ -343,9 +344,9 @@ export class TouchControls {
     this.el.classList.add('shown', 'editing');
     const c = (n: string) => this.el.querySelector(`[data-c=${n}]`) as HTMLElement;
     c('shifter').style.display = ''; // show everything that can be placed
-    const bar = h(`<div class="editbar"><span class="t">Drag controls to move them · tap one to resize</span>
-      <label class="sz">Size <input type="range" min="0.6" max="1.8" step="0.05" value="1" data-e="size" disabled></label>
-      <button class="btn ghost sm" data-e="reset">Reset</button><button class="btn red sm" data-e="done">Done</button></div>`);
+    const bar = h(`<div class="editbar"><span class="t">${t('Drag controls to move them · tap one to resize')}</span>
+      <label class="sz">${t('Size')} <input type="range" min="0.6" max="1.8" step="0.05" value="1" data-e="size" disabled></label>
+      <button class="btn ghost sm" data-e="reset">${t('Reset')}</button><button class="btn red sm" data-e="done">${t('Done')}</button></div>`);
     this.el.parentElement!.appendChild(bar); this.editBar = bar;
     const size = bar.querySelector('[data-e=size]') as HTMLInputElement;
     size.addEventListener('input', () => { if (!this.sel) return; this.working[this.sel].s = +size.value; this.applyWorking(); });
