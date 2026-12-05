@@ -476,6 +476,7 @@ export class Menus {
       case 'graphics':
         seg('quality', 'Preset', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], 'Shadows, AA, textures, draw distance, trees, particles. Applies on the next course load');
         slider('resolutionScale', 'Render scale', 0.5, 1, 0.05, 'Lower = faster on high-DPI phones');
+        toggle('detailedInterior', 'Detailed interiors', 'Seats, dash, gauges and wheel modelled on each car. Applies from the next run');
         toggle('adaptiveRes', 'Adaptive resolution', 'Lowers resolution automatically when the frame rate drops');
         toggle('shadows', 'Dynamic shadows');
         toggle('postFx', 'Post-processing', 'Bloom, tone mapping, anti-aliasing, vignette');

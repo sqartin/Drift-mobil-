@@ -423,3 +423,22 @@ Fixes:
   arches and tyres no longer show inside the cabin.
 - Cockpit view: tinted glass made almost clear from inside, headlight flare sprites hidden from inside;
   head flare sprites made smaller (they looked like balloons from the front).
+
+## v1.20 — detailed interiors, real-car steering wheels and gauge clusters
+
+Previewed to the player first (contact sheets from `tools/interiorshots.cjs`), then enabled on approval.
+- **Interiors** (`src/game/interior.ts`) for the models that were empty shells (AE86, FC, S13, R34, Supra, 350Z,
+  FD): bucket seats with per-car fabric, rear bench (2+2 cars), moulded dash with vents, glovebox, gauge pod and
+  visor, centre stack with radio and knobs, tunnel with shifter and handbrake, door cards with armrest, handle,
+  switch and speaker, carpet. ~8 draw calls, merged per material, no shadows. Visible from outside through the
+  windows too. The 350Z's placeholder blocks and the FD's stub left-hand-drive cabin are hidden.
+  Settings → Graphics → "Detailed interiors" (default on).
+- **Steering wheels** (`src/game/cockpitParts.ts`) shaped after each car's own: AE86 3-spoke T with rectangular
+  pad and horn buttons, FC oval pad, S13 4-spoke, R34/Supra/350Z/FD 3-spoke airbag wheels (350Z with brushed
+  inserts, R34 with a red top marker), S15/180SX deep-dish suede drift wheel with drilled spokes. Thumb grips,
+  stitching seams, column shroud.
+- **Gauge clusters** laid out like the real ones: AE86 centre tach / speedo left / temp+fuel right, FC centre tach
+  / speedo right, S13 tach and speedo side by side, R34 / Supra / FD centre tach with boost gauge, 350Z amber-lit
+  cluster. Live tach, speedo, boost and oil-pressure needles; gradient faces, red zones, chrome bezels.
+- Leak check with an interior car: interior/cockpit geometry is freed on exit (texture count pattern unchanged
+  from before).

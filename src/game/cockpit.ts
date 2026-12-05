@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import type { Vehicle } from '../sim/vehicle';
 import { splitGeometry } from './carView';
+import { buildSteeringWheel, Cluster } from './cockpitParts';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 /**
  * Per-model cockpit fixes, found by looking at every car from the driver's seat (tools/carinspect.cjs):
@@ -30,108 +32,64 @@ export function eyePosition(size: THREE.Vector3, out: THREE.Vector3, id = '') {
 /** steering wheel turns per road-wheel angle (quick drift rack, ~1.3 turns lock to lock at 55 deg) */
 const STEER_RATIO = 7.5;
 
-function dialTexture(max: number, step: number, label: string, red: number) {
-  const c = document.createElement('canvas'); c.width = c.height = 256;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#0b0c0e'; g.beginPath(); g.arc(128, 128, 126, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = '#2a2d33'; g.lineWidth = 6; g.stroke();
-  const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
-  for (let v = 0; v <= max + 1e-6; v += step / 2) {
-    const major = Math.abs(v / step - Math.round(v / step)) < 1e-6;
-    const a = a0 + (a1 - a0) * v / max;
-    g.strokeStyle = v >= red ? '#ff3b30' : '#e8e8e8'; g.lineWidth = major ? 5 : 2;
-    const r0 = major ? 92 : 102;
-    g.beginPath(); g.moveTo(128 + Math.cos(a) * r0, 128 + Math.sin(a) * r0); g.lineTo(128 + Math.cos(a) * 114, 128 + Math.sin(a) * 114); g.stroke();
-    if (major) {
-      g.fillStyle = v >= red ? '#ff3b30' : '#f0f0f0'; g.font = 'bold 26px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(String(Math.round(v / (max > 1000 ? 1000 : 1))), 128 + Math.cos(a) * 74, 128 + Math.sin(a) * 74);
-    }
-  }
-  g.fillStyle = '#9aa0a8'; g.font = '20px sans-serif'; g.textAlign = 'center'; g.fillText(label, 128, 190);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return t;
-}
-
 export class Cockpit {
   readonly group = new THREE.Group();
   private wheel = new THREE.Group();
-  private tachNeedle: THREE.Mesh;
-  private speedNeedle: THREE.Mesh;
+  private clusterObj!: Cluster;
   private redline: number;
   private disposables: { dispose(): void }[] = [];
 
   private prof: CockpitProfile;
   private interior: { on: boolean; glass: { m: THREE.Material; op: number }[]; hidden: THREE.Object3D[]; swaps: { o: THREE.Mesh; a: THREE.BufferGeometry; b: THREE.BufferGeometry }[]; sprites: THREE.Object3D[] } | null = null;
 
-  constructor(size: THREE.Vector3, redline: number, limiter: number, private carRoot: THREE.Object3D | null = null, id = '') {
+  constructor(size: THREE.Vector3, redline: number, limiter: number, private carRoot: THREE.Object3D | null = null, id = '', hasInterior = false) {
     this.redline = limiter;
     this.prof = cockpitProfile(id);
     const eye = eyePosition(size, new THREE.Vector3(), id);
-    const leather = new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.85, metalness: 0 });
-    const alu = new THREE.MeshStandardMaterial({ color: 0x8a8f96, roughness: 0.35, metalness: 0.9 });
     const dashMat = new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: 0.92, metalness: 0 });
-    const stitch = new THREE.MeshStandardMaterial({ color: 0xc8102e, roughness: 0.6 });
-    this.disposables.push(leather, alu, dashMat, stitch);
+    this.disposables.push(dashMat);
 
-    // steering wheel: 350 mm deep-dish drift wheel, rim faces the driver
-    const rimGeo = new THREE.TorusGeometry(0.175, 0.017, 10, 40);
-    const rim = new THREE.Mesh(rimGeo, leather);
-    const markGeo = new THREE.BoxGeometry(0.012, 0.03, 0.038);
-    const mark = new THREE.Mesh(markGeo, stitch); mark.position.set(0, 0.175, 0); // top-centre marker
-    const hubGeo = new THREE.CylinderGeometry(0.045, 0.05, 0.05, 20); hubGeo.rotateX(Math.PI / 2);
-    const hub = new THREE.Mesh(hubGeo, leather); hub.position.z = 0.045;
-    const spokeGeo = new THREE.BoxGeometry(0.16, 0.022, 0.012);
-    const spokes = new THREE.Group();
-    for (const ang of [0, Math.PI, -Math.PI / 2]) {
-      const s = new THREE.Mesh(spokeGeo, alu); s.position.set(Math.cos(ang) * 0.085, Math.sin(ang) * 0.085, 0.022); s.rotation.z = ang; spokes.add(s);
-    }
+    // steering wheel modelled on the car's own (cockpitParts.ts)
+    const sw = buildSteeringWheel(id); this.wheel.add(sw.wheel); this.disposables.push(sw);
+    const shroudGeo = new RoundedBoxGeometry(0.11, 0.09, 0.2, 2, 0.03); shroudGeo.translate(0, -0.01, -0.2);
+    const shroud = new THREE.Mesh(shroudGeo, dashMat); this.disposables.push(shroudGeo);
     const columnGeo = new THREE.CylinderGeometry(0.03, 0.035, 0.3, 12); columnGeo.rotateX(Math.PI / 2);
     const column = new THREE.Mesh(columnGeo, dashMat); column.position.z = -0.17;
-    this.wheel.add(rim, mark, hub, spokes);
     const wheelMount = new THREE.Group();
-    wheelMount.add(this.wheel, column);
+    wheelMount.add(this.wheel, column, shroud);
     // ~0.45 m ahead of the eye, 0.3 m below, tilted toward the driver
     const wp = this.prof.wheel;
     if (wp) wheelMount.position.set(wp[0], wp[1], wp[2]); else wheelMount.position.set(eye.x, eye.y - 0.3, eye.z + 0.46);
     wheelMount.rotation.x = -0.32;
     wheelMount.rotation.y = Math.PI; // rim faces back toward the driver
-    this.disposables.push(rimGeo, markGeo, hubGeo, spokeGeo, columnGeo);
+    this.disposables.push(columnGeo);
 
     // dashboard top: a dark shelf spanning the cabin with a binnacle over the gauges
     const dashGeo = new THREE.BoxGeometry(size.x * 0.86, 0.06, 0.42);
     const dash = new THREE.Mesh(dashGeo, dashMat);
-    dash.position.set(0, eye.y - 0.17, eye.z + 0.78);
-    const hoodGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.32, 20, 1, true, -Math.PI / 2, Math.PI); hoodGeo.rotateX(Math.PI / 2);
-    const binnacle = new THREE.Mesh(hoodGeo, new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: 0.92, side: THREE.DoubleSide }));
-    binnacle.position.set(eye.x, eye.y - 0.14, eye.z + 0.7);
-    this.disposables.push(dashGeo, hoodGeo, binnacle.material as THREE.Material);
+    dash.position.set(0, eye.y - 0.23, eye.z + 0.78);
+    // gauge pod with a visor, the cluster sits in front of it above the dash line
+    const binnacle = new THREE.Group();
+    const podGeo = new RoundedBoxGeometry(0.37, 0.2, 0.1, 2, 0.03), visorGeo = new RoundedBoxGeometry(0.39, 0.014, 0.13, 2, 0.006);
+    const pod = new THREE.Mesh(podGeo, dashMat); pod.position.set(eye.x, eye.y - 0.14, eye.z + 0.79);
+    const visor = new THREE.Mesh(visorGeo, dashMat); visor.position.set(eye.x, eye.y - 0.042, eye.z + 0.74); visor.rotation.x = 0.12;
+    binnacle.add(pod, visor);
+    this.disposables.push(dashGeo, podGeo, visorGeo);
 
-    // gauges (unlit dials so they read at night too)
-    const maxRpm = Math.ceil(limiter / 1000) * 1000;
-    const tachTex = dialTexture(maxRpm, 1000, 'x1000 rpm', redline);
-    const spdTex = dialTexture(280, 40, 'km/h', 1e9);
-    const dialGeo = new THREE.CircleGeometry(0.068, 40);
-    const tach = new THREE.Mesh(dialGeo, new THREE.MeshBasicMaterial({ map: tachTex, toneMapped: false }));
-    const spd = new THREE.Mesh(dialGeo, new THREE.MeshBasicMaterial({ map: spdTex, toneMapped: false }));
-    const needleGeo = new THREE.BoxGeometry(0.004, 0.06, 0.002); needleGeo.translate(0, 0.024, 0.002);
-    const needleMat = new THREE.MeshBasicMaterial({ color: 0xff5a1f, toneMapped: false });
-    this.tachNeedle = new THREE.Mesh(needleGeo, needleMat); this.speedNeedle = new THREE.Mesh(needleGeo, needleMat);
-    tach.add(this.tachNeedle); spd.add(this.speedNeedle);
-    const cluster = new THREE.Group();
-    tach.position.set(-0.075, 0, 0); spd.position.set(0.075, 0, 0);
-    cluster.add(tach, spd);
-    cluster.position.set(eye.x, eye.y - 0.2, eye.z + 0.74);
+    // gauges modelled on the car's own cluster (unlit dials so they read at night too)
+    const cl = new Cluster(id, redline, limiter); this.clusterObj = cl; this.disposables.push(cl);
+    const cluster = cl.group;
+    cluster.position.set(eye.x, eye.y - 0.135, eye.z + 0.725);
     cluster.rotation.set(-0.12, Math.PI, 0); // face the driver
-    this.disposables.push(tachTex, spdTex, dialGeo, needleGeo, needleMat, tach.material as THREE.Material, spd.material as THREE.Material);
-    this.tachMax = maxRpm;
 
     this.group.add(wheelMount);
-    if (this.prof.kit !== false) {
+    if (hasInterior) { cluster.position.set(eye.x, eye.y - 0.135, eye.z + 0.725); this.group.add(cluster); } // the interior's dash hoods the gauges
+    else if (this.prof.kit !== false) {
       this.group.add(dash, binnacle, cluster);
       // shell-only models: close the cabin below the window line (lower dash, door cards) so the inside of the
       // body panels, the wheel arches and the tyres don't show from the seat
       const trim = new THREE.MeshStandardMaterial({ color: 0x232428, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
-      const belt = eye.y - 0.17, floor = 0.12, dashZ = eye.z + 0.57;
+      const belt = eye.y - 0.23, floor = 0.12, dashZ = eye.z + 0.57;
       const faceGeo = new THREE.PlaneGeometry(size.x * 0.86, belt - floor);
       const face = new THREE.Mesh(faceGeo, dashMat); face.position.set(0, (belt + floor) / 2, dashZ);
       const doorLen = dashZ - (eye.z - 0.95);
@@ -145,7 +103,6 @@ export class Cockpit {
     this.group.visible = false;
     this.group.traverse((o) => { o.castShadow = false; o.receiveShadow = false; });
   }
-  private tachMax: number;
 
   /** the car seen from inside: clear windscreen, no headlight flares, model fixes from the profile */
   private setInterior(on: boolean) {
@@ -183,10 +140,7 @@ export class Cockpit {
     this.setInterior(visible);
     if (!visible) return;
     this.wheel.rotation.z = v.steerAngle * STEER_RATIO; // + = left, counter-clockwise as the driver sees it
-    // dial sweep: 270 deg from 7:30 o'clock; canvas angle a -> needle rotation
-    const sweep = (f: number) => -(Math.PI * 0.75 + Math.PI * 1.5 * Math.min(1, Math.max(0, f))) + Math.PI / 2 - Math.PI;
-    this.tachNeedle.rotation.z = sweep(v.rpm / this.tachMax);
-    this.speedNeedle.rotation.z = sweep(Math.abs(v.speed) * 3.6 / 280);
+    this.clusterObj.update(v);
     void this.redline;
   }
 

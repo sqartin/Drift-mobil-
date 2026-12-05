@@ -8,6 +8,7 @@ import { NetSession, CarSnapshot, PlayerInfo } from '../net/session';
 import { RemoteCar } from '../net/remoteCar';
 // Gameplay session: physics stepping, car visuals, FX, scoring, camera, audio.
 import { Cockpit } from './cockpit';
+import { Interior, SHELL_CARS } from './interior';
 import * as THREE from 'three';
 import { Renderer } from '../render/renderer';
 import { trackProgress, releaseAssets } from '../render/assets';
@@ -53,6 +54,7 @@ export class Game {
   vehicle!: Vehicle;
   view!: CarView;
   cockpit: Cockpit | null = null;
+  interior: Interior | null = null;
   private readonly viewSize = new THREE.Vector3();
   private readonly prevPos = new THREE.Vector3(); private readonly prevQuat = new THREE.Quaternion();
   private readonly renderPos = new THREE.Vector3(); private readonly renderQuat = new THREE.Quaternion();
@@ -204,7 +206,18 @@ export class Game {
     this.viewSize.copy(view.size);
     this.r.scene.add(view.root);
     this.cockpit?.dispose();
-    this.cockpit = new Cockpit(view.size, this.spec.redline, this.spec.limiter, view.root, carId);
+    this.interior?.dispose(); this.interior = null;
+    if (s.detailedInterior && SHELL_CARS.includes(carId)) {
+      this.interior = new Interior(carId, view.size);
+      view.body.add(this.interior.group);
+      // placeholder interior blocks in the source model make way for the real one
+      view.root.traverse((o: any) => {
+        if (!o.isMesh) return;
+        if (carId === 'z33' && o.material?.name === 'dummy') o.visible = false;
+        if (carId === 'fd' && (o.name === 'body_15' || /_lamp$/.test(o.name))) o.visible = false; // stub LHD cabin + dash
+      });
+    }
+    this.cockpit = new Cockpit(view.size, this.spec.redline, this.spec.limiter, view.root, carId, !!this.interior);
     view.root.add(this.cockpit.group);
     this.vehicle = new Vehicle(this.spec, view.wheelGeom(), view.size);
     this.vehicle.autoShift = s.autoShift;
@@ -666,6 +679,8 @@ export class Game {
     const skidMat = this.skids.mesh.material as THREE.MeshBasicMaterial;
     this.skids.mesh.geometry.dispose(); skidMat.map?.dispose(); skidMat.dispose();
     if (this.view) { this.r.scene.remove(this.view.root); this.view.disposeMaterials(); }
+    this.cockpit?.dispose(); this.cockpit = null;
+    this.interior?.dispose(); this.interior = null;
     this.r.setTrack(null);
     this.r.clearEnv();
     this.track?.dispose();
