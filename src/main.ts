@@ -111,13 +111,16 @@ const tutorial = new Tutorial(ui, (finished) => completeTutorial(finished));
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('lostpointercapture', up);
 }
 
-// ---------------- online (2 players) ----------------
+// ---------------- online (up to 5 players) ----------------
 const net = new NetSession(menus.localInfo());
 menus.net = net;
 net.onStatus = () => { if (menus.current === 'online') menus.renderOnline(); };
-net.onHello = (info) => { if (menus.current === 'online') menus.renderOnline(); game?.onFriendHello(info); };
-net.onSnapshot = (sn, at) => game?.remote?.push(sn, at);
-net.onLeave = () => { if (menus.current === 'online') menus.renderOnline(); if (game?.remote) { game.friendLeft(); hud.event({ kind: 'lost', text: t('FRIEND LEFT') } as any); } };
+net.onHello = (id, info) => { if (menus.current === 'online') menus.renderOnline(); game?.onFriendHello(id, info); };
+net.onSnapshot = (id, sn, at) => game?.remotes.get(id)?.push(sn, at);
+net.onLeave = (id, info) => {
+  if (menus.current === 'online') menus.renderOnline();
+  if (game?.remotes.has(id)) { game.friendLeft(id); hud.event({ kind: 'lost', text: t('{0} LEFT', (info?.name ?? '').toUpperCase()) } as any); }
+};
 // guest: the host started a run -> load the same course (from any screen, also mid-run)
 net.onStart = (mapId) => { if (net.role === 'guest' && mode !== 'loading') { updateSettings({ map: mapId }); void startGame(mapId, settings().car, 'guest'); } };
 // keep our car info current for the friend (car / paint changes in the garage)
@@ -183,7 +186,8 @@ async function startGame(mapId: string, carId: string, online: 'host' | 'guest' 
   g.onChallengeEnd = () => { if (game === g && (mode === 'game' || mode === 'paused')) endRun(); };
   g.online = !!online;
   // guest starts a few car lengths behind the host
-  if (online === 'guest') g.spawnOffset = 10;
+  // the friends start behind the host, two by two (player slots 1-4)
+  if (online === 'guest') { const k = Math.max(1, net.selfId); g.spawnOffset = 6 + 6 * Math.floor((k - 1) / 2); g.spawnSide = k % 2 ? 2.2 : -2.2; }
   try {
     await g.load(mapId, carId, (f) => { bootBar.style.width = Math.round(f * 100) + '%'; });
   } catch (e) {
@@ -196,7 +200,7 @@ async function startGame(mapId: string, carId: string, online: 'host' | 'guest' 
     return;
   }
   game = g;
-  if (online && net.connectedNow && net.remote) await g.attachOnline(net, net.remote);
+  if (online) await g.attachOnline(net);
   renderer.beginRace();
   game.rig.mode = settings().camera;
   hud.setCar(g.spec.redline, g.spec.limiter, !!g.spec.turbo);
@@ -254,6 +258,7 @@ function endRun() {
   if (!game) return;
   photoMode.stop(); tutorial.stop();
   const { st, newBest, rewards, ghostSaved, result } = bankRun();
+  if (net.role === 'host') net.runEnded();
   game.dispose(); game = null;
   hud.show(false); controls.show(false);
   audio.setEngineActive(false); audio.setPaused(false); audio.setAmbience(null);
@@ -334,7 +339,7 @@ function loop(now: number) {
     tutorial.update(dt, game);
     controls.update(dt);
     hud.update(game.hud, dt);
-    { const v = game.vehicle, q = v.quaternion, r = game.remote; hud.minimap.update(dt, v.position.x, v.position.z, Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)), r && r.visible ? r.position : null, game.bots); }
+    { const v = game.vehicle, q = v.quaternion; hud.minimap.update(dt, v.position.x, v.position.z, Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)), game.remotes, game.bots); }
     // launch traction assist is applied inside Game via settings
   } else if (mode === 'menu') {
     const w = stage.clientWidth, hgt = stage.clientHeight;

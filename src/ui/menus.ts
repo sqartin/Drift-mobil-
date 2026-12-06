@@ -1,5 +1,5 @@
 // Menu screens: main menu, map select, car select, garage, settings, pause, results.
-import type { NetSession } from '../net/session';
+import { type NetSession, MAX_PLAYERS, PLAYER_COLORS } from '../net/session';
 import { CAR_SPECS, specById } from '../sim/specs';
 import { profile, CAR_SHOP, owns, canBuyCar, buyCar, PARTS, partLevel, buyPart, tunedSpec, xpForLevel, MAP_MISSIONS, ACHIEVEMENTS, ACHIEVEMENT_REWARD, weeklyChallenge, claimDaily, dev, RunRewards, RunResult } from '../game/profile';
 import { MAPS, MAP_TYPE_NAME } from '../world/maps';
@@ -91,7 +91,7 @@ export class Menus {
         <div class="tag">${T('Touge drift club')}<span class="kanji">走り屋</span></div>
         <nav>
           <button class="primary" data-go="modes"><span class="kj">走</span>${T('Play')}</button>
-          <button data-go="online"><span class="kj">対</span>${T('Online · 2P')}</button>
+          <button data-go="online"><span class="kj">対</span>${T('Online · 2-5P')}</button>
           <button data-go="events"><span class="kj">挑</span>${T('Events &amp; Missions')}</button>
           <button data-go="garage"><span class="kj">庫</span>${T('Garage')}</button>
           <button data-go="cars"><span class="kj">車</span>${T('Car Select')}</button>
@@ -205,12 +205,12 @@ export class Menus {
     pane.querySelectorAll<HTMLElement>('[data-claim]').forEach((b) => b.addEventListener('click', () => { if (claimDaily(profile().daily.tasks[+b.dataset.claim!])) this.api.ui('confirm'); this.renderEvents(); }));
   }
 
-  // ---------------- online (2 players) ----------------
+  // ---------------- online (2-5 players) ----------------
   net: NetSession | null = null;
   private onlineMaps = false;
   private buildOnline() {
     const el = this.add('online', h(`<div style="background:linear-gradient(90deg,rgba(8,9,11,.96),rgba(8,9,11,.82))">
-      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Online · 2 Players')}${hanko('対戦')}</div><div class="spacer"></div><span class="chip" data-m="car"></span></div>
+      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Online · up to 5 players')}${hanko('対戦')}</div><div class="spacer"></div><span class="chip" data-m="car"></span></div>
       <div class="online">
         <div class="ocol">
           <label class="eyebrow">${T('Your name')}</label>
@@ -259,30 +259,40 @@ export class Menus {
     const inRoom = st === 'waiting' || st === 'connected' || st === 'connecting';
     el.querySelectorAll<HTMLElement>('[data-m=host],[data-m=join],[data-m=code],[data-m=name]').forEach((b) => ((b as HTMLButtonElement).disabled = inRoom));
     (el.querySelector('[data-m=leave]') as HTMLElement).style.display = inRoom ? '' : 'none';
-    const canStart = st === 'connected' && net?.role === 'host' && !!net.remote;
+    const canStart = st === 'connected' && net?.role === 'host' && net.connectedNow;
     (el.querySelector('[data-m=course]') as HTMLElement).style.display = canStart ? '' : 'none';
     const box = el.querySelector('[data-m=status]')!;
     const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
     let html = '';
+    // everyone in the room: you first, then the others by player slot, each in their colour
+    const roster = () => {
+      const rows = [`<div class="pl"><span class="dot" style="background:#ffb21a"></span><b>${esc(settings().playerName)}</b> · ${esc(specById(settings().car).name)} <span class="hint">(${net!.role === 'host' ? T('you, host') : T('you')})</span></div>`];
+      for (const [id, p] of [...net!.players].sort((a, b) => a[0] - b[0])) {
+        const ping = net!.role === 'host' ? net!.ping.get(id) : id === 0 ? net!.rttMs : 0;
+        rows.push(`<div class="pl"><span class="dot" style="background:${PLAYER_COLORS[id % PLAYER_COLORS.length]}"></span><b>${esc(p.name)}</b> · ${esc(specById(p.car).name)} <span class="hint">${id === 0 ? T('host') : ''}${ping ? ' ' + Math.round(ping) + ' ms' : ''}</span></div>`);
+      }
+      return rows.join('');
+    };
+    const n = net ? net.players.size + 1 : 1;
     if (st === 'idle' || st === 'closed') {
       html = `<div class="eyebrow">${T('How it works')}</div><ol class="steps">
         <li>${T('One of you taps <b>Create room</b> and gets a 6-letter code.')}</li>
-        <li>${T('The other types the code and taps <b>Join</b>.')}</li>
+        <li>${T('Up to 4 friends type the code and tap <b>Join</b>.')}</li>
         <li>${T('The room creator chooses the course and starts - you drive together, each in your own car.')}</li></ol>
-        <p class="hint">${T("Both phones need internet. If you can't connect on mobile data, put both phones on the same Wi-Fi, or turn on one phone's hotspot and connect the other to it.")}</p>
+        <p class="hint">${T("Every phone needs internet. If you can't connect on mobile data, put the phones on the same Wi-Fi, or turn on one phone's hotspot and connect the others to it.")}</p>
         ${st === 'closed' && net?.error ? `<p class="err">${esc(T(net.error))}</p>` : ''}`;
     } else if (st === 'connecting') {
       html = `<div class="eyebrow">${T('Connecting…')}</div><div class="spinner"></div>`;
     } else if (st === 'waiting') {
-      html = `<div class="eyebrow">${T('Room code · tell your friend')}</div><div class="roomcode tnum">${esc(net!.code)}</div>
+      html = `<div class="eyebrow">${T('Room code · tell your friends')}</div><div class="roomcode tnum">${esc(net!.code)}</div>
         <button class="btn ghost" data-m="share">${T('Share code')}</button>
-        <p class="hint">${T('Waiting for your friend to join…')}</p>`;
+        <p class="hint">${T('Waiting for friends to join… (up to {0} players)', MAX_PLAYERS)}</p>`;
     } else if (st === 'connected') {
-      const r = net!.remote;
-      html = `<div class="eyebrow">${T('Room {0} · connected', esc(net!.code))}</div>
-        <div class="pl"><span class="dot"></span><b>${esc(settings().playerName)}</b> · ${esc(specById(settings().car).name)} <span class="hint">(${net!.role === 'host' ? T('you, host') : T('you')})</span></div>
-        <div class="pl"><span class="dot"></span><b>${r ? esc(r.name) : '…'}</b> · ${r ? esc(specById(r.car).name) : ''} <span class="hint">${net!.rttMs ? Math.round(net!.rttMs) + ' ms' : ''}</span></div>
-        <p class="hint">${net!.role === 'host' ? T('Choose the course and start. You can change your car in the Garage first.') : T('Waiting for the host to start the run. You can change your car in the Garage.')}</p>`;
+      const full = n >= MAX_PLAYERS;
+      html = `<div class="eyebrow">${T('Room {0} · {1}/{2} players', esc(net!.code), n, MAX_PLAYERS)}</div>
+        ${roster()}
+        ${full ? `<p class="hint">${T('The room is full.')}</p>` : `<div class="roomrow"><span class="roomcode sm tnum">${esc(net!.code)}</span><button class="btn ghost sm" data-m="share">${T('Share code')}</button></div>`}
+        <p class="hint">${net!.role === 'host' ? T('Choose the course and start. More friends can still join with the code, also during the run. You can change your car in the Garage first.') : T('Waiting for the host to start the run. You can change your car in the Garage.')}</p>`;
     } else if (st === 'error') {
       html = `<div class="eyebrow">${T('Problem')}</div><p class="err">${esc(T(net?.error || 'Connection error'))}</p>`;
     }

@@ -59,7 +59,7 @@ export class Minimap {
   }
 
   /** x, z: car position; heading: yaw (rad, atan2(fwd.x, fwd.z)) */
-  update(dt: number, x: number, z: number, heading: number, friend: { x: number; z: number } | null = null, bots: { vehicle: { position: { x: number; z: number } }; paint: string }[] | null = null) {
+  update(dt: number, x: number, z: number, heading: number, friends: Map<number, { position: { x: number; z: number }; visible: boolean; color: string }> | null = null, bots: { vehicle: { position: { x: number; z: number } }; paint: string }[] | null = null) {
     this.timer -= dt;
     if (this.timer > 0) return; // 20 Hz is plenty for a mini map
     this.timer = 0.05;
@@ -75,11 +75,12 @@ export class Minimap {
       g.rotate(Math.PI + heading);
       g.scale(k, k);
       g.drawImage(this.map, -(x - this.minX) * PPM, -(z - this.minZ) * PPM);
-      if (friend) {
-        // friend's car: dot, pinned to the rim when out of range
-        let fx = friend.x - x, fz = friend.z - z; const d = Math.hypot(fx, fz), lim = RANGE * 0.9;
+      // online friends: a dot in each player's colour, pinned to the rim when out of range
+      if (friends) for (const f of friends.values()) {
+        if (!f.visible) continue;
+        let fx = f.position.x - x, fz = f.position.z - z; const d = Math.hypot(fx, fz), lim = RANGE * 0.9;
         if (d > lim) { fx *= lim / d; fz *= lim / d; }
-        g.fillStyle = '#4fc3ff'; g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 1.5 * this.dpr / k;
+        g.fillStyle = f.color; g.strokeStyle = 'rgba(0,0,0,.7)'; g.lineWidth = 1.5 * this.dpr / k;
         g.beginPath(); g.arc(fx * PPM, fz * PPM, 5.5 * this.dpr / k, 0, Math.PI * 2); g.fill(); g.stroke();
       }
       // race opponents: dots in their paint colour

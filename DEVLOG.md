@@ -793,3 +793,31 @@ have the road closer to the ground.
   course, nothing leaves it there. Road cross-section unchanged (largest step 0.4 cm), race flow on canyon with
   0 errors, 88 unit tests pass.
 - `terr.sample()` now returns the height of the drawn triangle (it was bilinear, a few cm off on slopes).
+
+## v1.31 — online rooms of up to five
+
+Asked: the online mode was two players only; make it up to 5.
+
+- **Star layout** (`src/net/session.ts`, protocol 2). Every guest connects to the room creator only; the host
+  keeps the list of players and passes every car on to the others (snapshots at 20 Hz, the unreliable
+  channel). A guest phone holds one connection, the host four - a full mesh would need every pair of phones to
+  reach each other through their own networks, which mobile networks often refuse. Player slots: host 0,
+  guests 1-4 (the lowest free slot, so a friend who rejoins keeps a colour). A sixth phone is told "That room
+  is full (5 players)". A phone of the old version is told the versions differ (both ways), instead of
+  waiting forever.
+- **Joining late:** the room code stays on screen while friends are in the room, and a friend who joins while
+  the host is driving is sent straight into the run. When the host's run ends, a new friend waits in the room.
+- **In the run:** up to four friends' cars (`Game.remotes`, by slot), each with its name tag in its player
+  colour, a dot of that colour on the mini map, collisions and cone hits with every car, tyre smoke, and the
+  tandem bonus counts the nearest friend. Guests start behind the host two by two (6 m and 12 m back, 2.2 m
+  either side), not on top of each other.
+- **HUD:** the single friend line became a scoreboard of everyone in the room by score (you in amber, the
+  others with their colour, live combo in green, a dropped friend dimmed), one line each, in the race
+  standings' place - checked at 915x412, 863x360 and 780x360: it ends above the pedals on all three. The room
+  screen lists everyone with car, colour and ping, and "n/5 players".
+- Tests: `tools/online5-e2e.cjs` (new) runs six phones on a local broker: host + 4 guests in one room (each
+  sees the other four with the right slots), the sixth refused, all five drive the same course and every phone
+  sees all four other cars (none missing, worst position error 1.3-2.5 m at ~15 m/s with six 3D pages on one
+  test machine), a guest leaves (the others drop to three cars), the sixth phone then joins mid-run and is
+  seen by the host - 0 errors. The two-player test (`tools/online-e2e.cjs`, updated) passes too. Pings in
+  these tests are high (250-1800 ms) because six emulated phones share one CPU; not measured on real phones.

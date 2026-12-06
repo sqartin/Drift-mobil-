@@ -1,4 +1,4 @@
-// The friend's car: a CarView driven by network snapshots. Rendering runs ~110 ms behind the newest data
+// A friend's car: a CarView driven by network snapshots. Rendering runs ~110 ms behind the newest data
 // and interpolates between snapshots (smooth even with jittery mobile networks); if data stops arriving it
 // extrapolates with the last velocity for a short time, then holds.
 import * as THREE from 'three';
@@ -26,8 +26,12 @@ export class RemoteCar {
   private tagCanvas = document.createElement('canvas');
   private tagText = '';
   visible = false;
+  /** half size of the body (collisions) */
+  readonly half = new THREE.Vector3();
+  /** tyre smoke emission carry-over per wheel */
+  readonly emit = [0, 0, 0, 0];
 
-  constructor(info: PlayerInfo) {
+  constructor(info: PlayerInfo, readonly id = 0, readonly color = '#ffb21a') {
     this.info = info;
     this.view = new CarView(specById(info.car));
     this.tagCanvas.width = 256; this.tagCanvas.height = 64;
@@ -43,6 +47,7 @@ export class RemoteCar {
     this.view.root.add(this.tag);
     this.tag.position.set(0, this.view.meta.size[1] + 0.9, 0);
     this.view.root.visible = false;
+    this.half.set(this.view.meta.size[0] / 2, this.view.meta.size[1] / 2, this.view.meta.size[2] / 2);
     this.drawTag(this.info.name);
   }
 
@@ -56,7 +61,7 @@ export class RemoteCar {
     g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     const w = Math.min(250, g.measureText(text).width + 28);
     g.fillStyle = 'rgba(10,12,16,.7)'; g.beginPath(); (g as any).roundRect?.(128 - w / 2, 10, w, 44, 10); g.fill();
-    g.fillStyle = '#ffb21a'; g.fillText(text, 128, 33);
+    g.fillStyle = this.color; g.fillText(text, 128, 33);
     (this.tag.material.map as THREE.Texture).needsUpdate = true;
   }
 

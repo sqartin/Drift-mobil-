@@ -316,13 +316,11 @@ input[type=color] { width: 44px; height: 32px; border: 1px solid var(--line-2); 
 @media (max-height: 380px) { #hud .minimap { width: 100px; height: 100px; top: calc(60px + var(--safe-t)); } }
 
 /* online: friend's score under the main score */
-#hud .friend { display: none; margin-top: 6px; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 14px; background: rgba(10,12,16,.55); font-size: 13px; color: var(--bone); }
-#hud .friend.on { display: flex; }
-#hud .friend b { color: #ffb21a; font-weight: 700; letter-spacing: .02em; }
-#hud .friend .fcombo { color: #7ee08a; }
-#hud .friend .fmeta { color: var(--bone-faint); font-size: 11px; }
-#hud .friend .dot { width: 8px; height: 8px; border-radius: 50%; background: #3ddc84; }
-#hud .friend .dot.off { background: #ff3b30; }
+/* online: the room's scoreboard (same place as the race standings; a free run has none) */
+#hud .netboard em { font-style: normal; color: #7ee08a; margin-left: 4px; font-size: 10px; }
+#hud .netboard .me em { color: #1d5a24; }
+#hud .netboard .lost { opacity: .55; }
+@media (max-height: 420px) { #hud .netboard { gap: 1px; } #hud .netboard > div { padding-top: 0; padding-bottom: 0; line-height: 1.35; } }
 
 /* online room screen */
 #online .online { position: absolute; top: calc(70px + var(--safe-t)); bottom: 78px; left: calc(24px + var(--safe-l)); right: calc(24px + var(--safe-r)); display: flex; gap: 28px; }
@@ -344,6 +342,11 @@ input[type=color] { width: 44px; height: 32px; border: 1px solid var(--line-2); 
 #online .spinner { width: 28px; height: 28px; border: 3px solid var(--line-2); border-top-color: #ffb21a; border-radius: 50%; animation: ospin 0.9s linear infinite; margin-top: 10px; }
 @keyframes ospin { to { transform: rotate(360deg); } }
 @media (max-height: 420px) { #online .roomcode { font-size: 40px; } #online .online { gap: 16px; } }
+/* a room of up to five: compact rows, the code stays on screen (more friends can join) */
+#online .ostatus { overflow-y: auto; min-height: 0; }
+#online .roomrow { display: flex; align-items: center; gap: 12px; margin: 6px 0 2px; }
+#online .roomcode.sm { font-size: 24px; letter-spacing: .14em; margin: 0; }
+@media (max-height: 480px) { #online .pl { padding: 3px 0; font-size: 14px; } #online .ostatus .hint { font-size: 12px; } }
 
 /* drift zone banner + tandem chip */
 #hud .zonebar { display: none; margin-top: 6px; gap: 10px; align-items: center; padding: 4px 14px; border-radius: 14px; background: rgba(255,162,26,.18); border: 1px solid rgba(255,162,26,.6); font-weight: 700; letter-spacing: .06em; }
@@ -763,3 +766,6 @@ button.chip.carchip { display: flex; align-items: center; gap: 4px; min-height: 
 #results .rbtns { margin-top: 14px; }
 /* narrow phones: the standings go under the race bar instead of beside it */
 @media (max-width: 880px) { #hud .raceboard { top: calc(90px + var(--safe-t)); } }
+/* online runs have no race bar: the scoreboard stays at the top, clear of the pedals */
+#hud .raceboard.netboard { top: calc(62px + var(--safe-t)); }
+@media (max-height: 380px) { #hud .raceboard.netboard { top: calc(56px + var(--safe-t)); } }

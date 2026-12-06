@@ -50,10 +50,10 @@ export class Hud {
         <div class="tandembar" data-q="tandem"></div>
         </div>
         <div class="wrongway" data-q="wrong"><span class="kanji" aria-hidden="true">逆走</span>${t('WRONG WAY')}</div>
-        <div class="friend" data-q="friend"><span class="dot" data-q="fdot"></span><b data-q="fname"></b><span class="tnum" data-q="fscore">0</span><span class="fcombo tnum" data-q="fcombo"></span><span class="fmeta tnum" data-q="fmeta"></span></div>
         <div class="popups" data-q="popups"></div>
       </div>
       <div class="raceboard" data-q="rboard"></div>
+      <div class="raceboard netboard" data-q="nboard"></div>
       <div class="countdown" data-q="cd"></div>
       <div class="dash">
         <button class="icon-btn" data-q="resetBtn" aria-label="${t('Reset car')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></button>
@@ -204,18 +204,20 @@ export class Hud {
       const txt = t('TANDEM  {0} m  ·  {1} s', td.dist, td.sec);
       if (txt !== w.tTxt) { w.tTxt = txt; q.tandem.textContent = txt; q.tandem.classList.toggle('close', td.dist < 9); }
     }
-    // online friend
-    const fr = s.friend;
-    if (!fr) { if (w.fOn) { w.fOn = false; q.friend.classList.remove('on'); } }
+    // online: everyone in the room by score (you highlighted), each in their colour, one line each (five rows
+    // must stay above the pedals); a friend whose connection dropped is dimmed
+    const fr = s.friends;
+    if (!fr) { if (w.fOn) { w.fOn = false; q.nboard.classList.remove('on'); } }
     else {
-      if (!w.fOn) { w.fOn = true; q.friend.classList.add('on'); }
+      if (!w.fOn) { w.fOn = true; q.nboard.classList.add('on'); }
       this.fT -= dt;
       if (this.fT <= 0) {
-        this.fT = 0.2;
-        q.fname.textContent = fr.name; q.fscore.textContent = num(fr.score);
-        q.fcombo.textContent = fr.combo > 0 ? '+' + num(fr.combo) : '';
-        q.fmeta.textContent = fr.online ? `${fr.dist} m · ${fr.ping} ms` : t('connection lost');
-        q.fdot.classList.toggle('off', !fr.online);
+        this.fT = 0.25;
+        const esc = (x: string) => x.replace(/[<>&"]/g, '');
+        const rows = [{ me: true, name: settings().playerName, score: s.score, combo: s.combo, color: '#ffb21a', online: true },
+          ...fr.map((f) => ({ me: false, name: f.name, score: f.score, combo: f.combo, color: f.color, online: f.online }))];
+        rows.sort((a, b) => b.score - a.score);
+        q.nboard.innerHTML = rows.map((r, i) => `<div class="${r.me ? 'me' : ''}${r.online ? '' : ' lost'}" style="box-shadow:inset 3px 0 0 ${r.color}"><i>${i + 1}</i><b>${esc(r.name)}</b><span class="tnum">${num(r.score)}${r.combo > 0 ? `<em>+${num(r.combo)}</em>` : ''}</span></div>`).join('');
       }
     }
     // fps

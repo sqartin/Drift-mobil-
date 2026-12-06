@@ -5,7 +5,7 @@ import { profile, tunedSpec, recordStars, RunResult } from './profile';
 import { Challenge, CarClass, challengeFor, classOf, perfIndex, medalFor, fmtTime } from './challenge';
 import { RaceSession, RaceResult, RaceKind, Difficulty, BOT_SKILL, BOT_SPREAD, BOT_NAMES, BOT_PAINTS, OPPONENTS, RACE_LAPS, BATTLE_SECONDS, LOOSE_PACE, BotDriftJudge, botSpec, isRaceMode, racingLine, lineCurvature, BOT_TUNE } from './race';
 import type { ConeHitter } from '../world/cones';
-import { NetSession, CarSnapshot, PlayerInfo } from '../net/session';
+import { NetSession, CarSnapshot, PlayerInfo, PLAYER_COLORS } from '../net/session';
 import { RemoteCar } from '../net/remoteCar';
 // Gameplay session: physics stepping, car visuals, FX, scoring, camera, audio.
 import { Cockpit } from './cockpit';
@@ -47,8 +47,8 @@ export interface HudState {
   tandem: { dist: number; sec: number } | null;
   /** medal challenge: clock (s left for score, elapsed for time attack), current value, targets, medal reached */
   challenge: { kind: 'score' | 'time'; clock: number; value: number; targets: [number, number, number]; medal: number; cls: CarClass; lapPct: number } | null;
-  /** online: friend's name / score / live combo / distance (m), null offline */
-  friend: { name: string; score: number; combo: number; dist: number; ping: number; online: boolean } | null;
+  /** online: the other players' name / score / live combo / distance (m) / colour, null offline */
+  friends: { id: number; name: string; score: number; combo: number; dist: number; ping: number; online: boolean; color: string }[] | null;
   /** start countdown: seconds left (car held on the line), 0 = racing */
   countdown: number;
   /** race / drift battle against bots: position, lap, clock and the leaderboard (leader first) */
@@ -91,7 +91,7 @@ export class Game {
   private aiEmit = new Float32Array(16);
   private prevHandbrake = 0;
   private bovCooldown = 0;
-  readonly hud: HudState = { kmh: 0, rpm: 0, redline: 8000, limiter: 8200, gear: 1, boost: 0, turbo: false, angle: 0, score: 0, combo: 0, multiplier: 1, comboTimer: 0, drifting: false, bestCombo: 0, driftQuality: 0, fps: 60, autoShift: true, camera: 'chase', friend: null, zone: null, tandem: null, challenge: null, countdown: 0, race: null, wrongWay: false };
+  readonly hud: HudState = { kmh: 0, rpm: 0, redline: 8000, limiter: 8200, gear: 1, boost: 0, turbo: false, angle: 0, score: 0, combo: 0, multiplier: 1, comboTimer: 0, drifting: false, bestCombo: 0, driftQuality: 0, fps: 60, autoShift: true, camera: 'chase', friends: null, zone: null, tandem: null, challenge: null, countdown: 0, race: null, wrongWay: false };
   onEvent: (e: DriftEvent) => void = () => {};
   private audioFrame: AudioFrame = { rpm: 0, throttle: 0, load: 0, boost: 0, limiter: false, speed: 0, slip: 0, surface: 'asphalt', shift: 0, bov: false, handbrake: false, impact: 0 };
   private lightsOn = false;
@@ -102,12 +102,12 @@ export class Game {
   simOnly = false;
   // ---- online (2 players) ----
   net: NetSession | null = null;
-  remote: RemoteCar | null = null;
+  /** online: the other players' cars by player slot */
+  readonly remotes = new Map<number, RemoteCar>();
   private sendTimer = 0;
   private readonly snap: CarSnapshot = { t: 0, p: [0, 0, 0], q: [0, 0, 0, 1], v: [0, 0, 0], st: 0, wf: 0, wr: 0, sm: [0, 0, 0, 0], rpm: 0, gear: 1, br: 0, li: 0, sc: 0, co: 0, ang: 0 };
-  private readonly remoteHalf = new THREE.Vector3();
-  private remoteEmit = [0, 0, 0, 0];
-  private joining = false;
+  /** player slots whose car model is loading */
+  private joining = new Set<number>();
   // ---- career features ----
   mapId = '';
   /** chosen before load: 'tandem' adds the AI leader (courses with a road) */
@@ -148,6 +148,8 @@ export class Game {
   private conesAtStart = 0;
   /** guest spawns a few car lengths behind the host */
   spawnOffset = 0;
+  /** metres to the left (+) / right (-) of the start (online: the friends' cars side by side) */
+  spawnSide = 0;
 
   constructor(readonly r: Renderer, readonly input: InputManager, readonly audio: GameAudio | null) {
     this.rig = new CameraRig(r.camera);
@@ -335,9 +337,10 @@ export class Game {
 
   restart() {
     const sp = this.track.spawn;
-    if (this.spawnOffset) {
+    if (this.spawnOffset || this.spawnSide) {
       // behind the start on the same heading, at ground height there
-      const p = sp.pos.clone().add(new THREE.Vector3(-Math.sin(sp.heading), 0, -Math.cos(sp.heading)).multiplyScalar(this.spawnOffset));
+      const p = sp.pos.clone().add(new THREE.Vector3(-Math.sin(sp.heading), 0, -Math.cos(sp.heading)).multiplyScalar(this.spawnOffset))
+        .add(new THREE.Vector3(Math.cos(sp.heading), 0, -Math.sin(sp.heading)).multiplyScalar(this.spawnSide));
       const hit = { dist: 0, normal: new THREE.Vector3(), grip: 1, surface: 0 };
       if (this.track.raycast(new THREE.Vector3(p.x, p.y + 20, p.z), new THREE.Vector3(0, -1, 0), 60, hit)) p.y = p.y + 20 - hit.dist + 0.05;
       this.vehicle.reset(p, sp.heading);
@@ -456,8 +459,7 @@ export class Game {
             }
           }
         }
-        const rc = this.remote;
-        if (rc && rc.visible) v.collideCar(rc.position, rc.quaternion, this.remoteHalf, rc.velocity);
+        for (const rc of this.remotes.values()) if (rc.visible) v.collideCar(rc.position, rc.quaternion, rc.half, rc.velocity);
         if (v.justShifted) shift = v.justShifted as -1 | 1;
         inp.shiftUp = inp.shiftDown = false;
         this.acc -= DT; steps++;
@@ -513,7 +515,7 @@ export class Game {
       const blob = !this.r.shadowsActive;
       this.view.blob.visible = blob;
       for (const c of this.cars) c.view.blob.visible = blob;
-      if (this.remote) this.remote.view.blob.visible = blob && this.remote.visible;
+      for (const rc of this.remotes.values()) rc.view.blob.visible = blob && rc.visible;
       this.view.sync(v, this.renderPos, this.renderQuat, dt);
       for (const c of this.cars) c.sync(alpha, dt);
       if (!holding) { this.ghost?.update(dt); this.ghostRec.update(dt, this.renderPos, this.renderQuat, this.scorer.total); }
@@ -665,35 +667,44 @@ export class Game {
     return best;
   }
 
-  /** join the online session: friend's car appears when their first snapshot arrives */
-  async attachOnline(net: NetSession, friend: PlayerInfo) {
+  /** join the online session: the friends' cars appear when their first snapshots arrive */
+  async attachOnline(net: NetSession) {
     this.net = net;
-    await this.setRemote(friend);
+    // tandem bonus: drifting close to any friend's car multiplies points (same rule as near-wall)
+    this.scorer.proximityTargets = [{ label: 'TANDEM', distanceTo: (x, z) => { let d = Infinity; for (const r of this.remotes.values()) if (r.visible) d = Math.min(d, Math.hypot(r.position.x - x, r.position.z - z)); return d - 2.2; } }];
+    await Promise.all([...net.players].map(([id, info]) => this.setRemote(id, info)));
   }
-  /** friend changed car / paint / name */
-  onFriendHello(info: PlayerInfo) {
+  /** a friend joined, or changed car / paint / name */
+  onFriendHello(id: number, info: PlayerInfo) {
     if (!this.net) return;
-    const r = this.remote;
-    if (!r || info.car !== r.info.car || info.paint !== r.info.paint || info.rims !== r.info.rims || info.livery !== r.info.livery) void this.setRemote(info);
+    const r = this.remotes.get(id);
+    if (!r || info.car !== r.info.car || info.paint !== r.info.paint || info.rims !== r.info.rims || info.livery !== r.info.livery) void this.setRemote(id, info);
     else r.info = info;
   }
-  private async setRemote(info: PlayerInfo) {
-    const old = this.remote;
-    const rc = new RemoteCar(info);
-    await rc.load();
-    if (old) old.dispose(this.r.scene);
-    this.remote = rc;
-    this.r.litEnv(rc.view.root);
-    this.r.scene.add(rc.view.root);
-    this.remoteHalf.set(rc.view.meta.size[0] / 2, rc.view.meta.size[1] / 2, rc.view.meta.size[2] / 2);
-    // tandem bonus: drifting close to the friend's car multiplies points (same rule as near-wall)
-    this.scorer.proximityTargets = [{ label: 'TANDEM', distanceTo: (x, z) => (this.remote?.visible ? Math.hypot(this.remote.position.x - x, this.remote.position.z - z) - 2.2 : Infinity) }];
+  private async setRemote(id: number, info: PlayerInfo) {
+    this.joining.add(id);
+    try {
+      const rc = new RemoteCar(info, id, PLAYER_COLORS[id % PLAYER_COLORS.length]);
+      await rc.load();
+      // the friend left (or the run ended) while the model loaded
+      if (!this.net || !this.net.players.has(id)) { rc.dispose(this.r.scene); return; }
+      const old = this.remotes.get(id);
+      // (a car change: the new model picks up from the next snapshot, 50 ms later)
+      if (old) old.dispose(this.r.scene);
+      this.remotes.set(id, rc);
+      this.r.litEnv(rc.view.root);
+      this.r.scene.add(rc.view.root);
+    } finally { this.joining.delete(id); }
   }
-  /** friend left the room: remove their car, keep listening (they can rejoin with the same code) */
-  friendLeft() { this.remote?.dispose(this.r.scene); this.remote = null; this.scorer.proximityTargets = []; this.hud.friend = null; }
+  /** a friend left the room: remove their car, keep listening (they can rejoin with the same code) */
+  friendLeft(id: number) {
+    const r = this.remotes.get(id);
+    if (r) { r.dispose(this.r.scene); this.remotes.delete(id); }
+  }
   detachOnline() {
-    this.remote?.dispose(this.r.scene); this.remote = null;
-    this.net = null; this.scorer.proximityTargets = []; this.hud.friend = null;
+    for (const r of this.remotes.values()) r.dispose(this.r.scene);
+    this.remotes.clear();
+    this.net = null; this.scorer.proximityTargets = []; this.hud.friends = null;
   }
 
   private coneHitters: ConeHitter[] = [];
@@ -704,8 +715,7 @@ export class Game {
     h.length = 0;
     h.push(this.localHitter ??= { position: v.position, quaternion: v.quaternion, half: v.bodyHalf, velocityAt: (p, o) => this.vehicle.velocityAt(p, o) });
     this.localHitter.position = v.position; this.localHitter.quaternion = v.quaternion; this.localHitter.half = v.bodyHalf;
-    const rc = this.remote;
-    if (rc && rc.visible) h.push({ position: rc.position, quaternion: rc.quaternion, half: this.remoteHalf, velocityAt: (_p, o) => o.copy(rc.velocity) });
+    for (const rc of this.remotes.values()) if (rc.visible) h.push({ position: rc.position, quaternion: rc.quaternion, half: rc.half, velocityAt: (_p, o) => o.copy(rc.velocity) });
     const before = cones.hits;
     cones.update(dt, h);
     if (cones.hits > before && cones.lastHitter === 0) {
@@ -882,27 +892,33 @@ export class Game {
       s.sc = this.scorer.total; s.co = Math.round(this.scorer.current * this.scorer.multiplier); s.ang = Math.round(this.scorer.angle);
       net.sendSnapshot(s);
     }
-    let rc = this.remote;
-    if (!rc && net.connectedNow && net.remote && !this.joining) { this.joining = true; void this.setRemote(net.remote).finally(() => (this.joining = false)); }
-    rc = this.remote;
-    if (!rc) { this.hud.friend = null; return; }
-    rc.update(performance.now(), dt);
-    // friend's tyre smoke
-    const l = rc.latest;
-    if (l && rc.visible) {
-      for (let i = 0; i < 4; i++) {
-        const it = l.sm[i]; if (it <= 0) continue;
-        this.remoteEmit[i] += 70 * it * (i < 2 ? 0.35 : 1) * this.particleRate * dt;
-        while (this.remoteEmit[i] >= 1) {
-          this.remoteEmit[i] -= 1;
-          rc.wheelGround(i, _v);
-          this.smoke.emit(_v.x + (Math.random() - 0.5) * 0.3, _v.y + 0.25, _v.z + (Math.random() - 0.5) * 0.3, rc.velocity.x * 0.25 + (Math.random() - 0.5) * 1.2, 0.6 + Math.random() * 0.6, rc.velocity.z * 0.25 + (Math.random() - 0.5) * 1.2, 0.8 + it * 0.7, 1.4 + it * 1.8, 0.24 * it + 0.06, 0.92, 0.92, 0.93);
+    // cars of friends who are in the room but not loaded yet (joined during the run)
+    for (const [id, info] of net.players) if (!this.remotes.has(id) && !this.joining.has(id)) void this.setRemote(id, info);
+    const now = performance.now();
+    const list = this.hud.friends ?? (this.hud.friends = []);
+    list.length = 0;
+    for (const rc of this.remotes.values()) {
+      rc.update(now, dt);
+      // tyre smoke
+      const l = rc.latest;
+      if (l && rc.visible) {
+        for (let i = 0; i < 4; i++) {
+          const it = l.sm[i]; if (it <= 0) continue;
+          rc.emit[i] += 70 * it * (i < 2 ? 0.35 : 1) * this.particleRate * dt;
+          while (rc.emit[i] >= 1) {
+            rc.emit[i] -= 1;
+            rc.wheelGround(i, _v);
+            this.smoke.emit(_v.x + (Math.random() - 0.5) * 0.3, _v.y + 0.25, _v.z + (Math.random() - 0.5) * 0.3, rc.velocity.x * 0.25 + (Math.random() - 0.5) * 1.2, 0.6 + Math.random() * 0.6, rc.velocity.z * 0.25 + (Math.random() - 0.5) * 1.2, 0.8 + it * 0.7, 1.4 + it * 1.8, 0.24 * it + 0.06, 0.92, 0.92, 0.93);
+          }
         }
       }
+      list.push({
+        id: rc.id, name: rc.info.name, score: l?.sc ?? 0, combo: l?.co ?? 0, color: rc.color,
+        ping: Math.round(net.role === 'guest' ? net.rttMs : (net.ping.get(rc.id) ?? 0)), online: net.connectedNow && rc.visible,
+        dist: Math.round(Math.hypot(rc.position.x - v.position.x, rc.position.z - v.position.z)),
+      });
     }
-    const f = this.hud.friend ?? (this.hud.friend = { name: '', score: 0, combo: 0, dist: 0, ping: 0, online: false });
-    f.name = rc.info.name; f.score = l?.sc ?? 0; f.combo = l?.co ?? 0; f.ping = Math.round(net.rttMs); f.online = net.connectedNow && rc.visible;
-    f.dist = Math.round(Math.hypot(rc.position.x - v.position.x, rc.position.z - v.position.z));
+    if (!list.length) this.hud.friends = null;
   }
 
   private updateFx(dt: number) {
@@ -956,7 +972,8 @@ export class Game {
 
   dispose() {
     if (this.endTimer) { clearTimeout(this.endTimer); this.endTimer = null; }
-    this.remote?.dispose(this.r.scene); this.remote = null;
+    for (const r of this.remotes.values()) r.dispose(this.r.scene);
+    this.remotes.clear();
     this.zones?.dispose(); this.zones = null; this.ghost?.dispose(); this.ghost = null; this.ai?.dispose(); this.ai = null;
     // the opponents' car models are only needed during the race: free them (not the player's / the menu's car)
     const botModels = new Set(this.bots.map((b) => b.spec.model));
