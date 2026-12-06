@@ -24,3 +24,15 @@ model names are trademarks of their owners; this project is not affiliated with 
 endorsed by Nissan, Toyota or Mazda. Before any commercial release, rename the cars or
 obtain licences (see DEVLOG.md). The S15 model carries sponsor decals in its livery
 texture; the game defaults to solid paint, which hides them.
+
+## Fonts (SIL Open Font License 1.1)
+
+| Font | Use | Copyright |
+|---|---|---|
+| Reggae One | titles, buttons, labels | 2020 The Reggae Project Authors (https://github.com/fontworks-fonts/Reggae/) |
+| Yuji Boku | brush kanji (seals, mode banners, logo) | 2021 The Yuji Project Authors (https://github.com/Kinutafontfactory/Yuji) |
+| M PLUS 1p | sentences and figures | 2016 The M+ Project Authors |
+
+The Japanese files are cut down to the characters the game shows (`tools/make-fonts.py`); the licence texts
+are in `src/ui/fonts/LICENSE-*.txt`. The logo and app icon use outlines of Yuji Boku and Reggae One glyphs
+(`tools/make-logo.py`).

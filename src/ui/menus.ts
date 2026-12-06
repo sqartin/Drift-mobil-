@@ -6,7 +6,7 @@ import { MAPS, MAP_TYPE_NAME } from '../world/maps';
 import { LAYOUTS } from '../world/maps/layouts';
 import { CLASSES, CLASS_COLOR, CarClass, challengeFor, classOf, perfIndex, MEDAL_ICON, MEDAL_NAME, fmtTime, Challenge } from '../game/challenge';
 import { RIM_FINISHES } from '../game/carView';
-import { DIFFICULTIES, DIFF_NAME, DIFF_COLOR, RACE_LAPS, BATTLE_SECONDS, OPPONENTS, isRaceMode, winPrize, firstWinBonus } from '../game/race';
+import { Difficulty, DIFFICULTIES, DIFF_NAME, DIFF_KANJI, DIFF_COLOR, RACE_LAPS, BATTLE_SECONDS, OPPONENTS, isRaceMode, winPrize, firstWinBonus } from '../game/race';
 import { detectPreset } from '../render/presets';
 import { t as T, LANGS, Lang, num, dateStr, lang } from '../i18n';
 let _gpu: { level: string; gpu: string } | null = null;
@@ -38,7 +38,7 @@ const h = (html: string) => { const t = document.createElement('template'); t.in
 const BACK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5 8 12l7 7"/></svg>`;
 const fmt = (n: number) => num(Math.round(n));
 
-type ScreenId = 'menu' | 'events' | 'online' | 'maps' | 'cars' | 'garage' | 'settings' | 'pause' | 'results' | 'none';
+type ScreenId = 'menu' | 'events' | 'online' | 'modes' | 'maps' | 'cars' | 'garage' | 'settings' | 'pause' | 'results' | 'none';
 
 export class Menus {
   private screens = new Map<ScreenId, HTMLElement>();
@@ -50,7 +50,7 @@ export class Menus {
   private settingsTab = 'controls';
 
   constructor(private root: HTMLElement, private api: MenuApi) {
-    this.buildMenu(); this.buildEvents(); this.buildOnline(); this.buildMaps(); this.buildCars(); this.buildGarage(); this.buildSettings(); this.buildPause(); this.buildResults();
+    this.buildMenu(); this.buildEvents(); this.buildOnline(); this.buildModes(); this.buildMaps(); this.buildCars(); this.buildGarage(); this.buildSettings(); this.buildPause(); this.buildResults();
     this.carIndex = Math.max(0, CAR_SPECS.findIndex((c) => c.id === settings().car));
   }
 
@@ -62,10 +62,11 @@ export class Menus {
     if (id === 'menu') { this.api.studioMode('menu'); this.api.showCar(settings().car); this.refreshMenu(); }
     if (id === 'cars') { this.api.studioMode('cars'); this.renderCar(); }
     if (id === 'garage') { this.api.studioMode('garage'); this.api.showCar(settings().car); this.renderGarage(); }
+    if (id === 'modes') this.renderModes();
     if (id === 'maps') this.renderMaps();
     if (id === 'events') this.renderEvents();
     if (id === 'online') { this.api.studioMode('menu'); this.renderOnline(); }
-    if (id !== 'maps' && id !== 'garage' && id !== 'cars' && id !== 'online') this.onlineMaps = false;
+    if (id !== 'maps' && id !== 'modes' && id !== 'garage' && id !== 'cars' && id !== 'online') this.onlineMaps = false;
     if (id === 'settings') this.renderSettings();
   }
 
@@ -73,17 +74,17 @@ export class Menus {
   private buildMenu() {
     const el = this.add('menu', h(`<div>
       <div class="vignette-l"></div><div class="vignette-b"></div>
-      <div class="stamp kanji">峠</div>
+      <div class="stamp" aria-hidden="true">峠</div>
       <div class="side">
-        <div class="logo"><div class="mark">${logoSvg}</div><div class="kanji">峠ドリフト</div></div>
-        <div class="eyebrow tag">${T('Touge drift club')} · 走り屋</div>
+        <div class="logo"><div class="mark">${logoSvg}</div></div>
+        <div class="tag">${T('Touge drift club')}<span class="kanji">走り屋</span></div>
         <nav>
-          <button class="primary" data-go="maps"><span class="n">01</span>${T('Play')}<span class="kanji">走る</span></button>
-          <button data-go="online"><span class="n">02</span>${T('Online · 2P')}<span class="kanji">対戦</span></button>
-          <button data-go="events"><span class="n">03</span>${T('Events &amp; Missions')}<span class="kanji">挑戦</span></button>
-          <button data-go="garage"><span class="n">04</span>${T('Garage')}<span class="kanji">ガレージ</span></button>
-          <button data-go="cars"><span class="n">05</span>${T('Car Select')}<span class="kanji">車両</span></button>
-          <button data-go="settings" data-tab="controls"><span class="n">06</span>${T('Settings')}<span class="kanji">設定</span></button>
+          <button class="primary" data-go="modes"><span class="kj">走</span>${T('Play')}</button>
+          <button data-go="online"><span class="kj">対</span>${T('Online · 2P')}</button>
+          <button data-go="events"><span class="kj">挑</span>${T('Events &amp; Missions')}</button>
+          <button data-go="garage"><span class="kj">庫</span>${T('Garage')}</button>
+          <button data-go="cars"><span class="kj">車</span>${T('Car Select')}</button>
+          <button data-go="settings" data-tab="controls"><span class="kj">設</span>${T('Settings')}</button>
         </nav>
       </div>
       <div class="carline"><div class="name" data-m="name"></div><div class="sub" data-m="sub"></div></div>
@@ -129,7 +130,7 @@ export class Menus {
   private eventsTab: 'daily' | 'medals' | 'weekly' | 'missions' | 'ach' | 'records' = 'daily';
   private buildEvents() {
     const el = this.add('events', h(`<div style="background:var(--ink)">
-      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Events &amp; Missions')}<span class="kanji">挑戦</span></div><div class="spacer"></div><div class="pchip inline" data-m="pchip"></div></div>
+      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Events &amp; Missions')}${hanko('挑戦')}</div><div class="spacer"></div><div class="pchip inline" data-m="pchip"></div></div>
       <div class="wrap"><div class="cats" data-m="cats"></div><div class="pane" data-m="pane"></div></div>
     </div>`));
     el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.show('menu'); });
@@ -179,7 +180,7 @@ export class Menus {
   private onlineMaps = false;
   private buildOnline() {
     const el = this.add('online', h(`<div style="background:linear-gradient(90deg,rgba(8,9,11,.96),rgba(8,9,11,.82))">
-      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Online · 2 Players')}<span class="kanji">対戦</span></div><div class="spacer"></div><span class="chip" data-m="car"></span></div>
+      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Online · 2 Players')}${hanko('対戦')}</div><div class="spacer"></div><span class="chip" data-m="car"></span></div>
       <div class="online">
         <div class="ocol">
           <label class="eyebrow">${T('Your name')}</label>
@@ -262,36 +263,62 @@ export class Menus {
     });
   }
 
+  // ---------------- game mode ----------------
+  /** the five modes as tall banners (nobori); the race modes also choose the opponents' level and the length */
+  private buildModes() {
+    const el = this.add('modes', h(`<div class="flat">
+      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Game mode')}${hanko('競技')}</div><div class="spacer"></div><button class="chip carchip" data-m="car"></button></div>
+      <div class="nobori">${MODES.map((m) => `<button data-mode="${m.id}"><span class="kj" aria-hidden="true">${m.kanji}</span><span class="kana" aria-hidden="true">${m.kana}</span><b>${T(m.name)}</b></button>`).join('')}</div>
+      <div class="modefoot">
+        <div class="modehint" data-m="hint"></div>
+        <div class="moderow">
+          <div class="optgrp" data-m="diffgrp"><span class="oplabel">${T('Opponents')}</span><div class="seg big" data-m="diff">${DIFFICULTIES.map((d) => `<button data-d="${d}" style="--c:${DIFF_COLOR[d]}"><i class="kanji">${DIFF_KANJI[d]}</i>${T(DIFF_NAME[d])}</button>`).join('')}</div></div>
+          <div class="optgrp" data-m="lengrp"><span class="oplabel" data-m="lenlabel"></span><div class="seg big" data-m="len">${[1, 2, 3].map((l) => `<button data-l="${l}"></button>`).join('')}</div></div>
+          <div class="spacer"></div><button class="btn red" data-m="next">${T('Choose course')}</button>
+        </div>
+      </div>
+    </div>`));
+    el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.show('menu'); });
+    el.querySelector('[data-m=car]')!.addEventListener('click', () => { this.api.ui('click'); this.returnTo = 'modes'; this.show('garage'); });
+    el.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => { this.api.ui('click'); updateSettings({ playMode: b.dataset.mode as any }); this.renderModes(); }));
+    el.querySelectorAll<HTMLElement>('[data-d]').forEach((b) => b.addEventListener('click', () => { this.api.ui('click'); updateSettings({ raceDifficulty: b.dataset.d as any }); this.renderModes(); }));
+    el.querySelectorAll<HTMLElement>('[data-l]').forEach((b) => b.addEventListener('click', () => { this.api.ui('click'); updateSettings({ raceLength: +b.dataset.l! }); this.renderModes(); }));
+    el.querySelector('[data-m=next]')!.addEventListener('click', () => { this.api.ui('confirm'); this.toMaps(); });
+  }
+  private toMaps() {
+    // the race modes need a looped course
+    if (isRaceMode(settings().playMode) && !LAYOUTS[this.selectedMap]) this.selectedMap = MAPS.find((m) => LAYOUTS[m.id])!.id;
+    this.show('maps');
+  }
+  private renderModes() {
+    const el = this.screens.get('modes')!, sm = settings();
+    const mode = MODES.find((m) => m.id === sm.playMode) ?? MODES[0], racing = isRaceMode(sm.playMode);
+    el.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode.id));
+    el.querySelector('[data-m=car]')!.innerHTML = this.carChip();
+    (el.querySelector('[data-m=diffgrp]') as HTMLElement).style.display = (el.querySelector('[data-m=lengrp]') as HTMLElement).style.display = racing ? '' : 'none';
+    el.querySelectorAll<HTMLElement>('[data-d]').forEach((b) => b.classList.toggle('on', b.dataset.d === sm.raceDifficulty));
+    const L = Math.max(1, Math.min(3, sm.raceLength));
+    el.querySelector('[data-m=lenlabel]')!.textContent = sm.playMode === 'battle' ? T('Time') : T('Laps');
+    el.querySelectorAll<HTMLElement>('[data-l]').forEach((b) => { const l = +b.dataset.l!; b.textContent = sm.playMode === 'battle' ? BATTLE_SECONDS[l - 1] + ' s' : String(RACE_LAPS[l - 1]); b.classList.toggle('on', l === L); });
+    el.querySelector('[data-m=hint]')!.innerHTML = `<b>${T(mode.desc)}</b>${racing ? `<span style="color:${DIFF_COLOR[sm.raceDifficulty]}">${T(DIFF_NAME[sm.raceDifficulty])}: ${T((sm.playMode === 'battle' ? BATTLE_HINT : DIFF_HINT)[sm.raceDifficulty])}</span>` : ''}`;
+  }
+  /** class badge + car name; the chip opens the garage */
+  private carChip() { const cls = carClassOf(settings().car); return `<i class="clsbadge" style="background:${CLASS_COLOR[cls]}">${cls}</i>${specById(settings().car).name}<span class="kanji">車庫</span>`; }
+
   // ---------------- map select ----------------
   private buildMaps() {
-    const el = this.add('maps', h(`<div style="background:var(--ink)">
-      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Select Location')}<span class="kanji">コース</span></div><div class="spacer"></div><span class="chip" data-m="car"></span></div>
+    const el = this.add('maps', h(`<div class="flat">
+      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Select Location')}${hanko('峠道')}</div><div class="spacer"></div><button class="chip carchip" data-m="car"></button></div>
       <div class="grid" data-m="grid"></div>
-      <div class="bottombar"><button class="btn ghost" data-m="garage">${T('Garage')}</button>
-        <button class="btn ghost modebtn" data-m="mode"><span class="eyebrow">${T('Mode')}</span><b data-m="modename"></b></button>
+      <div class="bottombar">
+        <button class="btn ghost modebtn" data-m="mode"><span class="kj" data-m="modekj" aria-hidden="true"></span><span class="mt"><b data-m="modename"></b><i data-m="modesub"></i></span></button>
         <button class="btn ghost sm" data-m="ghost">${T('Ghost')}</button>
-        <button class="btn ghost sm racebtn" data-m="diff"></button>
-        <button class="btn ghost sm racebtn" data-m="len"></button>
         <div class="chinfo" data-m="chinfo"></div>
         <div class="spacer"></div><button class="btn red" data-m="go">${T('Start Run')}</button></div>
-      <div class="modesheet" data-m="sheet"><div class="msbox">
-        <div class="eyebrow">${T('Game mode')} · モード</div>
-        <div class="modeseg">${MODES.map((m) => `<button data-mode="${m.id}"><span class="mi">${m.icon}</span><b>${T(m.name)}</b><span class="md">${T(m.desc)}</span></button>`).join('')}</div>
-      </div></div>
     </div>`));
-    const sheet = el.querySelector('[data-m=sheet]') as HTMLElement;
-    el.querySelector('[data-m=mode]')!.addEventListener('click', () => { this.api.ui('click'); sheet.classList.add('on'); });
-    sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.classList.remove('on'); });
-    el.querySelector('[data-m=diff]')!.addEventListener('click', () => { this.api.ui('click'); const d = DIFFICULTIES; updateSettings({ raceDifficulty: d[(d.indexOf(settings().raceDifficulty) + 1) % d.length] }); this.renderMaps(); });
-    el.querySelector('[data-m=len]')!.addEventListener('click', () => { this.api.ui('click'); updateSettings({ raceLength: settings().raceLength % 3 + 1 }); this.renderMaps(); });
-    el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.show(this.onlineMaps ? 'online' : 'menu'); });
-    el.querySelector('[data-m=garage]')!.addEventListener('click', () => { this.api.ui('click'); this.returnTo = 'maps'; this.show('garage'); });
-    el.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => {
-      this.api.ui('click'); updateSettings({ playMode: b.dataset.mode as any }); sheet.classList.remove('on');
-      // the race modes need a looped course
-      if (isRaceMode(settings().playMode) && !LAYOUTS[this.selectedMap]) this.selectedMap = MAPS.find((m) => LAYOUTS[m.id])!.id;
-      this.renderMaps();
-    }));
+    el.querySelector('[data-m=mode]')!.addEventListener('click', () => { this.api.ui('click'); this.show('modes'); });
+    el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.show(this.onlineMaps ? 'online' : 'modes'); });
+    el.querySelector('[data-m=car]')!.addEventListener('click', () => { this.api.ui('click'); this.returnTo = 'maps'; this.show('garage'); });
     el.querySelector('[data-m=ghost]')!.addEventListener('click', () => { this.api.ui('click'); updateSettings({ showGhost: !settings().showGhost }); this.renderMaps(); });
     el.querySelector('[data-m=go]')!.addEventListener('click', () => {
       if (!this.onlineMaps && isRaceMode(settings().playMode) && !LAYOUTS[this.selectedMap]) { this.api.ui('back'); return; }
@@ -307,18 +334,16 @@ export class Menus {
     const kind = sm.playMode === 'battle' ? 'battle' : 'race';
     const L = Math.max(1, Math.min(3, sm.raceLength));
     (el.querySelector('[data-m=go]') as HTMLElement).textContent = this.onlineMaps ? T('Start online run') : racing ? (kind === 'race' ? T('Start race') : T('Start battle')) : T('Start Run');
-    el.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === sm.playMode));
+    const mode = MODES.find((m) => m.id === sm.playMode) ?? MODES[0];
     (el.querySelector('[data-m=mode]') as HTMLElement).style.display = this.onlineMaps ? 'none' : '';
-    el.querySelector('[data-m=modename]')!.textContent = T(MODES.find((m) => m.id === sm.playMode)?.name ?? 'Free run');
-    if (this.onlineMaps) el.querySelector('[data-m=sheet]')!.classList.remove('on');
+    el.querySelector('[data-m=modekj]')!.textContent = mode.kanji;
+    el.querySelector('[data-m=modename]')!.textContent = T(mode.name);
+    // race modes: the chosen level and length under the mode name
+    el.querySelector('[data-m=modesub]')!.innerHTML = racing ? `<span style="color:${DIFF_COLOR[sm.raceDifficulty]}">${DIFF_KANJI[sm.raceDifficulty]} ${T(DIFF_NAME[sm.raceDifficulty])}</span> · ${kind === 'race' ? RACE_LAPS[L - 1] + ' ' + T(RACE_LAPS[L - 1] === 1 ? 'lap' : 'laps') : BATTLE_SECONDS[L - 1] + ' s'}` : T('Change mode');
     const gb = el.querySelector('[data-m=ghost]') as HTMLElement; gb.textContent = T('Ghost') + (sm.showGhost ? ' ✓' : ' ✗'); gb.style.display = this.onlineMaps || racing || sm.playMode === 'tandem' ? 'none' : '';
-    const db = el.querySelector('[data-m=diff]') as HTMLElement, lb = el.querySelector('[data-m=len]') as HTMLElement;
-    db.style.display = lb.style.display = racing ? '' : 'none';
     el.querySelector('.bottombar')!.classList.toggle('racing', racing);
-    db.innerHTML = `${T('Bots')}: <b style="color:${DIFF_COLOR[sm.raceDifficulty]}">${T(DIFF_NAME[sm.raceDifficulty])}</b>`;
-    lb.innerHTML = kind === 'race' ? `${T('Laps')}: <b>${RACE_LAPS[L - 1]}</b>` : `${T('Time')}: <b>${BATTLE_SECONDS[L - 1]} s</b>`;
     const cls = carClassOf(settings().car);
-    el.querySelector('[data-m=car]')!.innerHTML = `<i class="clsbadge" style="background:${CLASS_COLOR[cls]}">${cls}</i>${specById(settings().car).name}`;
+    el.querySelector('[data-m=car]')!.innerHTML = this.carChip();
     const selMap = MAPS.find((m) => m.id === this.selectedMap) ?? MAPS[0];
     const ch = challengeFor(selMap.id, cls);
     const ci = el.querySelector('[data-m=chinfo]') as HTMLElement;
@@ -328,7 +353,7 @@ export class Menus {
     if (racing && LAYOUTS[selMap.id]) {
       const w = prizeOf(selMap.id), first = !profile().race?.wins?.[`${kind}:${selMap.id}:${sm.raceDifficulty}`];
       ci.style.display = '';
-      ci.innerHTML = `<span>🏆 <b>¥ ${fmt(w)}</b></span>${first ? `<span class="fw">+¥ ${fmt(firstWinBonus(w))} ${T('first win')}</span>` : ''}`;
+      ci.innerHTML = `<span>${PRIZE} <b>¥ ${fmt(w)}</b></span>${first ? `<span class="fw">+¥ ${fmt(firstWinBonus(w))} ${T('first win')}</span>` : ''}`;
     }
     grid.innerHTML = '';
     for (const m of MAPS) {
@@ -338,15 +363,14 @@ export class Menus {
       const won = DIFFICULTIES.map((d) => (profile().race?.wins?.[`${kind}:${m.id}:${d}`] ?? 0) > 0);
       const card = h(`<button class="mapcard ${m.id === this.selectedMap ? 'sel' : ''} ${noRace ? 'norace' : ''}">
         <canvas width="300" height="400"></canvas><div class="shade"></div>
-        <div class="jp kanji">${m.jp}</div>
-        <div class="eyebrow">${T(m.time)}</div>
+        <div class="jprow"><span class="jp" aria-hidden="true">${m.jp.replace(/\s+/g, '')}</span><span class="eyebrow">${T(m.time)}</span></div>
         <div class="nm">${T(m.name)}</div>
         <div class="meta"><span class="chip">${T(m.length)}</span><span class="chip">${T(m.subtitle.split('·')[0].trim())}</span></div>
         ${(sm.playMode === 'challenge' && !this.onlineMaps) || racing ? '' : `<div class="best">${best ? T('BEST') + ' ' + fmt(best) : T('NO RECORD')}</div>`}
-        ${racing ? (noRace ? `<div class="best">${T('No race on this course')}</div>` : `<div class="rwins" title="${T('Wins')}">🏁 ${DIFFICULTIES.map((d, i) => `<i class="${won[i] ? 'got' : ''}" style="--c:${DIFF_COLOR[d]}">${T(DIFF_NAME[d])}</i>`).join('')}</div><div class="chinfo">🏆 <b>¥ ${fmt(prizeOf(m.id))}</b> · ${OPPONENTS} ${T('opponents')}</div>`)
+        ${racing ? (noRace ? `<div class="best">${T('No race on this course')}</div>` : `<div class="rwins" title="${T('Wins')}">${DIFFICULTIES.map((d, i) => `<i class="kanji ${won[i] ? 'got' : ''}" style="--c:${DIFF_COLOR[d]}">${DIFF_KANJI[d][0]}</i>`).join('')}<span>${won.filter(Boolean).length}/${won.length} ${T('wins')}</span></div><div class="chinfo rprize">${PRIZE} <b>¥ ${fmt(prizeOf(m.id))}</b> · ${OPPONENTS} ${T('opponents')}</div>`)
           : `<div class="mmedal">${md ? MEDAL_ICON[md] + ' ' + T(MEDAL_NAME[md]) : T('No medal')} · ${T('class')} ${cls}</div>`}
         ${sm.playMode === 'challenge' && !this.onlineMaps ? `<div class="chinfo">${challengeText(challengeFor(m.id, cls)!, cls, true)}</div>` : ''}
-        <div class="mstars">★ ${Object.values(profile().stars[m.id] ?? {}).reduce((a, b) => a + b, 0)} · ${T('missions')} ${(MAP_MISSIONS[m.id] ?? []).filter((x) => profile().missions[x.id]).length}/${(MAP_MISSIONS[m.id] ?? []).length}${LAYOUTS[m.id] ? '' : ' · ' + T('no AI tandem')}</div>
+        ${racing ? '' : `<div class="mstars">★ ${Object.values(profile().stars[m.id] ?? {}).reduce((a, b) => a + b, 0)} · ${T('missions')} ${(MAP_MISSIONS[m.id] ?? []).filter((x) => profile().missions[x.id]).length}/${(MAP_MISSIONS[m.id] ?? []).length}${LAYOUTS[m.id] ? '' : ' · ' + T('no AI tandem')}</div>`}
       </button>`);
       drawMapArt(card.querySelector('canvas')!, m.id);
       card.addEventListener('click', () => { if (noRace) { this.api.ui('back'); return; } this.api.ui('click'); this.selectedMap = m.id; this.renderMaps(); });
@@ -359,7 +383,7 @@ export class Menus {
   private buildCars() {
     const el = this.add('cars', h(`<div>
       <div class="vignette-l"></div><div class="vignette-b"></div>
-      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Car Select')}<span class="kanji">車両</span></div><div class="spacer"></div><span class="pager" data-m="pager"></span></div>
+      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Car Select')}${hanko('車両')}</div><div class="spacer"></div><span class="pager" data-m="pager"></span></div>
       <div class="carpanel">
         <div class="eng" data-m="eng"></div>
         <div class="nm" data-m="nm"></div>
@@ -420,7 +444,7 @@ export class Menus {
   private buildGarage() {
     const el = this.add('garage', h(`<div>
       <div class="vignette-b"></div>
-      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Garage')}<span class="kanji">ガレージ</span></div><div class="spacer"></div></div>
+      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Garage')}${hanko('車庫')}</div><div class="spacer"></div></div>
       <div class="carpanel" style="width:min(300px,30vw)"><div class="eng" data-m="eng"></div><div class="nm" data-m="nm"></div><div class="sub" data-m="sub"></div></div>
       <div class="garage-panel">
         <div class="tabs" style="padding:0 8px;border-bottom:1px solid var(--line)"><button data-t="paint">${T('Paint')}</button><button data-t="wheels">${T('Wheels')}</button><button data-t="tune">${T('Upgrades')}</button><button data-t="specs">${T('Specs')}</button></div>
@@ -537,7 +561,7 @@ export class Menus {
   // ---------------- settings ----------------
   private buildSettings() {
     const el = this.add('settings', h(`<div style="background:var(--ink)">
-      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Settings')}<span class="kanji">設定</span></div><div class="spacer"></div></div>
+      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Settings')}${hanko('設定')}</div><div class="spacer"></div></div>
       <div class="wrap"><div class="cats" data-m="cats"></div><div class="pane" data-m="pane"></div></div>
     </div>`));
     el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.show(this.returnTo === 'settings' ? 'menu' : this.returnTo); });
@@ -617,7 +641,7 @@ export class Menus {
           <p>S15: "Nissan Silvia Drift Tuned (S15)" by VuckyZ123 · R34: "Nissan Skyline R34 GT-R" by Lexyc16 · AE86: "Toyota Corolla AE86 Trueno" by Lexyc16 · FD3S: "Mazda RX-7 FD" by Lexyc16 · JZA80: "Toyota Supra MK4 (LowPoly)" by MikeFarrant · S13: "1992 Nissan Silvia S13" by lstance · 180SX: "Nissan 180SX Game Ready" by losson · FC3S: "Mazda RX-7 FC" by Lexyc16 · Z33: "Nissan 350Z" by Blueberry12. Licensed CC BY 4.0. Vehicle names are trademarks of their owners; no affiliation or endorsement (Nissan, Toyota, Mazda).</p>
           <h3 class="eyebrow">${T('Environment')}</h3><p>${(envCredits as any[]).map((c) => `${c.title} — ${c.author} (${c.license})`).join(' · ')}</p>
           <h3 class="eyebrow">${T('Audio')}</h3><p>${(audioCredits as any[]).map((c) => `${c.title} — ${c.author} (${c.license})`).join(' · ')}</p>
-          <h3 class="eyebrow">${T('Software')}</h3><p>three.js (MIT), postprocessing (Zlib), three-mesh-bvh (MIT), N8AO (CC0), Barlow Condensed / Noto Sans JP / JetBrains Mono (OFL). ${T('Engine sound is synthesised in real time.')}</p></div>`);
+          <h3 class="eyebrow">${T('Software')}</h3><p>three.js (MIT), postprocessing (Zlib), three-mesh-bvh (MIT), N8AO (CC0), Reggae One / M PLUS 1p / Yuji Boku (OFL). ${T('Engine sound is synthesised in real time.')}</p></div>`);
     }
     pane.innerHTML = rows.join('');
     pane.querySelectorAll<HTMLElement>('[data-toggle]').forEach((b) => b.addEventListener('click', () => this.apply({ [b.dataset.toggle!]: !(settings() as any)[b.dataset.toggle!] } as any)));
@@ -679,8 +703,9 @@ export class Menus {
     // two columns so the buttons are always on screen on a landscape phone (the old single column pushed
     // them below the bottom edge: "quit run doesn't go back to the menu")
     const el = this.add('results', h(`<div><div class="inner"><div class="card">
+      <div class="rstamp" data-m="stamp" aria-hidden="true"></div>
       <div class="rleft">
-        <div class="eyebrow">${T('Run complete')} · 結果</div><div class="newbest" data-m="nb"></div>
+        <div class="eyebrow">${T('Run complete')}</div><div class="newbest" data-m="nb"></div>
         <div class="big tnum" data-m="score">0</div>
         <div class="rewards" data-m="rewards"></div>
         <div class="rbtns"><button class="btn ghost" data-a="menu">${T('Main menu')}</button><button class="btn red" data-a="again">${T('Drive again')}</button></div>
@@ -702,7 +727,7 @@ export class Menus {
     const rc = rw?.race;
     if (rc) {
       const place = !rc.finished ? T('Did not finish') : rc.pos === 1 ? T('WINNER!') : T('Position {0} of {1}', rc.pos, rc.racers);
-      lines.push(`<span class="rw lvl">${rc.pos === 1 && rc.finished ? '🏆' : '🏁'} ${place} · ${T(rc.kind === 'race' ? 'Race' : 'Drift battle')} · ${T(DIFF_NAME[rc.difficulty])}</span>`);
+      lines.push(`<span class="rw lvl">${place} · ${T(rc.kind === 'race' ? 'Race' : 'Drift battle')} · ${DIFF_KANJI[rc.difficulty]} ${T(DIFF_NAME[rc.difficulty])}</span>`);
       if (rc.prize) lines.push(`<span class="rw money">${T('Prize')} +¥ ${fmt(rc.prize)}</span>`);
       else lines.push(`<span class="rw">${rc.finished ? T('No prize') : T('No prize - the race was not finished')}</span>`);
       if (rc.bonus) lines.push(`<span class="rw money">${T('First win bonus')} +¥ ${fmt(rc.bonus)}</span>`);
@@ -731,7 +756,12 @@ export class Menus {
     // race: the finishing order (time / gap for a race, points for a drift battle) above the run's numbers
     const board = rc ? `<div class="standings">${rc.standings.map((s) => `<div class="${s.player ? 'me' : ''}"><i>${s.pos}</i><b>${s.name.replace(/[<>&]/g, '')}</b><span class="car">${specById(s.car).name}</span><span class="tnum">${rc.kind === 'battle' ? fmt(s.score) : s.finish !== null ? fmtTime(s.finish) : s.player ? 'DNF' : (s.gapM >= 0 ? '+' : '−') + Math.abs(s.gapM) + ' m'}</span></div>`).join('')}</div>` : '';
     el.querySelector('[data-m=rows]')!.innerHTML = board + this.statRows(stats);
-    el.querySelector('.eyebrow')!.textContent = (rc ? T(rc.kind === 'race' ? 'Race complete' : 'Battle complete') : T('Run complete')) + ' · 結果';
+    el.querySelector('.eyebrow')!.textContent = rc ? T(rc.kind === 'race' ? 'Race complete' : 'Battle complete') : T('Run complete');
+    // the big seal: 勝 won, 完 finished, 敗 gave up / not classified, 新 a new personal best
+    const stamp = el.querySelector('[data-m=stamp]') as HTMLElement;
+    stamp.textContent = rc ? (!rc.finished ? '敗' : rc.pos === 1 ? '勝' : '完') : newBest ? '新' : '完';
+    stamp.className = 'rstamp' + (rc && !rc.finished ? ' lost' : '');
+    void stamp.offsetWidth; stamp.classList.add('go');
     (el.querySelector('[data-a=again]') as HTMLElement).textContent = rc ? T('Race again') : T('Drive again');
     (el.querySelector('[data-a=menu]') as HTMLElement).textContent = this.afterResults() === 'online' ? T('Back to room') : T('Main menu');
     this.show('results');
@@ -752,13 +782,31 @@ function hexToHsv(hex: string) {
   return { h: h / 6, s: mx ? d / mx : 0, v: mx };
 }
 /** game modes of the course select */
-const MODES: { id: Settings['playMode']; icon: string; name: string; desc: string }[] = [
-  { id: 'free', icon: '∞', name: 'Free run', desc: 'Drift as long as you like, no clock' },
-  { id: 'challenge', icon: '★', name: 'Medal challenge', desc: 'Bronze, silver and gold targets for your class' },
-  { id: 'tandem', icon: '⇄', name: 'Tandem vs AI', desc: 'Chase the AI leader door to door' },
-  { id: 'race', icon: '⚑', name: 'Race', desc: 'Three opponents, first across the line wins' },
-  { id: 'battle', icon: '煙', name: 'Drift battle', desc: 'Three opponents, the most drift points wins' },
+const MODES: { id: Settings['playMode']; kanji: string; kana: string; name: string; desc: string }[] = [
+  { id: 'free', kanji: '自由', kana: 'フリーラン', name: 'Free run', desc: 'Drift as long as you like, no clock' },
+  { id: 'challenge', kanji: '挑戦', kana: 'メダル', name: 'Medal challenge', desc: 'Bronze, silver and gold targets for your class' },
+  { id: 'tandem', kanji: '追走', kana: 'ツインドリ', name: 'Tandem vs AI', desc: 'Chase the AI leader door to door' },
+  { id: 'race', kanji: '競走', kana: 'レース', name: 'Race', desc: 'Three opponents, first across the line wins' },
+  { id: 'battle', kanji: '対決', kana: 'ドリフトバトル', name: 'Drift battle', desc: 'Three opponents, the most drift points wins' },
 ];
+/** what the opponents of a level are like (shown under the level buttons) */
+const DIFF_HINT: Record<Difficulty, string> = {
+  easy: 'careful drivers, they wait for you',
+  medium: 'good drivers in cars like yours',
+  hard: 'racing line, late braking, slightly stronger cars',
+  oni: 'the fastest drivers in clearly stronger cars - no mistakes allowed',
+};
+/** the same for the drift battle: what the opponents' drifting is like */
+const BATTLE_HINT: Record<Difficulty, string> = {
+  easy: 'short drifts, small combos',
+  medium: 'steady drifts at medal pace',
+  hard: 'long linked combos, rarely touch a wall',
+  oni: 'link the whole course at x8 - scores of the best players',
+};
+/** red seal with a kanji word, stacked like a name seal */
+const hanko = (kanji: string) => `<span class="hanko" aria-hidden="true">${kanji}</span>`;
+/** small gold seal in front of prize money (賞 = prize) */
+const PRIZE = '<i class="sho kanji" aria-hidden="true">賞</i>';
 /** lap length of a looped course in km (from its layout) */
 const _km: Record<string, number> = {};
 function mapKm(id: string) {

@@ -23,7 +23,13 @@ const { chromium } = require('playwright');
   for (const k of ['controls', 'camera', 'graphics', 'audio', 'gameplay', 'dev', 'credits']) { await tap(`#settings .cats button[data-k=${k}]`); await shot('set-' + k); }
   await tap('#settings .back');
   await tap('#menu nav button.primary', 800);
-  for (const m of ['challenge', 'tandem', 'race', 'battle', 'free']) { await tap('#maps [data-m=mode]'); if (m === 'race') await shot('maps-modes'); await tap(`#maps [data-mode=${m}]`); await shot('maps-' + m); }
+  for (const m of ['challenge', 'tandem', 'race', 'battle', 'free']) {
+    await tap(`#modes [data-mode=${m}]`);
+    if (m === 'race' || m === 'battle') for (const d of ['easy', 'medium', 'oni', 'hard']) await tap(`#modes [data-d=${d}]`, 150);
+    await shot('modes-' + m);
+    await tap('#modes [data-m=next]', 500); await shot('maps-' + m);
+    if (m !== 'free') await tap('#maps [data-m=mode]', 500);
+  }
   await tap('#maps [data-m=go]', 500);
   await p.waitForFunction(() => document.querySelector('#hud')?.classList.contains('active') || document.querySelector('.tutorial'), null, { timeout: 90000 }).catch(() => {});
   await p.waitForTimeout(4000); await shot('run');

@@ -48,7 +48,7 @@ export class Studio {
       const s = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, 7), stripMat); s.position.set(x, 5.2, 0); this.scene.add(s); this.strips.push(s);
     }
     // red accent wall strips in the background
-    const red = new THREE.MeshBasicMaterial({ color: 0xff2238 });
+    const red = new THREE.MeshBasicMaterial({ color: 0xf0392b });
     for (let i = 0; i < 9; i++) {
       const s = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.6, 0.05), red); s.position.set(-8 + i * 2, 1.3, -10); this.scene.add(s);
     }

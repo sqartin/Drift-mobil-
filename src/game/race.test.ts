@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { LapTracker, RaceSession, BotDriftJudge, BOT_SKILL, DIFFICULTIES, botSpec, winPrize, placePrize, firstWinBonus, RaceResult } from './race';
+import { LapTracker, RaceSession, BotDriftJudge, BOT_SKILL, DIFFICULTIES, botSpec, racingLine, lineCurvature, winPrize, placePrize, firstWinBonus, RaceResult } from './race';
 import { perfIndex } from './challenge';
 import { CAR_SPECS, specById } from '../sim/specs';
 import { profile, dev, finishRun, raceWins, RunResult } from './profile';
@@ -87,8 +87,8 @@ describe('race session', () => {
 
 describe('prizes', () => {
   it('grow with difficulty, distance and position; giving up pays nothing', () => {
-    const e = winPrize('race', 'easy', 2.4, 0), m = winPrize('race', 'medium', 2.4, 0), h = winPrize('race', 'hard', 2.4, 0);
-    expect(m).toBeGreaterThan(e); expect(h).toBeGreaterThan(m);
+    const e = winPrize('race', 'easy', 2.4, 0), m = winPrize('race', 'medium', 2.4, 0), h = winPrize('race', 'hard', 2.4, 0), o = winPrize('race', 'oni', 2.4, 0);
+    expect(m).toBeGreaterThan(e); expect(h).toBeGreaterThan(m); expect(o).toBeGreaterThan(h);
     expect(winPrize('race', 'easy', 7.2, 0)).toBeGreaterThan(e);
     expect(winPrize('battle', 'hard', 0, 120)).toBeGreaterThan(winPrize('battle', 'hard', 0, 60));
     const p = [1, 2, 3, 4].map((pos) => placePrize(h, pos, true));
@@ -110,37 +110,81 @@ describe('bots', () => {
       expect(c.torqueCurve[0].nm).toBe(specById(c.id).torqueCurve[0].nm); // the stock spec is not touched
     }
   });
-  it('skill levels are ordered', () => {
+  it('a bot car can be given more tyre grip without touching the stock car', () => {
+    const c = CAR_SPECS[0], s = botSpec(c, perfIndex(c), 1.1);
+    expect(s.gripRear).toBeCloseTo(c.gripRear * 1.1, 6); expect(s.gripFront).toBeCloseTo(c.gripFront * 1.1, 6);
+    expect(specById(c.id).gripRear).toBe(c.gripRear);
+  });
+  it('there are four levels and every one is at least as strong as the one before', () => {
+    expect(DIFFICULTIES).toEqual(['easy', 'medium', 'hard', 'oni']);
     for (let i = 1; i < DIFFICULTIES.length; i++) {
       const a = BOT_SKILL[DIFFICULTIES[i - 1]], b = BOT_SKILL[DIFFICULTIES[i]];
-      for (const k of ['pace', 'gas', 'power', 'driftPace', 'angle', 'hold', 'link'] as const) expect(b[k], k).toBeGreaterThanOrEqual(a[k]);
-      expect(b.catchUp).toBeLessThan(a.catchUp);
+      for (const k of ['pace', 'gas', 'power', 'line', 'brake', 'grip', 'chase', 'driftPace', 'angle', 'hold', 'link', 'keep'] as const) expect(b[k], k).toBeGreaterThanOrEqual(a[k]);
+      // the better the driver, the less he waits for the player
+      expect(b.ease, 'ease').toBeLessThanOrEqual(a.ease); expect(b.catchUp, 'catchUp').toBeLessThanOrEqual(a.catchUp);
+      expect(b.pace).toBeGreaterThan(a.pace);
     }
+    // Easy and Medium drive the player's class of car; Hard and Oni are stronger on purpose
+    expect(BOT_SKILL.easy.power).toBeLessThanOrEqual(1); expect(BOT_SKILL.medium.power).toBe(1);
+    expect(BOT_SKILL.hard.power).toBeGreaterThan(1); expect(BOT_SKILL.oni.power).toBeGreaterThan(BOT_SKILL.hard.power);
+    expect(BOT_SKILL.oni.ease).toBe(0);
   });
-  it('drift judge: better drivers score more on the same lap, a crash loses the combo', () => {
+  it('racing line: stays on the road, cuts the corners and bends less than the centre line', () => {
+    // a square with rounded corners, about 2 m between the points: four 90-degree corners of 30 m radius
+    // joined by 80 m straights
+    const pts: { x: number; z: number }[] = [];
+    const R = 30, C = 40;
+    for (let k = 0; k < 4; k++) {
+      const cx = C * [1, -1, -1, 1][k], cz = C * [1, 1, -1, -1][k], a0 = k * Math.PI / 2;
+      for (let a = 0; a < Math.PI / 2 - 1e-6; a += 2 / R) pts.push({ x: cx + R * Math.cos(a0 + a), z: cz + R * Math.sin(a0 + a) });
+      // the straight to the next corner
+      const ex = cx + R * Math.cos(a0 + Math.PI / 2), ez = cz + R * Math.sin(a0 + Math.PI / 2), dx = -Math.sin(a0 + Math.PI / 2), dz = Math.cos(a0 + Math.PI / 2);
+      for (let d = 0; d < 2 * C - 1e-6; d += 2) pts.push({ x: ex + dx * d, z: ez + dz * d });
+    }
+    for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeLessThan(2.6); }
+    const room = 4.5;
+    const centre = lineCurvature(pts, new Float32Array(pts.length));
+    const { off, curv } = racingLine(pts, room);
+    let maxOff = 0, maxC = 0, maxLine = 0, inside = 0, outside = 0;
+    for (let i = 0; i < pts.length; i++) { maxOff = Math.max(maxOff, Math.abs(off[i])); maxC = Math.max(maxC, centre[i]); maxLine = Math.max(maxLine, curv[i]); if (off[i] > 1) inside++; if (off[i] < -1) outside++; }
+    expect(maxOff).toBeLessThanOrEqual(room + 1e-3);
+    expect(maxOff).toBeGreaterThan(room * 0.8);          // uses the width of the road
+    expect(inside).toBeGreaterThan(0); expect(outside).toBeGreaterThan(0); // out - in - out
+    expect(maxC).toBeGreaterThan(1 / 34);                 // the centre line bends with the 30 m corners
+    expect(maxLine).toBeLessThan(maxC * 0.9);             // the line opens the corner up: more speed
+    // the curvature the bots brake for is the curvature of the line they drive
+    const again = lineCurvature(pts, off);
+    for (let i = 0; i < pts.length; i += 7) expect(again[i]).toBeCloseTo(curv[i], 5);
+  });
+  it('drift judge: better drivers score more on the same lap, a wall touch costs the weaker driver more', () => {
     // 90 s lap: 6 s corners (radius 30 m, 60 km/h) and 3 s straights
     const lap = (j: BotDriftJudge, crashAt = -1) => {
       for (let t = 0; t < 90; t += 1 / 60) { const corner = t % 9 < 6; j.update(1 / 60, corner ? 60 : 85, corner ? 30 : 1e6, Math.abs(t - crashAt) < 0.01); }
       j.finalize(); return j.total;
     };
     const rnd = () => 0.5;
-    const [e, m, h] = DIFFICULTIES.map((d) => lap(new BotDriftJudge(BOT_SKILL[d], rnd)));
-    expect(e).toBeGreaterThan(1200); expect(m).toBeGreaterThan(e * 1.5); expect(h).toBeGreaterThan(m * 1.3);
-    expect(h).toBeLessThan(40000);
-    const j = new BotDriftJudge(BOT_SKILL.hard, rnd);
-    for (let t = 0; t < 4; t += 1 / 60) j.update(1 / 60, 60, 30, false);
-    const before = j.combo;
-    expect(before).toBeGreaterThan(0);
-    // a wall touch ends the combo and costs half of it
-    j.update(1 / 60, 60, 30, true);
-    expect(j.combo).toBe(0);
-    expect(j.score).toBeGreaterThan(before * 0.4); expect(j.score).toBeLessThan(before * 0.6);
+    const [e, m, h, o] = DIFFICULTIES.map((d) => lap(new BotDriftJudge(BOT_SKILL[d], rnd)));
+    expect(e).toBeGreaterThan(1200); expect(m).toBeGreaterThan(e * 1.5); expect(h).toBeGreaterThan(m * 1.3); expect(o).toBeGreaterThan(h * 1.15);
+    // a clean Oni run is in the range of a very good player (the combo is capped at x8 like the player's)
+    expect(o).toBeGreaterThan(60000); expect(o).toBeLessThan(140000);
+    expect(lap(new BotDriftJudge(BOT_SKILL.oni, rnd), 40)).toBeLessThan(o);
+    // a wall touch takes a share of the running combo; the multiplier never passes the cap
+    const share = (d: (typeof DIFFICULTIES)[number]) => {
+      const j = new BotDriftJudge(BOT_SKILL[d], rnd);
+      for (let t = 0; t < 4; t += 1 / 60) j.update(1 / 60, 60, 30, false);
+      const before = j.combo; expect(before).toBeGreaterThan(0);
+      j.update(1 / 60, 60, 30, true);
+      expect(j.combo).toBeLessThan(before); expect(j.total).toBe(0);
+      return j.combo / before;
+    };
+    expect(share('easy')).toBeLessThan(share('hard')); expect(share('hard')).toBeLessThan(share('oni'));
+    const long = new BotDriftJudge(BOT_SKILL.oni, () => 1);
+    for (let t = 0; t < 60; t += 1 / 60) { long.update(1 / 60, 60, 30, false); expect(long.mult).toBeLessThanOrEqual(BotDriftJudge.MAX_MULT); }
     // out of the corner the combo is banked after the link + grace time
     const k = new BotDriftJudge(BOT_SKILL.easy, rnd);
     for (let t = 0; t < 1; t += 1 / 60) k.update(1 / 60, 60, 30, false);
-    const c = k.combo;
-    for (let t = 0; t < 1.4; t += 1 / 60) k.update(1 / 60, 80, 1e6, false);
-    expect(k.total).toBe(c); expect(k.combo).toBe(0);
+    for (let t = 0; t < BOT_SKILL.easy.link + 1.4; t += 1 / 60) k.update(1 / 60, 80, 1e6, false);
+    expect(k.total).toBeGreaterThan(0); expect(k.combo).toBe(0);
   });
 });
 
@@ -163,6 +207,10 @@ describe('race rewards', () => {
     // another level has its own first win
     expect(finishRun(run({ difficulty: 'hard' })).race!.bonus).toBeGreaterThan(0);
     expect(raceWins(profile(), '', 'hard')).toBe(1);
+    // Oni is its own level with its own achievement
+    const oni = finishRun(run({ difficulty: 'oni' }));
+    expect(oni.race!.bonus).toBeGreaterThan(0); expect(oni.achievements).toContain('Oni slayer');
+    expect(raceWins(profile(), '', 'oni')).toBe(1);
   });
   it('places pay less, a race that was given up pays nothing and is no win', () => {
     const win = winPrize('battle', 'easy', 0, 90);

@@ -220,5 +220,6 @@ export const TR_GAME: Record<string, string> = {
   'Checkered flag': 'Damalı bayrak', 'Win a race against the bots': 'Botlara karşı bir yarış kazan',
   'Drift king': 'Drift kralı', 'Win a drift battle': 'Bir drift yarışı kazan',
   'No mercy': 'Acımak yok', 'Win on Hard difficulty': 'Zor seviyede kazan',
+  'Oni slayer': 'Oni avcısı', 'Win on Oni difficulty': 'Oni seviyesinde kazan',
   'Bot hunter': 'Bot avcısı', '10 wins against the bots': 'Botlara karşı 10 galibiyet',
 };

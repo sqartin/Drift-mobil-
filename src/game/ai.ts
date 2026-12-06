@@ -30,6 +30,10 @@ export interface AiOpts {
   gas?: number;
   /** real headlights (default: only on the tiers that can afford them) */
   lights?: boolean;
+  /** 'race': the driver's racing line, metres left (+) of the road centre at every path point */
+  line?: Float32Array | null;
+  /** 'race' / 'drift': braking the driver plans with (m/s2) */
+  brake?: number;
 }
 
 
@@ -42,6 +46,8 @@ export class AiLeader {
   private hbT = 0;
   private stuck = 0;
   private avoid = 0;
+  private powerK = 1;
+  private baseNm: number[] | null = null;
   readonly style: 'lead' | 'race' | 'drift';
   readonly spec: CarSpec;
   pace: number;
@@ -53,6 +59,10 @@ export class AiLeader {
   band = 1;
   private driftTurn: number;
   private lights: boolean | undefined;
+  private line: Float32Array | null;
+  private brakeAcc: number;
+  /** frames spent scraping a wall / rail (calibration) */
+  wallFrames = 0;
   /** driver name on the leaderboard */
   name = 'AI';
   /** times the car was put back on the road */
@@ -66,6 +76,7 @@ export class AiLeader {
     this.style = opts.style ?? 'lead';
     this.spec = opts.spec ?? specById(carId);
     this.pace = opts.pace ?? 1; this.lane = opts.lane ?? 0; this.driftTurn = opts.driftTurn ?? 0.55; this.lights = opts.lights; this.gas = opts.gas ?? 1;
+    this.line = opts.line ?? null; this.brakeAcc = opts.brake ?? 6.2;
     this.view = new CarView(this.spec);
   }
 
@@ -128,7 +139,7 @@ export class AiLeader {
     const ti = (this.pi + la) % n;
     _t.copy(path[ti]);
     const room = Math.max(0, this.track.roadHalfWidth - 1.5);
-    const lat = Math.max(-room, Math.min(room, this.lane + this.avoid));
+    const lat = Math.max(-room, Math.min(room, this.lane + this.avoid + (this.line ? this.line[ti] : 0)));
     if (lat) { const u = path[(ti + 1) % n], dx = u.x - _t.x, dz = u.z - _t.z, L = Math.hypot(dx, dz) || 1; _t.x += dz / L * lat; _t.z -= dx / L * lat; }
     _l.subVectors(_t, v.position).applyQuaternion(_q.copy(v.quaternion).invert());
     const steerReq = Math.max(-1, Math.min(1, Math.atan2(_l.x, _l.z) * 2.2));
@@ -147,7 +158,7 @@ export class AiLeader {
     } else {
       // racing: the corner speed of every point ahead (its own pace) and the braking distance to it on this
       // surface - the car arrives at the corner at its speed instead of a little over it
-      const f = this.pace * this.band, ab = 2 * 6.2 * Math.min(1, this.track.roadGrip);
+      const f = this.pace * this.band, ab = 2 * this.brakeAcc * Math.min(1, this.track.roadGrip);
       for (let k = 0; k < 46; k += 2) { const vs = this.allowedSpeed((this.pi + k) % n, 0) * f; vmax = Math.min(vmax, Math.sqrt(vs * vs + ab * k * 2)); }
       vmax = Math.min(vmax, limit);
       tc.throttle = Math.max(0, Math.min(this.gas, (vmax - spd) * 0.9 + 0.15));
@@ -168,6 +179,7 @@ export class AiLeader {
     tc.steer = this.hbT > 0 ? Math.sign(turn) * 0.8 : steerReq * (v.driftLatch > 0 ? this.driftSteer : 1);
     const out = this.input.update(dt, v.rearSlip, v.speed, v.spec.maxSteer * Math.PI / 180, v.frontTravel, v.slipRate);
     Object.assign(this.inp, out);
+    if (v.wallContact) this.wallFrames++;
     // recovery: off the road or stuck -> back on the line ahead of where it was
     if (off > this.track.roadHalfWidth + 3 || v.upsideDown) this.stuck += dt * 2;
     else if (spd < 1.5 && tc.throttle > 0 && limit === Infinity) this.stuck += dt; // (not while queueing behind a car) else this.stuck = Math.max(0, this.stuck - dt);
@@ -177,6 +189,14 @@ export class AiLeader {
       if (others) for (; a < 29; a += 5) { const t = path[(this.pi + a) % n]; if (!others.some((o) => o !== v && (o.position.x - t.x) ** 2 + (o.position.z - t.z) ** 2 < 49)) break; }
       this.placeAt(this.pi, a); this.recoveries++;
     }
+  }
+
+  /** engine power relative to the car's own tune (the race's catch-up boost); cheap: only rewrites the curve on a change */
+  setPower(k: number) {
+    if (Math.abs(k - this.powerK) < 0.01) return;
+    if (!this.baseNm) this.baseNm = this.spec.torqueCurve.map((p) => p.nm);
+    this.powerK = k;
+    this.spec.torqueCurve.forEach((p, i) => { p.nm = this.baseNm![i] * k; });
   }
 
   step(dt: number) { this.prevPos.copy(this.vehicle.position); this.prevQuat.copy(this.vehicle.quaternion); this.vehicle.step(dt, this.inp, this.track); }

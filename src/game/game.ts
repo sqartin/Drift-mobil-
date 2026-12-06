@@ -3,7 +3,7 @@ import { GhostRecorder, GhostCar, loadGhost } from './ghost';
 import { AiLeader } from './ai';
 import { profile, tunedSpec, recordStars, RunResult } from './profile';
 import { Challenge, CarClass, challengeFor, classOf, perfIndex, medalFor, fmtTime } from './challenge';
-import { RaceSession, RaceResult, RaceKind, Difficulty, BOT_SKILL, BOT_SPREAD, BOT_NAMES, BOT_PAINTS, OPPONENTS, RACE_LAPS, BATTLE_SECONDS, LOOSE_PACE, BotDriftJudge, botSpec, isRaceMode } from './race';
+import { RaceSession, RaceResult, RaceKind, Difficulty, BOT_SKILL, BOT_SPREAD, BOT_NAMES, BOT_PAINTS, OPPONENTS, RACE_LAPS, BATTLE_SECONDS, LOOSE_PACE, BotDriftJudge, botSpec, isRaceMode, racingLine, lineCurvature, BOT_TUNE } from './race';
 import type { ConeHitter } from '../world/cones';
 import { NetSession, CarSnapshot, PlayerInfo } from '../net/session';
 import { RemoteCar } from '../net/remoteCar';
@@ -270,18 +270,24 @@ export class Game {
     // the cars nearest to the player's performance (not the same model), then a random pick of them
     const pool = CAR_SPECS.filter((c) => c.id !== carId).sort((a, b) => Math.abs(perfIndex(a) - pi) - Math.abs(perfIndex(b) - pi)).slice(0, 5);
     const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5), paints = BOT_PAINTS.slice().sort(() => Math.random() - 0.5);
-    const lanes = [-1.9, 1.9, 0];
     const battle = this.mode === 'battle';
     const loose = track.roadGrip < 0.9 ? LOOSE_PACE : 1;
+    // race: the drivers cut the corners on a racing line (as much of it as their level uses) and their corner
+    // speeds follow the bends of that line, not of the road centre
+    const lineOff = battle || sk.line <= 0 ? null : racingLine(path, Math.max(0, track.roadHalfWidth - BOT_TUNE.margin)).off.map((o) => o * sk.line);
+    const botCurv = lineOff ? lineCurvature(path, lineOff) : this.curv!;
+    const botSpeed = (i: number, dist: number) => { const vSafe = Math.sqrt(CORNER_ACC * track.roadGrip / Math.max(1e-4, botCurv[i])) + 1; return Math.sqrt(vSafe * vSafe + 2 * 6.5 * dist); };
+    const spread = lineOff ? 1 - 0.65 * sk.line : 1;
+    const lanes = [-1.9 * spread, 1.9 * spread, 0];
     // every extra car model costs ~15 shader programs, its textures and its geometry: the lite graphics tiers
     // put the opponents in two models (different paint), the others give each its own
     const models = preset(settings().quality).worldDetail === 0 ? 2 : OPPONENTS, picked: typeof pool = [];
     for (let i = 0; i < OPPONENTS; i++) {
       const base = i < models ? pool.splice(Math.floor(Math.random() * pool.length), 1)[0] ?? CAR_SPECS[i] : picked[i % models];
       picked.push(base);
-      const bot = new AiLeader(base.id, paints[i], track, this.allowedSpeed, {
-        style: battle ? 'drift' : 'race', spec: botSpec(base, pi * sk.power * BOT_SPREAD[i]), pace: (battle ? sk.driftPace : sk.pace) * BOT_SPREAD[i] * loose, gas: sk.gas,
-        lane: lanes[i], driftTurn: sk.driftTurn, lights: false,
+      const bot = new AiLeader(base.id, paints[i], track, battle ? this.allowedSpeed : botSpeed, {
+        style: battle ? 'drift' : 'race', spec: botSpec(base, pi * sk.power * BOT_SPREAD[i], sk.grip), pace: (battle ? sk.driftPace : sk.pace) * BOT_SPREAD[i] * loose, gas: sk.gas,
+        lane: lanes[i], driftTurn: sk.driftTurn, lights: false, line: lineOff, brake: sk.brake,
       });
       bot.name = names[i];
       await bot.load();
@@ -682,8 +688,9 @@ export class Game {
       if (R.kind === 'race') {
         // metres ahead (+) / behind (-) of the player: ease off when far ahead, push when far behind
         const gap = (R.racers[i + 1].tracker.prog - me) * this.pathStep;
-        const k = Math.max(0, Math.min(1, (Math.abs(gap) - 30) / 150)) * sk.catchUp;
-        b.band = gap > 0 ? 1 - 0.14 * k : 1 + 0.07 * k;
+        const k = Math.max(0, Math.min(1, (Math.abs(gap) - 30) / 150));
+        b.band = gap > 0 ? 1 - 0.14 * k * sk.ease : 1 + 0.07 * k * sk.catchUp;
+        b.setPower(gap < 0 ? 1 + sk.chase * k : 1);
         if (R.racers[i + 1].finish !== null) b.band = 0.6; // cool-down lap
       }
       b.drive(dt, 0, this.traffic);

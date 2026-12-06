@@ -610,3 +610,53 @@ high and too big, they cover the glass and I can't see ahead; make the windscree
   Turkish, phone size). e2e, production flow, translation check, black-screen check without errors; leak check
   in race mode ends at the same texture / geometry counts as free roam.
 - Not measured on a phone: frame rate with four cars (only draw calls / triangles and CPU time here).
+
+## v1.27 — harder bots (new Oni level), a full-screen game mode page, Japanese look
+Player report: "even Hard is far too easy in the race mode, the game mode picker is tiny, and the logo / UI /
+lettering have no Japanese feel at all".
+
+- **Bots, race**. What the old Hard level did wrong: it drove the middle of its lane, braked early (6.5 m/s²) and
+  waited for the player. Now every level drives a **racing line** (`racingLine()` in `race.ts`: the line of
+  least bending inside the road, found by relaxing every third path point towards the spot that straightens its
+  four neighbours, 2.3 m kept to the edge; the corner speeds are planned on the curvature of that line), brakes
+  later (6.2 / 7.2 / 8.6 / 9.6 m/s²) and the rubber band was split in two: `ease` (lifting when ahead: 1 / 0.6 /
+  0.2 / 0) and `catchUp` (pushing when behind).
+  - Finding: on these roads **driving alone cannot make a bot much faster**. With the same car the lap saturates
+    (Kuroyama 82-88 s whatever pace, line or braking is asked for), because the cornering model the bots plan with
+    (1.15 g) is already near the tyres. A "lift when running wide" reflex made them 3 s slower and was taken out.
+  - So the two top levels get **stronger cars, stated in the menu**: Hard +10 % performance index and +3 % tyre
+    grip, the new **Oni (鬼) level** +26 % and +12 %, plus up to 7 / 12 % more power while they are far behind
+    (`AiLeader.setPower`). Easy and Medium still drive the player's class. The player's car physics are untouched.
+  - Lap alone, no rubber band, S13 (old Hard in brackets), Easy / Medium / Hard / Oni: Kuroyama 100 / 87 / 82 / 76-86 s
+    (90-97), Usui 97-108 / 87 / 81-88 / 77 (90), Hakuro 67 / 57 / 56 / 51-56 (61), Akagi 120 / 100 / 88-95 / 85
+    (105), Canyon 125 / 107 / 101 / 92 (109), circuit 45 / 39 / 36.5 / 35 (42). In short: the new Easy is the old
+    Medium, the new Medium is the old Hard, Hard is 8-15 % faster than before and Oni 15-20 %.
+- **Bots, drift battle**. The player's combo is worth `points x multiplier` (up to x8), so a good player makes
+  70-100k in 90 s - the old bots (3k / 8k / 15k) were no opponents. The judge now uses the same x8 cap, longer
+  combos and linking per level, and a wall touch costs a share of the combo instead of all of it (`keep` 0.5 /
+  0.65 / 0.8 / 0.94: a path follower scrapes walls a human would not). 90 s on asphalt: about 4-8k / 9-27k /
+  19-63k (mostly 30-48k) / 71-105k, on gravel Oni 53-69k. It is still a model of a drifter, not a physical slide.
+- Prize x3.4 on Oni, a fourth win badge on the course cards, one new achievement (Oni slayer).
+- **Game mode page** (was: one button in the course bar that opened a small sheet). "Play" now opens a full screen
+  with the five modes as tall banners (nobori) - a big brush kanji, the katakana beside it, the name below - the
+  opponents' level and the laps / time as 48 px buttons, one line that says what the mode and the level are, and
+  "Choose course". The course screen shows the chosen mode as a button that leads back.
+- **Japanese look**:
+  - Type: **Reggae One** (display, drawn with a Japanese hand, Latin with all Turkish letters), **Yuji Boku**
+    (brush) for the big kanji, **M PLUS 1p** for sentences and figures. All three are OFL; `tools/make-fonts.py`
+    cuts the Japanese files down to the characters the game really shows (about 265 glyphs, 215 KB for all eight
+    files) - a kanji added later without running the tool fails `fonts.test.ts`.
+  - Colours: ink black, unbleached paper white, vermilion; no more slanted buttons - a flat tag with a keyline.
+  - Red name seals (hanko) with the screen's kanji beside every title, a wave pattern (seigaiha) on the flat
+    screens, kanji beside the main menu entries, course names in brush kanji on the cards, the levels as 初級 /
+    中級 / 上級 / 鬼, 位 after the race position, a stamp on the result (勝 won, 完 finished, 敗 lost, 新 record),
+    発進 at the start.
+  - Tried and dropped: the countdown as brush numerals only (一 二 三 are plain strokes - over the cars they read
+    as smears, not numbers). It is now the digit with its kanji in a small seal.
+  - **Logo**: a vermilion sun cut by wind streaks, the brush kanji 風 (kaze = wind), KAZE / DRIFT / ドリフト; the
+    app icon is the sun with 風. `tools/make-logo.py` turns the letters into outlines, so the SVGs need no font.
+- Checked on 915x412, 780x360 and 667x375 in Turkish and English (banner names, course cards and garage tabs
+  overflowed on the small ones at first). Tests: 76 unit tests (racing line, four levels, judge, fonts).
+- Not done / not measured: frame rate on a real phone; the bots still cannot drift for real. Found on the way and
+  left alone (it is the player's car): the turbo upgrade raises the boost limit, but the boost multiplier is
+  capped at 1, so the part only spools faster and adds no peak torque.

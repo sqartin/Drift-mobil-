@@ -20,6 +20,9 @@ if (q.get('mode')) game.mode = q.get('mode') as any;
 if (q.get('diff')) game.raceDifficulty = q.get('diff') as any;
 if (q.get('len')) game.raceLength = +q.get('len')!;
 (window as any).raceMod = await import('../src/game/race');
+// ?skill={"pace":1.1}: override fields of the chosen bot level, ?margin=2.5: racing line edge margin (calibration)
+if (q.get('skill')) Object.assign((window as any).raceMod.BOT_SKILL[game.raceDifficulty], JSON.parse(q.get('skill')!));
+if (q.get('margin')) (window as any).raceMod.BOT_TUNE.margin = +q.get('margin')!;
 const info = document.getElementById('info')!;
 (window as any).game = game;
 const t0 = performance.now();

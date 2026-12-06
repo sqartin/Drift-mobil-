@@ -53,7 +53,7 @@ export interface Settings {
   showGhost: boolean;
   playMode: 'free' | 'tandem' | 'challenge' | 'race' | 'battle';
   /** races against bots: opponents' level and length (1..3 = laps / battle minutes step) */
-  raceDifficulty: 'easy' | 'medium' | 'hard';
+  raceDifficulty: 'easy' | 'medium' | 'hard' | 'oni';
   raceLength: number;
   controlLayout: Record<string, { x: number; y: number; s: number }>;
   paints: Record<string, string>;      // carId -> hex
