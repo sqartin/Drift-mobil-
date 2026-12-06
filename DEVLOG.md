@@ -766,3 +766,30 @@ button sometimes put the car on the road facing the wrong way.
   akagi and canyon: 18 returns to the road, 0 false shortcut calls (one shortcut call in an earlier run was the
   autopilot getting onto the next leg of a hairpin). Race (akagi) and drift battle (canyon) flows end with 0
   errors; 88 unit tests pass.
+
+## v1.30 — the road sits on the ground; a slope back up from the roadside
+
+Reported: after leaving the road, driving back onto it put the car under the road; the gravel stages should
+have the road closer to the ground.
+
+- **Why.** The terrain is a grid of 10-20 m flat triangles. To keep grass from showing through the road, every
+  terrain vertex near the road was put under the *lowest* road point within 30-50 m. On a climbing road that is
+  metres lower: the road edge stood above the ground beside it by 1.6 m (median) and up to 3.9 m on akagi,
+  2.2 m / 4.4 m on touge. The wheels look for the ground from about 0.4 m above it, so a car coming back met a
+  wall it could not climb and went in under the road (the road is a surface with no sides).
+- **Terrain fitted to the road** (`fitRoad`, terrain.ts): every point of the road surface (each station and the
+  half-way point, every metre across, shoulders included) is tested against the terrain triangle under it -
+  exactly as drawn and collided - and only a triangle that reaches above the road has its corners lowered, until
+  none does. Road edge above the ground beside it: akagi median 1.61 m -> 0.18 m (max 3.83 -> 0.94), canyon
+  0.89 -> 0.21 m, touge 2.16 -> 0.17 m. Grass through the road: 0 of 33,000+ test points on all six course maps
+  at low and ultra (tools/roadpoke.cjs, which now also checks the new roadside slope).
+- **Roadside slope** (`buildRoadside`, road.ts): a strip of ground from the edge of the paved shoulder to the
+  terrain, with the terrain's own material (seamless) and grass grip. About 1 in 3 at most, 1.2-6 m wide, a
+  gentle S profile; it stops short of the middle of tight corners and never reaches onto another part of the
+  course (hairpins).
+- **Test** (leave the road at 50 km/h, steer back after 1.2 s; 16 spots on each gravel stage): before, the car
+  ended up under the road in 16 of 27 exits and got back onto the road in 8; now 0 under the road, back on in 24
+  (the other 3 ran far down a steep hillside, which a car cannot climb). Touge has guardrails along the whole
+  course, nothing leaves it there. Road cross-section unchanged (largest step 0.4 cm), race flow on canyon with
+  0 errors, 88 unit tests pass.
+- `terr.sample()` now returns the height of the drawn triangle (it was bilinear, a few cm off on slopes).

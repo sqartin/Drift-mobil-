@@ -325,6 +325,65 @@ export function buildRoad(track: Track, st: Station[], opts: RoadOpts, mats: Roa
   return { stations: st, road, collision: roadGeo };
 }
 
+/** Roadside slope: a strip of ground from the edge of the paved shoulder down (or up) to the terrain, drawn with
+ *  the terrain's own material and collided as grass. The terrain is made of 10-20 m triangles and can only get
+ *  so close to a bending, climbing road; without this a car that left the road met a step of up to a metre at
+ *  the edge - above the wheels' reach, so it drove in under the road instead of back onto it. The slope is at
+ *  most about 1 in 3, at least 1.2 m wide, never reaches past the middle of a tight corner or onto another part
+ *  of the course (hairpins), and its outer edge sinks a few centimetres into the terrain. */
+export function buildRoadside(track: Track, st: Station[], o: { closed: boolean; edge: number; camber?: number; ground: (x: number, z: number) => number; material: THREE.Material; index: StationIndex }) {
+  const N = st.length, cam = o.camber ?? 0;
+  const pos: number[] = [], idx: number[] = [];
+  const COLS = 4;
+  for (const sg of [1, -1]) {
+    // width per station from the height to cover, limited by corners and other road nearby, then smoothed
+    const edgeY = (s: Station) => { const bank = cam ? Math.max(-cam, Math.min(cam, s.k * 25 * cam)) : 0; return s.p.y + Math.sin(bank) * sg * o.edge - 0.04; };
+    const at = (s: Station, w: number) => ({ x: s.p.x + s.l.x * sg * (o.edge + w), z: s.p.z + s.l.z * sg * (o.edge + w) });
+    const own = (i: number, x: number, z: number) => { const q = o.index.nearest(x, z, 2); if (q.i < 0) return true; let d = Math.abs(q.i - i); if (o.closed) d = Math.min(d, N - d); return d < 12; };
+    const raw = st.map((s, i) => {
+      const p4 = at(s, 3), gap = Math.abs(edgeY(s) - o.ground(p4.x, p4.z));
+      let w = Math.min(6, Math.max(1.2, gap * 3 + 0.8));
+      // inside of a corner: stay well short of the corner centre
+      if (s.k * sg > 0) w = Math.min(w, Math.max(0.6, 0.55 / Math.abs(s.k) - o.edge));
+      // never onto another part of the course
+      while (w > 0.6) { const p = at(s, w); if (own(i, p.x, p.z)) break; w *= 0.7; }
+      return Math.max(0.6, w);
+    });
+    const ws = raw.map((_, i) => {
+      let sum = 0, cnt = 0;
+      for (let j = -4; j <= 4; j++) { let k = i + j; if (o.closed) k = (k + N) % N; else if (k < 0 || k >= N) continue; sum += raw[k]; cnt++; }
+      return Math.min(raw[i] * 1.5, sum / cnt);
+    });
+    const base = pos.length / 3;
+    const rows = N + (o.closed ? 1 : 0);
+    for (let r = 0; r < rows; r++) {
+      const i = r % N, s = st[i], y0 = edgeY(s), w = ws[i];
+      const pe = at(s, w), y1 = o.ground(pe.x, pe.z) - 0.06;
+      for (let c = 0; c <= COLS; c++) {
+        const f = c / COLS, lat = sg * (o.edge - 0.05 + (w + 0.05) * f);
+        // a gentle S: flat-ish where it leaves the shoulder and where it meets the ground
+        const e = f * f * (3 - 2 * f) * 0.6 + f * 0.4;
+        pos.push(s.p.x + s.l.x * lat, y0 + (y1 - y0) * e, s.p.z + s.l.z * lat);
+      }
+    }
+    for (let r = 0; r < rows - 1; r++) for (let c = 0; c < COLS; c++) {
+      const a = base + r * (COLS + 1) + c, b = a + 1, d = a + COLS + 1, e = d + 1;
+      if (sg > 0) idx.push(a, b, d, b, e, d); else idx.push(a, d, b, b, d, e);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  // up-facing on both sides (the terrain shader lights it by its normal)
+  const nr = g.getAttribute('normal');
+  let down = 0; for (let k = 0; k < nr.count; k++) if (nr.getY(k) < 0) down++;
+  if (down > nr.count / 2) { (g.index!.array as Uint32Array | Uint16Array).reverse(); g.computeVertexNormals(); }
+  const m = new THREE.Mesh(g, o.material); m.receiveShadow = true; m.name = 'roadside';
+  track.group.add(m);
+  track.addGround(g, 0.6, Surface.Grass);
+  return m;
+}
+
 /** Spatial lookup of nearest station (for terrain shaping and scatter exclusion). */
 export class StationIndex {
   private grid = new Map<number, number[]>();

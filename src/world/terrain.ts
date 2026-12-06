@@ -96,33 +96,16 @@ export function buildTerrain(track: Track, o: TerrainOpts) {
         // cut slopes are steeper than fills: if terrain is above road, blend faster
         const tt = h > ry ? Math.min(1, t * 1.6) : t;
         h = ry + (h - ry) * tt;
-        // keep every vertex whose cells can reach the road band below the road: terrain triangles are large
-        // (10-20 m), and a cut-slope vertex just outside the band would make its triangle rise across the
-        // shoulder / road edge
-        if (d < roadHalf + step * 2) {
-          // a terrain triangle is 10-20 m wide: where the road dips (a sag) between its vertices, a vertex
-          // that is just under the road at its own station still lifts the flat triangle above the asphalt
-          // further along (grass showing through the road). Keep it under the LOWEST road point it can reach.
-          const st = o.index.st, N = st.length, cam = o.roadCamber ?? 0, reach = step * 2 + roadHalf, K = Math.ceil(reach / 1.5) + 2;
-          let lo = st[near.i].p.y;
-          for (let k = -K; k <= K; k++) {
-            const q = st[(near.i + k + N) % N].p;
-            if (Math.hypot(q.x - x, q.z - z) >= reach) continue;
-            // banked corners: the road surface on this vertex's side of the centre line (the low side of a
-            // banked corner is below the centre line point)
-            const sq = st[(near.i + k + N) % N], bank = cam ? Math.max(-cam, Math.min(cam, sq.k * 25 * cam)) : 0;
-            const lat = Math.max(-roadHalf, Math.min(roadHalf, (x - q.x) * sq.l.x + (z - q.z) * sq.l.z));
-            const y = q.y + Math.sin(bank) * lat - Math.abs(Math.sin(bank)) * 1.5;
-            if (y < lo) lo = y;
-          }
-          h = Math.min(h, ry - 0.05, lo - drop - 0.05);
-        }
+        // (vertices near the road are only brought under the road surface here; fitRoad() below then lowers
+        // just the terrain triangles that still reach above it)
+        if (d < roadHalf) h = Math.min(h, ry - 0.05);
       }
     }
     const k = j * n + i;
     pos[k * 3] = x; pos[k * 3 + 1] = h; pos[k * 3 + 2] = z;
     uv[k * 2] = x / 8; uv[k * 2 + 1] = z / 8;
   }
+  if (o.index) fitRoad(pos, n, o.center, size, o.index, roadHalf, drop, o.roadCamber ?? 0);
   const idx: number[] = [];
   for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
     const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
@@ -141,13 +124,60 @@ export function buildTerrain(track: Track, o: TerrainOpts) {
   return { mesh, sample: (x: number, z: number) => sampleGrid(pos, n, o.center, size, x, z) };
 }
 
+/** Keep the terrain under the road, and no lower than it has to be. The terrain triangles are 10-20 m wide and
+ *  flat; the road bends and climbs under them. Every point of the road surface (stations and the half-way
+ *  points between them, every metre across, shoulders included) is tested against the terrain triangle under
+ *  it, exactly as it is drawn and collided; a triangle that reaches above (road - drop) has its three corners
+ *  lowered by the excess, until none does. The terrain then meets the road edge as closely as its triangle size
+ *  allows, where the earlier blanket rule (every vertex under the lowest road point within 30-50 m) left the
+ *  road 1.5-4 m above the ground beside it on grades. */
+function fitRoad(pos: Float32Array, n: number, c: THREE.Vector2, size: number, index: StationIndex, roadHalf: number, drop: number, cam: number) {
+  const step = size / (n - 1), x0 = c.x - size / 2, z0 = c.y - size / 2;
+  const st = index.st, N = st.length;
+  // road surface sample points (x, z, highest allowed terrain y)
+  const pts: number[] = [];
+  const edge = roadHalf - 0.1; // the paved shoulder ends at road half + shoulder + 1.2 (roadHalf is 0.1 m wider)
+  for (let i = 0; i < N; i++) {
+    const a = st[i], b = st[(i + 1) % N];
+    for (const f of [0, 0.5]) {
+      const px = a.p.x + (b.p.x - a.p.x) * f, pz = a.p.z + (b.p.z - a.p.z) * f, py = a.p.y + (b.p.y - a.p.y) * f;
+      const k = a.k + (b.k - a.k) * f, lx = a.l.x + (b.l.x - a.l.x) * f, lz = a.l.z + (b.l.z - a.l.z) * f;
+      const bank = cam ? Math.max(-cam, Math.min(cam, k * 25 * cam)) : 0, sb = Math.sin(bank);
+      for (let lat = -edge; lat <= edge + 1e-6; lat += edge / Math.ceil(edge)) {
+        const y = py + sb * lat - (Math.abs(lat) > edge - 0.45 ? 0.04 : 0.004) - drop;
+        pts.push(px + lx * lat, pz + lz * lat, y);
+      }
+    }
+  }
+  const H = (k: number) => pos[k * 3 + 1];
+  for (let it = 0; it < 40; it++) {
+    let worst = 0;
+    for (let q = 0; q < pts.length; q += 3) {
+      const fx = (pts[q] - x0) / step, fz = (pts[q + 1] - z0) / step;
+      const i = Math.floor(fx), j = Math.floor(fz);
+      if (i < 0 || j < 0 || i >= n - 1 || j >= n - 1) continue;
+      const tx = fx - i, tz = fz - j;
+      const a = j * n + i, b = a + 1, cc = a + n, d = cc + 1;
+      // the two triangles of the cell are (a, c, b) and (b, c, d), split along b-c
+      let h: number, t0: number, t1: number, t2: number;
+      if (tx + tz <= 1) { h = H(a) + (H(b) - H(a)) * tx + (H(cc) - H(a)) * tz; t0 = a; t1 = b; t2 = cc; }
+      else { h = H(d) + (H(cc) - H(d)) * (1 - tx) + (H(b) - H(d)) * (1 - tz); t0 = b; t1 = cc; t2 = d; }
+      const e = h - pts[q + 2];
+      if (e > 0) { const l = e + 0.002; pos[t0 * 3 + 1] -= l; pos[t1 * 3 + 1] -= l; pos[t2 * 3 + 1] -= l; worst = Math.max(worst, e); }
+    }
+    if (worst < 0.001) break;
+  }
+}
+
 function sampleGrid(pos: Float32Array, n: number, c: THREE.Vector2, size: number, x: number, z: number) {
   const step = size / (n - 1);
   const fx = (x - (c.x - size / 2)) / step, fz = (z - (c.y - size / 2)) / step;
   const i = Math.max(0, Math.min(n - 2, Math.floor(fx))), j = Math.max(0, Math.min(n - 2, Math.floor(fz)));
   const tx = Math.min(1, Math.max(0, fx - i)), tz = Math.min(1, Math.max(0, fz - j));
   const h = (ii: number, jj: number) => pos[(jj * n + ii) * 3 + 1];
-  return (h(i, j) * (1 - tx) + h(i + 1, j) * tx) * (1 - tz) + (h(i, j + 1) * (1 - tx) + h(i + 1, j + 1) * tx) * tz;
+  // the height of the drawn (and collided) triangle: cells are split along (i+1, j) - (i, j+1)
+  if (tx + tz <= 1) return h(i, j) + (h(i + 1, j) - h(i, j)) * tx + (h(i, j + 1) - h(i, j)) * tz;
+  return h(i + 1, j + 1) + (h(i, j + 1) - h(i + 1, j + 1)) * (1 - tx) + (h(i + 1, j) - h(i + 1, j + 1)) * (1 - tz);
 }
 
 /** Simple value-noise fBm for terrain shapes. */

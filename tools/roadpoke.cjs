@@ -14,7 +14,7 @@ const { chromium } = require('playwright');
       const r = await p.evaluate(async () => {
         const THREE = await import('/node_modules/.vite/deps/three.js');
         const g = window.__app.game, T = g.track, path = T.path, n = path.length;
-        const terrain = [], road = []; T.group.traverse((o) => { if (o.name === 'terrain') terrain.push(o); if (o.name === 'road') road.push(o); });
+        const terrain = [], road = []; T.group.traverse((o) => { if (o.name === 'terrain' || o.name === 'roadside') terrain.push(o); if (o.name === 'road') road.push(o); });
         const rc = new THREE.Raycaster(); rc.far = 200;
         const hw = T.roadHalfWidth;
         let bad = 0, worst = 0, total = 0; const where = [];

@@ -1,7 +1,7 @@
 // Mountain pass builder shared by the day touge and the night run.
 import * as THREE from 'three';
 import { Track, TrackEnv, stage, Surface } from '../track';
-import { sampleSpline, smoothHeights, buildRoad, StationIndex, Station, SideType } from '../road';
+import { sampleSpline, smoothHeights, buildRoad, buildRoadside, StationIndex, Station, SideType } from '../road';
 import { buildTerrain, makeNoise } from '../terrain';
 import { scatterModel, rng, ScatterItem, LodManager } from '../scatter';
 import { chevronSigns, curveMirror, wires, placeProps, lampGlowMaterial, LAMP_FIX } from '../props';
@@ -114,6 +114,8 @@ export async function buildMountain(ctx: MapContext, o: MountainOpts): Promise<T
     surface: rally ? Surface.Gravel : Surface.Asphalt, grip: rally ? 0.72 : 1,
     sides: (_s, side, stn) => sides[side][stIndexOf.get(stn)!],
   }, { asphalt, gravel, concrete, railMat, postMat, reflectorMat }, o.night);
+  // a slope from the edge of the shoulder to the terrain, so a car can drive back onto the road
+  buildRoadside(track, st, { closed: true, edge: hw + shoulder + 1.2, camber: o.camber ?? 0.035, ground: terr.sample, material: terr.mesh.material as THREE.Material, index });
 
   // start line: the flattest, straightest stretch (a steep uphill start makes launches miserable)
   let spawnI = 0, spawnCost = Infinity;
