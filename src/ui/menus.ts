@@ -232,7 +232,7 @@ export class Menus {
     el.querySelector('[data-m=host]')!.addEventListener('click', async () => {
       if (!this.net) return; this.api.ui('confirm');
       updateSettings({ playerName: name.value.trim().slice(0, 14) || 'Driver' }); this.net.setLocal(this.localInfo());
-      try { await this.net.host(); } catch { /* shown via status */ }
+      try { await this.net.host(); this.net.setMode(settings().onlineMode, settings().raceLength); } catch { /* shown via status */ }
       this.renderOnline();
     });
     el.querySelector('[data-m=join]')!.addEventListener('click', async () => {
@@ -245,6 +245,15 @@ export class Menus {
     });
     el.querySelector('[data-m=leave]')!.addEventListener('click', () => { this.api.ui('back'); this.net?.close(); this.renderOnline(); });
     el.querySelector('[data-m=course]')!.addEventListener('click', () => { this.api.ui('confirm'); this.onlineMaps = true; this.returnTo = 'online'; this.show('maps'); });
+  }
+  /** the room's mode (the host chooses it on the course screen; the friends see it here) */
+  private roomMode() {
+    const net = this.net!, host = net.role === 'host';
+    const m = host ? settings().onlineMode : net.mode, L = Math.max(1, Math.min(3, host ? settings().raceLength : net.len));
+    const md = MODES.find((x) => x.id === m) ?? MODES[0];
+    const len = m === 'race' ? RACE_LAPS[L - 1] + ' ' + T(RACE_LAPS[L - 1] === 1 ? 'lap' : 'laps') : m === 'battle' ? BATTLE_SECONDS[L - 1] + ' s' : '';
+    const busy = !host && net.busy ? `<p class="hint warn">${T(net.busy === 'race' ? 'A race is on - you join the next run.' : 'A drift battle is on - you join the next run.')}</p>` : '';
+    return `<div class="roommode"><span class="kj" aria-hidden="true">${md.kanji}</span><b>${T(md.name)}</b>${len ? `<span>${len}</span>` : ''}</div>${busy}`;
   }
   localInfo() {
     const s = settings(); const id = s.car;
@@ -290,9 +299,10 @@ export class Menus {
     } else if (st === 'connected') {
       const full = n >= MAX_PLAYERS;
       html = `<div class="eyebrow">${T('Room {0} · {1}/{2} players', esc(net!.code), n, MAX_PLAYERS)}</div>
+        ${this.roomMode()}
         ${roster()}
         ${full ? `<p class="hint">${T('The room is full.')}</p>` : `<div class="roomrow"><span class="roomcode sm tnum">${esc(net!.code)}</span><button class="btn ghost sm" data-m="share">${T('Share code')}</button></div>`}
-        <p class="hint">${net!.role === 'host' ? T('Choose the course and start. More friends can still join with the code, also during the run. You can change your car in the Garage first.') : T('Waiting for the host to start the run. You can change your car in the Garage.')}</p>`;
+        <p class="hint">${net!.role === 'host' ? T('Choose the mode and the course, then start. More friends can still join with the code. You can change your car in the Garage first.') : T('Waiting for the host to start the run. You can change your car in the Garage.')}</p>`;
     } else if (st === 'error') {
       html = `<div class="eyebrow">${T('Problem')}</div><p class="err">${esc(T(net?.error || 'Connection error'))}</p>`;
     }
@@ -318,28 +328,35 @@ export class Menus {
         </div>
       </div>
     </div>`));
-    el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.show('menu'); });
+    // online (the room's host): back to the course list of the room
+    el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.show(this.onlineMaps ? 'maps' : 'menu'); });
     el.querySelector('[data-m=car]')!.addEventListener('click', () => { this.api.ui('click'); this.returnTo = 'modes'; this.show('garage'); });
-    el.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => { this.api.ui('click'); updateSettings({ playMode: b.dataset.mode as any }); this.renderModes(); }));
+    el.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => { this.api.ui('click'); updateSettings(this.onlineMaps ? { onlineMode: b.dataset.mode as any } : { playMode: b.dataset.mode as any }); this.renderModes(); }));
     el.querySelectorAll<HTMLElement>('[data-d]').forEach((b) => b.addEventListener('click', () => { this.api.ui('click'); updateSettings({ raceDifficulty: b.dataset.d as any }); this.renderModes(); }));
     el.querySelectorAll<HTMLElement>('[data-l]').forEach((b) => b.addEventListener('click', () => { this.api.ui('click'); updateSettings({ raceLength: +b.dataset.l! }); this.renderModes(); }));
     el.querySelector('[data-m=next]')!.addEventListener('click', () => { this.api.ui('confirm'); this.toMaps(); });
   }
   private toMaps() {
     // the race modes need a looped course
-    if (needsRoute(settings().playMode) && !LAYOUTS[this.selectedMap]) this.selectedMap = MAPS.find((m) => LAYOUTS[m.id])!.id;
+    if (needsRoute(this.playMode()) && !LAYOUTS[this.selectedMap]) this.selectedMap = MAPS.find((m) => LAYOUTS[m.id])!.id;
     this.show('maps');
   }
+  /** the mode being chosen: the room's (online) or the solo one */
+  private playMode(): Settings['playMode'] { const sm = settings(); return this.onlineMaps ? sm.onlineMode : sm.playMode; }
   private renderModes() {
-    const el = this.screens.get('modes')!, sm = settings();
-    const mode = MODES.find((m) => m.id === sm.playMode) ?? MODES[0], racing = isRaceMode(sm.playMode);
-    el.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode.id));
+    const el = this.screens.get('modes')!, sm = settings(), online = this.onlineMaps, pm = this.playMode();
+    const mode = MODES.find((m) => m.id === pm) ?? MODES[0], racing = isRaceMode(pm);
+    // online: free run, race and drift battle against the friends (no medals, no AI)
+    el.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => { b.classList.toggle('on', b.dataset.mode === mode.id); b.style.display = online && !ONLINE_MODES.includes(b.dataset.mode as any) ? 'none' : ''; });
+    el.querySelector('.title')!.innerHTML = (online ? T('Online mode') : T('Game mode')) + hanko(online ? '対戦' : '競技');
     el.querySelector('[data-m=car]')!.innerHTML = this.carChip();
-    (el.querySelector('[data-m=diffgrp]') as HTMLElement).style.display = (el.querySelector('[data-m=lengrp]') as HTMLElement).style.display = racing ? '' : 'none';
+    (el.querySelector('[data-m=diffgrp]') as HTMLElement).style.display = racing && !online ? '' : 'none';
+    (el.querySelector('[data-m=lengrp]') as HTMLElement).style.display = racing ? '' : 'none';
     el.querySelectorAll<HTMLElement>('[data-d]').forEach((b) => b.classList.toggle('on', b.dataset.d === sm.raceDifficulty));
     const L = Math.max(1, Math.min(3, sm.raceLength));
-    el.querySelector('[data-m=lenlabel]')!.textContent = sm.playMode === 'battle' ? T('Time') : T('Laps');
-    el.querySelectorAll<HTMLElement>('[data-l]').forEach((b) => { const l = +b.dataset.l!; b.textContent = sm.playMode === 'battle' ? BATTLE_SECONDS[l - 1] + ' s' : String(RACE_LAPS[l - 1]); b.classList.toggle('on', l === L); });
+    el.querySelector('[data-m=lenlabel]')!.textContent = pm === 'battle' ? T('Time') : T('Laps');
+    el.querySelectorAll<HTMLElement>('[data-l]').forEach((b) => { const l = +b.dataset.l!; b.textContent = pm === 'battle' ? BATTLE_SECONDS[l - 1] + ' s' : String(RACE_LAPS[l - 1]); b.classList.toggle('on', l === L); });
+    if (online) { el.querySelector('[data-m=hint]')!.innerHTML = `<b>${T(ONLINE_DESC[pm] ?? mode.desc)}</b><span>${T('Everyone in the room drives it - you choose for the room.')}</span>`; return; }
     el.querySelector('[data-m=hint]')!.innerHTML = `<b>${T(mode.desc)}</b>${racing ? `<span style="color:${DIFF_COLOR[sm.raceDifficulty]}">${T(DIFF_NAME[sm.raceDifficulty])}: ${T((sm.playMode === 'battle' ? BATTLE_HINT : DIFF_HINT)[sm.raceDifficulty])}</span>` : ''}`;
   }
   /** class badge + car name; the chip opens the garage */
@@ -361,7 +378,7 @@ export class Menus {
     el.querySelector('[data-m=car]')!.addEventListener('click', () => { this.api.ui('click'); this.returnTo = 'maps'; this.show('garage'); });
     el.querySelector('[data-m=ghost]')!.addEventListener('click', () => { this.api.ui('click'); updateSettings({ showGhost: !settings().showGhost }); this.renderMaps(); });
     el.querySelector('[data-m=go]')!.addEventListener('click', () => {
-      if (!this.onlineMaps && needsRoute(settings().playMode) && !LAYOUTS[this.selectedMap]) { this.api.ui('back'); return; }
+      if (needsRoute(this.playMode()) && !LAYOUTS[this.selectedMap]) { this.api.ui('back'); return; }
       this.api.ui('confirm'); updateSettings({ map: this.selectedMap });
       if (this.onlineMaps && this.net?.connectedNow) this.api.playOnline(this.selectedMap);
       else this.api.play(this.selectedMap, settings().car);
@@ -370,16 +387,17 @@ export class Menus {
   private renderMaps() {
     const el = this.screens.get('maps')!; const grid = el.querySelector('[data-m=grid]')!;
     const sm = settings();
-    const racing = !this.onlineMaps && isRaceMode(sm.playMode);
-    const kind = sm.playMode === 'battle' ? 'battle' : 'race';
+    const pm = this.playMode(), online = this.onlineMaps;
+    const racing = !online && isRaceMode(pm);
+    const kind = pm === 'battle' ? 'battle' : 'race';
     const L = Math.max(1, Math.min(3, sm.raceLength));
-    (el.querySelector('[data-m=go]') as HTMLElement).textContent = this.onlineMaps ? T('Start online run') : racing ? (kind === 'race' ? T('Start race') : T('Start battle')) : T('Start Run');
-    const mode = MODES.find((m) => m.id === sm.playMode) ?? MODES[0];
-    (el.querySelector('[data-m=mode]') as HTMLElement).style.display = this.onlineMaps ? 'none' : '';
+    const lenText = kind === 'race' ? RACE_LAPS[L - 1] + ' ' + T(RACE_LAPS[L - 1] === 1 ? 'lap' : 'laps') : BATTLE_SECONDS[L - 1] + ' s';
+    (el.querySelector('[data-m=go]') as HTMLElement).textContent = online ? (isRaceMode(pm) ? (kind === 'race' ? T('Start race') : T('Start battle')) : T('Start online run')) : racing ? (kind === 'race' ? T('Start race') : T('Start battle')) : T('Start Run');
+    const mode = MODES.find((m) => m.id === pm) ?? MODES[0];
     el.querySelector('[data-m=modekj]')!.textContent = mode.kanji;
     el.querySelector('[data-m=modename]')!.textContent = T(mode.name);
-    // race modes: the chosen level and length under the mode name
-    el.querySelector('[data-m=modesub]')!.innerHTML = racing ? `<span style="color:${DIFF_COLOR[sm.raceDifficulty]}">${DIFF_KANJI[sm.raceDifficulty]} ${T(DIFF_NAME[sm.raceDifficulty])}</span> · ${kind === 'race' ? RACE_LAPS[L - 1] + ' ' + T(RACE_LAPS[L - 1] === 1 ? 'lap' : 'laps') : BATTLE_SECONDS[L - 1] + ' s'}` : T('Change mode');
+    // race modes: the chosen level and length under the mode name (online: the length, against the friends)
+    el.querySelector('[data-m=modesub]')!.innerHTML = racing ? `<span style="color:${DIFF_COLOR[sm.raceDifficulty]}">${DIFF_KANJI[sm.raceDifficulty]} ${T(DIFF_NAME[sm.raceDifficulty])}</span> · ${lenText}` : online && isRaceMode(pm) ? `${T('vs friends')} · ${lenText}` : T('Change mode');
     const gb = el.querySelector('[data-m=ghost]') as HTMLElement; gb.textContent = T('Ghost') + (sm.showGhost ? ' ✓' : ' ✗'); gb.style.display = this.onlineMaps || racing || sm.playMode === 'tandem' ? 'none' : '';
     el.querySelector('.bottombar')!.classList.toggle('racing', racing);
     const cls = carClassOf(settings().car);
@@ -400,15 +418,15 @@ export class Menus {
       const best = settings().best[m.id];
       const md = profile().medals[m.id]?.[cls]?.medal ?? 0;
       // open lots have no route: no race, no drift battle and no AI leader to follow
-      const noRace = !this.onlineMaps && needsRoute(sm.playMode) && !LAYOUTS[m.id];
+      const noRace = needsRoute(pm) && !LAYOUTS[m.id];
       const won = DIFFICULTIES.map((d) => (profile().race?.wins?.[`${kind}:${m.id}:${d}`] ?? 0) > 0);
       const card = h(`<button class="mapcard ${m.id === this.selectedMap ? 'sel' : ''} ${noRace ? 'norace' : ''}">
         <canvas width="300" height="400"></canvas><div class="shade"></div>
         <div class="jprow"><span class="jp" aria-hidden="true">${m.jp.replace(/\s+/g, '')}</span><span class="eyebrow">${T(m.time)}</span></div>
         <div class="nm">${T(m.name)}</div>
         <div class="meta"><span class="chip">${T(m.length)}</span><span class="chip">${T(m.subtitle.split('·')[0].trim())}</span></div>
-        ${(sm.playMode === 'challenge' && !this.onlineMaps) || racing || noRace ? '' : `<div class="best">${best ? T('BEST') + ' ' + fmt(best) : T('NO RECORD')}</div>`}
-        ${noRace && !racing ? `<div class="best">${T('no AI tandem')}</div>` : ''}
+        ${(sm.playMode === 'challenge' && !this.onlineMaps) || racing || noRace || (online && isRaceMode(pm)) ? '' : `<div class="best">${best ? T('BEST') + ' ' + fmt(best) : T('NO RECORD')}</div>`}
+        ${noRace && !racing ? `<div class="best">${online || pm !== 'tandem' ? T('No race on this course') : T('no AI tandem')}</div>` : ''}
         ${racing ? (noRace ? `<div class="best">${T('No race on this course')}</div>` : `<div class="rwins" title="${T('Wins')}">${DIFFICULTIES.map((d, i) => `<i class="kanji ${won[i] ? 'got' : ''}" style="--c:${DIFF_COLOR[d]}">${DIFF_KANJI[d][0]}</i>`).join('')}<span>${won.filter(Boolean).length}/${won.length} ${T('wins')}</span></div><div class="chinfo rprize">${PRIZE} <b>¥ ${fmt(prizeOf(m.id))}</b> · ${OPPONENTS} ${T('opponents')}</div>`)
           : `<div class="mmedal">${md ? MEDAL_ICON[md] + ' ' + T(MEDAL_NAME[md]) : T('No medal')} · ${T('class')} ${cls}</div>`}
         ${sm.playMode === 'challenge' && !this.onlineMaps ? `<div class="chinfo">${challengeText(challengeFor(m.id, cls)!, cls, true)}</div>` : ''}
@@ -737,8 +755,9 @@ export class Menus {
       if (a === 'quit') this.api.quit();
     }));
   }
-  showPause(stats: { score: number; best: number; maxAngle: number; distance: number; time: number }) {
+  showPause(stats: { score: number; best: number; maxAngle: number; distance: number; time: number }, canRestart = true) {
     this.screens.get('pause')!.querySelector('[data-m=stats]')!.innerHTML = this.statRows(stats);
+    (this.screens.get('pause')!.querySelector('[data-a=restart]') as HTMLElement).style.display = canRestart ? '' : 'none';
     this.show('pause');
   }
   private statRows(s: { score: number; best: number; maxAngle: number; distance: number; time: number }) {
@@ -800,7 +819,7 @@ export class Menus {
     const rc = rw?.race;
     if (rc) {
       const place = !rc.finished ? T('Did not finish') : rc.pos === 1 ? T('WINNER!') : T('Position {0} of {1}', rc.pos, rc.racers);
-      lines.push(`<span class="rw lvl">${place} · ${T(rc.kind === 'race' ? 'Race' : 'Drift battle')} · ${DIFF_KANJI[rc.difficulty]} ${T(DIFF_NAME[rc.difficulty])}</span>`);
+      lines.push(`<span class="rw lvl">${place} · ${T(rc.kind === 'race' ? 'Race' : 'Drift battle')} · ${rc.online ? T('vs friends') : `${DIFF_KANJI[rc.difficulty]} ${T(DIFF_NAME[rc.difficulty])}`}</span>`);
       if (rc.prize) lines.push(`<span class="rw money">${T('Prize')} +¥ ${fmt(rc.prize)}</span>`);
       else lines.push(`<span class="rw">${rc.finished ? T('No prize') : T('No prize - the race was not finished')}</span>`);
       if (rc.bonus) lines.push(`<span class="rw money">${T('First win bonus')} +¥ ${fmt(rc.bonus)}</span>`);
@@ -829,7 +848,7 @@ export class Menus {
     el.querySelector('[data-m=score]')!.innerHTML = raced ? (rc!.finished ? `${rc!.pos}<small>/${rc!.racers}</small>` : 'DNF') : lap ? (lap.value !== null ? fmtTime(lap.value) : 'DNF') : fmt(stats.score);
     el.querySelector('[data-m=nb]')!.textContent = raced ? (rc!.finished && rc!.pos === 1 ? T('WINNER!') : '') : lap ? (lap.improved ? T('New best lap') : '') : newBest ? T('New personal best') : '';
     // race: the finishing order (time / gap for a race, points for a drift battle) above the run's numbers
-    const board = rc ? `<div class="standings">${rc.standings.map((s) => `<div class="${s.player ? 'me' : ''}"><i>${s.pos}</i><b>${s.name.replace(/[<>&]/g, '')}</b><span class="car">${specById(s.car).name}</span><span class="tnum">${rc.kind === 'battle' ? fmt(s.score) : s.finish !== null ? fmtTime(s.finish) : s.player ? 'DNF' : (s.gapM >= 0 ? '+' : '−') + Math.abs(s.gapM) + ' m'}</span></div>`).join('')}</div>` : '';
+    const board = rc ? `<div class="standings">${rc.standings.map((s) => `<div class="${s.player ? 'me' : ''}"${s.color ? ` style="box-shadow:inset 3px 0 0 ${s.color}"` : ''}><i>${s.pos}</i><b>${s.name.replace(/[<>&]/g, '')}</b><span class="car">${specById(s.car).name}</span><span class="tnum">${rc.kind === 'battle' ? fmt(s.score) : s.finish !== null ? fmtTime(s.finish) : s.player ? 'DNF' : (s.gapM >= 0 ? '+' : '−') + Math.abs(s.gapM) + ' m'}</span></div>`).join('')}</div>` : '';
     el.querySelector('[data-m=rows]')!.innerHTML = board + this.statRows(stats) + (run ? this.runRows(run) : '');
     el.querySelector('.eyebrow')!.textContent = rc ? T(rc.kind === 'race' ? 'Race complete' : 'Battle complete') : T('Run complete');
     // the big seal: 勝 won, 完 finished, 敗 gave up / not classified, 新 a new personal best
@@ -867,6 +886,13 @@ const MODES: { id: Settings['playMode']; kanji: string; kana: string; name: stri
   { id: 'race', kanji: '競走', kana: 'レース', name: 'Race', desc: 'Three opponents, first across the line wins' },
   { id: 'battle', kanji: '対決', kana: 'ドリフトバトル', name: 'Drift battle', desc: 'Three opponents, the most drift points wins' },
 ];
+/** the modes of an online room, and what each means there */
+const ONLINE_MODES: Settings['playMode'][] = ['free', 'race', 'battle'];
+const ONLINE_DESC: Partial<Record<Settings['playMode'], string>> = {
+  free: 'Drive the course together, no clock',
+  race: 'Race your friends - first across the line wins',
+  battle: 'Drift against your friends - the most points when the time is up wins',
+};
 /** what the opponents of a level are like (shown under the level buttons) */
 const DIFF_HINT: Record<Difficulty, string> = {
   easy: 'careful drivers, they wait for you',

@@ -222,3 +222,49 @@ describe('race rewards', () => {
     expect(profile().race.starts).toBe(2);
   });
 });
+
+describe('online race against friends', () => {
+  it('takes the friends\' progress, finish and points from their phones', () => {
+    const R = new RaceSession('race', 'easy', 1, 100);
+    R.add('me', 'ae86', true);
+    const a = R.addRemote('Can', 'fc', '#ff5d8f'), b = R.addRemote('Ece', 's13', '#7ee08a');
+    R.setRemote(a, 50, null, 0); R.setRemote(b, 20, null, 0);
+    drive(R, [0, 0, 0], [10, 0, 0], 3); // me: 30 steps; the friends' trackers are not driven here
+    expect(R.racers[a].tracker.prog).toBe(50);
+    expect(R.standings().map((s) => s.name)).toEqual(['Can', 'me', 'Ece']);
+    R.setRemote(a, 100, 9.5, 0);
+    expect(R.racers[a].finish).toBe(9.5);
+    expect(R.over).toBe(false);
+  });
+  it('a friend who left does not hold the race open, and alone the race goes on until the flag', () => {
+    const R = new RaceSession('race', 'easy', 1, 100);
+    R.add('me', 'ae86', true);
+    const a = R.addRemote('Can', 'fc', '#ff5d8f');
+    R.racers[a].out = true;
+    drive(R, [0, 0], [1, 0], 60); // everyone else gone: no 30 s cut-off
+    expect(R.over).toBe(false);
+    drive(R, [60, 0], [10, 0], 5);
+    expect(R.over).toBe(true); expect(R.racers[0].finish).not.toBeNull();
+  });
+  it('the last friend over the line starts the 30 s for the player', () => {
+    const R = new RaceSession('race', 'easy', 1, 100);
+    R.add('me', 'ae86', true);
+    const a = R.addRemote('Can', 'fc', '#ff5d8f');
+    drive(R, [0, 0], [1, 0], 5);
+    R.setRemote(a, 100, 5, 0);
+    drive(R, [5, 0], [1, 0], 29);
+    expect(R.over).toBe(false);
+    drive(R, [34, 0], [1, 0], 2);
+    expect(R.over).toBe(true); expect(R.racers[0].finish).toBeNull();
+  });
+  it('pays the easy prize by position only with a friend to race, and keeps the bot records clean', () => {
+    const base = { kind: 'race' as const, difficulty: 'medium' as const, map: 'touge', finished: true, km: 2, seconds: 0, time: 90, standings: [], online: true };
+    const run = (race: RaceResult): RunResult => ({ map: 'touge', car: 'ae86', mode: 'race', score: 0, bestCombo: 0, maxAngle: 0, driftKm: 0, time: 90, stars: [], conesHit: 0, tandemSec: 0, transitions: 0, zonesDone: 0, quit: false, race });
+    const starts = profile().race.starts, wins = raceWins(profile());
+    const r1 = finishRun(run({ ...base, pos: 1, racers: 3 }));
+    expect(r1.race!.prize).toBe(placePrize(winPrize('race', 'easy', 2, 0), 1, true));
+    expect(r1.race!.bonus).toBe(0);
+    expect(finishRun(run({ ...base, pos: 1, racers: 1 })).race!.prize).toBe(0);
+    expect(profile().race.starts).toBe(starts); expect(raceWins(profile())).toBe(wins);
+  });
+});

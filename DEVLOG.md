@@ -821,3 +821,40 @@ Asked: the online mode was two players only; make it up to 5.
   test machine), a guest leaves (the others drop to three cars), the sixth phone then joins mid-run and is
   seen by the host - 0 errors. The two-player test (`tools/online-e2e.cjs`, updated) passes too. Pings in
   these tests are high (250-1800 ms) because six emulated phones share one CPU; not measured on real phones.
+
+## v1.32 — online: no names over the cars, the host chooses the mode
+
+Asked: in an online run a name sits in the middle of the screen - remove it; and let the online room choose a
+mode.
+
+- **No floating names.** The friends' cars carried a name sprite drawn through everything (depth test off), so
+  the car in front put its name in the middle of the view. Removed (`src/net/remoteCar.ts`); who is who stays
+  on the mini map dots and the scoreboard, both in the player colours.
+- **Online modes** (protocol 3: a v1.31 phone is told the versions differ). The host taps the mode button on the
+  course screen and gets the online mode screen: **Free run** (as before), **Race** (1/2/3 laps, first across
+  the line wins) or **Drift battle** (60/90/120 s, most points wins) - against the friends, no AI, no
+  difficulty level. The room screen shows the chosen mode to everyone (`roster` carries it).
+- **A fair start for races.** The host draws the grid order by lot (pole is not always the host), the cars line
+  up two by two (7 m rows), and every phone holds its car with "Waiting for the other players…" until all of
+  them have loaded the course (`ready` / `go`; a phone that takes over 40 s starts late). The host's start
+  signal says "in 1 s" and each guest takes half its ping off that, so the message's trip does not leave the
+  farther phones behind. Rows behind pole start that far behind in the race distance too.
+- **Race standings with friends.** Each phone measures its own race (progress, finishing time, battle points)
+  and sends it with its car (`rc` in the snapshot); `RaceSession.addRemote / setRemote` put the friends in the
+  standings. The race board (with the player colours) replaces the free-run scoreboard. A friend who leaves is
+  out (shown DNF) and is not waited for; alone on the road the race goes on to the flag (the 30 s after the
+  last finisher only starts once someone has finished). Restart is off in an online race (the others are
+  already driving).
+- **Joining during a race:** a friend who joins while a race or battle is on waits in the room ("A race is on -
+  you join the next run"); a free run still takes them straight in.
+- **Prize:** the easy level's prize by position, only with at least one friend in the race; online wins do not
+  count toward the bot achievements or the first-win bonus.
+- Tests: `tools/online-modes-e2e.cjs` (new, four phones on a local broker): the online mode screen offers the
+  three modes, the guests' room shows "Yarış · 1 tur", every phone shows "waiting" until all three have
+  loaded, no name tag is left on the friends' cars (only the lamp glows), each phone's race board has the same
+  order and gaps, a fourth phone joining mid-race waits in the room with the notice, the finish times reach
+  every phone (results 1-2-3 the same everywhere, prizes 1350 / 680 / 340), then a four-car drift battle whose
+  points come out in the same order on all four phones - 0 errors. The start signal reached two phones within
+  0.1 s and the third 1.4 s later: with four 3D pages on one CPU a page's timers and messages run seconds
+  late (the pings here are 250-1800 ms) - not measured on real phones. `online5-e2e` (five players, free run)
+  and `online-e2e` (two players) still pass, 0 errors. 92 unit tests (4 new for races with friends).

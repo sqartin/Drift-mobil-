@@ -179,8 +179,14 @@ export interface Racer {
   finish: number | null;
   /** drift battle: points (banked + running combo) */
   score: number;
+  /** online: a friend's car - its phone reports progress, time and points (setRemote), nothing is measured here */
+  remote?: boolean;
+  /** online: the friend left the room during the race */
+  out?: boolean;
+  /** online: the player's colour */
+  color?: string;
 }
-export interface Standing { name: string; car: string; player: boolean; pos: number; finish: number | null; score: number; gapM: number; lap: number }
+export interface Standing { name: string; car: string; player: boolean; pos: number; finish: number | null; score: number; gapM: number; lap: number; color?: string }
 
 export class RaceSession {
   time = 0;
@@ -199,6 +205,19 @@ export class RaceSession {
     this.racers.push({ name, car, player, tracker: new LapTracker(this.n, startProg), finish: null, score: 0 });
     return this.racers.length - 1;
   }
+  /** online: a friend on the grid; their phone measures their race */
+  addRemote(name: string, car: string, color: string) {
+    const i = this.add(name, car, false);
+    this.racers[i].remote = true; this.racers[i].color = color;
+    return i;
+  }
+  /** online: what a friend's phone reports (progress in path steps, finishing time or null, points) */
+  setRemote(i: number, prog: number, finish: number | null, score: number) {
+    const r = this.racers[i];
+    if (!r?.remote || r.out) return;
+    r.tracker.prog = prog; r.score = score;
+    if (finish !== null && r.finish === null) { r.finish = finish; this.lastBotFinish = Math.max(this.lastBotFinish, this.time); }
+  }
   get player() { return this.racers.find((r) => r.player)!; }
   /** race distance in path steps */
   get goal() { return this.kind === 'race' ? this.length * this.n : Infinity; }
@@ -211,6 +230,7 @@ export class RaceSession {
     this.time += dt;
     for (let i = 0; i < this.racers.length; i++) {
       const r = this.racers[i];
+      if (r.remote) continue;
       r.tracker.update(idx[i]);
       r.score = scores[i];
       if (this.kind === 'race' && r.finish === null && r.tracker.prog >= this.goal) {
@@ -220,8 +240,10 @@ export class RaceSession {
     }
     if (this.kind === 'race') {
       const p = this.player;
-      const botsDone = this.racers.every((r) => r.player || r.finish !== null);
-      if (p.finish !== null || (botsDone && this.time > this.lastBotFinish + RaceSession.DNF_GRACE)) this.over = true;
+      // everyone else is through (a friend who left counts as through) and at least one of them finished:
+      // the player gets a last half minute (alone on the road after everyone left, the race goes on)
+      const botsDone = this.racers.every((r) => r.player || r.finish !== null || r.out);
+      if (p.finish !== null || (botsDone && this.lastBotFinish >= 0 && this.time > this.lastBotFinish + RaceSession.DNF_GRACE)) this.over = true;
     } else if (this.time >= this.length) { this.time = this.length; this.over = true; }
   }
 
@@ -245,7 +267,7 @@ export class RaceSession {
     const p = this.player;
     return this.order().map((i, k) => {
       const r = this.racers[i];
-      return { name: r.name, car: r.car, player: r.player, pos: k + 1, finish: r.finish, score: Math.round(r.score), gapM: Math.round((r.tracker.prog - p.tracker.prog) * this.stepM), lap: this.lapOf(r) };
+      return { name: r.name, car: r.car, player: r.player, pos: k + 1, finish: r.finish, score: Math.round(r.score), gapM: Math.round((r.tracker.prog - p.tracker.prog) * this.stepM), lap: this.lapOf(r), color: r.color };
     });
   }
 }
@@ -275,4 +297,6 @@ export interface RaceResult {
   km: number; seconds: number;
   time: number;
   standings: Standing[];
+  /** against friends online (no difficulty level, no bot win records) */
+  online?: boolean;
 }

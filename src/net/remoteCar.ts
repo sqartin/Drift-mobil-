@@ -22,48 +22,28 @@ export class RemoteCar {
   private buf: Entry[] = [];
   private clockOffset: number | null = null; // local - remote clock (ms), smoothed minimum
   private spinF = 0; private spinR = 0;
-  private tag: THREE.Sprite;
-  private tagCanvas = document.createElement('canvas');
-  private tagText = '';
   visible = false;
   /** half size of the body (collisions) */
   readonly half = new THREE.Vector3();
   /** tyre smoke emission carry-over per wheel */
   readonly emit = [0, 0, 0, 0];
 
+  /** the player's colour (mini map, scoreboard). No floating name over the car: it sat in the middle of the
+   *  view, drawn through everything */
   constructor(info: PlayerInfo, readonly id = 0, readonly color = '#ffb21a') {
     this.info = info;
     this.view = new CarView(specById(info.car));
-    this.tagCanvas.width = 256; this.tagCanvas.height = 64;
-    const tex = new THREE.CanvasTexture(this.tagCanvas); tex.colorSpace = THREE.SRGBColorSpace;
-    this.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, toneMapped: false }));
-    this.tag.scale.set(2.4, 0.6, 1); this.tag.renderOrder = 10;
   }
 
   async load() {
     await this.view.load(true);
     this.view.setPaint(this.info.paint, this.info.livery);
     this.view.setRims(this.info.rims);
-    this.view.root.add(this.tag);
-    this.tag.position.set(0, this.view.meta.size[1] + 0.9, 0);
     this.view.root.visible = false;
     this.half.set(this.view.meta.size[0] / 2, this.view.meta.size[1] / 2, this.view.meta.size[2] / 2);
-    this.drawTag(this.info.name);
   }
 
   get spec() { return this.view.spec; }
-
-  private drawTag(text: string) {
-    if (text === this.tagText) return;
-    this.tagText = text;
-    const g = this.tagCanvas.getContext('2d')!;
-    g.clearRect(0, 0, 256, 64);
-    g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const w = Math.min(250, g.measureText(text).width + 28);
-    g.fillStyle = 'rgba(10,12,16,.7)'; g.beginPath(); (g as any).roundRect?.(128 - w / 2, 10, w, 44, 10); g.fill();
-    g.fillStyle = this.color; g.fillText(text, 128, 33);
-    (this.tag.material.map as THREE.Texture).needsUpdate = true;
-  }
 
   push(s: CarSnapshot, receivedAt: number) {
     // estimate the clock offset from the smallest observed (local - remote) difference: the least delayed
@@ -116,7 +96,6 @@ export class RemoteCar {
       v.wheelSpin[i].rotation.x = i < 2 ? this.spinF : this.spinR;
     }
     v.setLights(l.li > 0.5, l.br);
-    this.drawTag(this.info.name);
   }
 
   /** world-space wheel contact point (approx.) for smoke */
@@ -128,6 +107,5 @@ export class RemoteCar {
   dispose(scene: THREE.Scene) {
     scene.remove(this.view.root);
     this.view.disposeMaterials();
-    (this.tag.material.map as THREE.Texture).dispose(); this.tag.material.dispose();
   }
 }

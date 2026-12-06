@@ -55,6 +55,8 @@ export interface Settings {
   /** races against bots: opponents' level and length (1..3 = laps / battle minutes step) */
   raceDifficulty: 'easy' | 'medium' | 'hard' | 'oni';
   raceLength: number;
+  /** online room (host): free run together / race / drift battle; the length is raceLength */
+  onlineMode: 'free' | 'race' | 'battle';
   controlLayout: Record<string, { x: number; y: number; s: number }>;
   paints: Record<string, string>;      // carId -> hex
   rims: Record<string, string>;        // carId -> rim finish id
@@ -73,7 +75,7 @@ export const DEFAULTS: Settings = {
   steering: 'wheel', steerSensitivity: 0.85, steerAssist: 0.7, autoShift: true, detailedInterior: true, controlsOpacity: 0.85, leftHanded: false, controlScale: 1, forceTouchControls: false, launchAssist: true, analogPedals: false, adaptiveRes: true, gfxVersion: 2, gpuSafe: 0, drivingMode: 'arcade', brakeAssist: true, guideLine: false,
   units: 'kmh', language: defaultLang(), camera: 'chase', camDistance: 1, camHeight: 1, camSensitivity: 1, camSmoothing: 1, camFov: 0, camRotation: 0.6, camDrift: 1, camShake: 1, vibration: true,
   volMaster: 0.9, volEngine: 0.85, volSfx: 0.8, volAmbience: 0.5, volMusic: 0.6,
-  car: 's15', map: 'touge', playerName: 'Driver' + Math.floor(100 + Math.random() * 900), showGhost: true, playMode: 'free', raceDifficulty: 'easy', raceLength: 1, controlLayout: {}, paints: {}, rims: {}, liveries: {}, best: {},
+  car: 's15', map: 'touge', playerName: 'Driver' + Math.floor(100 + Math.random() * 900), showGhost: true, playMode: 'free', raceDifficulty: 'easy', raceLength: 1, onlineMode: 'free', controlLayout: {}, paints: {}, rims: {}, liveries: {}, best: {},
 };
 
 /** user-facing toggles each preset sets (the rest of the preset is read from render/presets.ts) */

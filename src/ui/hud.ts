@@ -123,10 +123,13 @@ export class Hud {
     const boost = Math.round(s.boost * 50);
     if (boost !== w.boost) { w.boost = boost; (q.boost as HTMLElement).style.transform = `scaleX(${(boost / 50).toFixed(2)})`; }
     // start countdown 2, 1, GO
-    const cd = s.countdown > 0 ? String(Math.ceil(s.countdown)) : '';
+    // online race: -1 while the car waits on the grid for the other phones
+    const cd = s.countdown < 0 ? 'wait' : s.countdown > 0 ? String(Math.ceil(s.countdown)) : '';
     if (cd !== w.cd) {
       const el = q.cd; clearTimeout(this.cdT);
-      if (cd || w.cd) {
+      el.classList.toggle('wait', cd === 'wait');
+      if (cd === 'wait') { el.innerHTML = `<small>${t('Waiting for the other players…')}</small>`; el.classList.remove('go'); el.classList.add('on'); }
+      else if (cd || w.cd) {
         // the number with its kanji (三 二 一) in a red seal, then 発進 (hasshin: launch) over the word GO
         el.innerHTML = cd ? `<span class="num">${cd}</span><i class="seal" aria-hidden="true">${['', '一', '二', '三'][+cd] ?? ''}</i>` : `<span class="kj" aria-hidden="true">発進</span><small>${t('GO!')}</small>`; el.classList.toggle('go', !cd);
         el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
@@ -190,10 +193,10 @@ export class Hud {
       const clock = rc.kind === 'race' ? fmtTime(rc.clock) : `${Math.floor(cs / 60)}:${String(cs % 60).padStart(2, '0')}`;
       if (clock !== w.rClock) { w.rClock = clock; q.rclock.textContent = clock; q.rclock.classList.toggle('low', rc.kind === 'battle' && rc.clock < 10 && !rc.over); }
       let key = '';
-      for (const r of rc.rows) key += r.name + '|' + r.val + '|';
+      for (const r of rc.rows) key += r.name + '|' + r.val + '|' + (r.color ?? '') + '|';
       if (key !== w.rKey) {
         w.rKey = key;
-        q.rboard.innerHTML = rc.rows.map((r, i) => `<div class="${r.me ? 'me' : ''}"><i>${i + 1}</i><b>${r.name.replace(/[<>&]/g, '')}</b><span class="tnum">${r.val}</span></div>`).join('');
+        q.rboard.innerHTML = rc.rows.map((r, i) => `<div class="${r.me ? 'me' : ''}"${r.color ? ` style="box-shadow:inset 3px 0 0 ${r.color}"` : ''}><i>${i + 1}</i><b>${r.name.replace(/[<>&]/g, '')}</b><span class="tnum">${r.val}</span></div>`).join('');
       }
     }
     if (s.wrongWay !== w.wrong) { w.wrong = s.wrongWay; q.wrong.classList.toggle('on', s.wrongWay); }

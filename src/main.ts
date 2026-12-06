@@ -13,7 +13,7 @@ import { GameAudio } from './audio/GameAudio';
 import { settings, updateSettings, onSettings, Settings } from './settings';
 import { trackProgress } from './render/assets';
 import { specById } from './sim/specs';
-import { NetSession } from './net/session';
+import { NetSession, type RunPlan } from './net/session';
 import { profile, finishRun, dailyCheck, owns, completeTutorial, onProfile, onAchievements, loadedFrom } from './game/profile';
 import { Tutorial } from './ui/tutorial';
 import { PhotoMode } from './ui/photo';
@@ -58,8 +58,9 @@ const menus = new Menus(ui, {
   },
   studioDrag: (dx) => studio.drag(dx), studioRelease: () => studio.release(),
   play: (mapId, carId) => startGame(mapId, carId),
-  playOnline: (mapId) => { net.setLocal(menus.localInfo()); net.startRace(mapId); void startGame(mapId, settings().car, 'host'); },
-  resume: () => setPaused(false), restart: () => { game?.restart(); setPaused(false); }, quit: () => endRun(),
+  playOnline: (mapId) => { net.setLocal(menus.localInfo()); net.setMode(settings().onlineMode, settings().raceLength); void startGame(mapId, settings().car, 'host', net.startRace(mapId)); },
+  // an online race cannot be restarted alone (the others are already on their way)
+  resume: () => setPaused(false), restart: () => { if (!canRestart()) return; game?.restart(); setPaused(false); }, quit: () => endRun(),
   camera: () => { game?.cycleCamera(); setPaused(false); },
   settingsChanged: (prev) => {
     const s = settings();
@@ -88,7 +89,7 @@ onProfile(() => ensureOwnedCar());
 onAchievements((names) => { for (const n of names) menus.toast('🏆 ' + t(n) + '  +¥ ' + num(1500)); });
 
 // ---------------- photo mode / tutorial ----------------
-const photoMode = new PhotoMode(ui, renderer.canvas, () => { hud.show(true); menus.showPause(runStats()); });
+const photoMode = new PhotoMode(ui, renderer.canvas, () => { hud.show(true); menus.showPause(runStats(), canRestart()); });
 function startPhoto() {
   if (!game || mode !== 'paused') return;
   menus.show('none'); hud.show(false);
@@ -122,9 +123,16 @@ net.onLeave = (id, info) => {
   if (game?.remotes.has(id)) { game.friendLeft(id); hud.event({ kind: 'lost', text: t('{0} LEFT', (info?.name ?? '').toUpperCase()) } as any); }
 };
 // guest: the host started a run -> load the same course (from any screen, also mid-run)
-net.onStart = (mapId) => { if (net.role === 'guest' && mode !== 'loading') { updateSettings({ map: mapId }); void startGame(mapId, settings().car, 'guest'); } };
-// keep our car info current for the friend (car / paint changes in the garage)
-onSettings(() => { if (net.connectedNow) net.setLocal(menus.localInfo()); });
+net.onStart = (plan) => { if (net.role === 'guest' && mode !== 'loading') { updateSettings({ map: plan.map }); void startGame(plan.map, settings().car, 'guest', plan); } };
+// race / battle: every phone is on the grid - the countdown starts
+net.onGo = () => game?.go();
+// keep our car info current for the friend (car / paint changes in the garage); the host's mode choice
+// shows on the friends' room screen
+onSettings(() => {
+  if (net.connectedNow) net.setLocal(menus.localInfo());
+  const s = settings();
+  if (net.role === 'host' && (net.mode !== s.onlineMode || net.len !== s.raceLength)) net.setMode(s.onlineMode, s.raceLength);
+});
 
 // ---------------- loading screen of a course ----------------
 const TIPS = [
@@ -161,7 +169,7 @@ async function requestTilt() {
 /** the phone keeps its screen on only while driving (Android: MainActivity's KazeNative) */
 function keepAwake(on: boolean) { try { (window as any).KazeNative?.keepAwake(on); } catch { /* browser */ } }
 
-async function startGame(mapId: string, carId: string, online: 'host' | 'guest' | null = null) {
+async function startGame(mapId: string, carId: string, online: 'host' | 'guest' | null = null, plan: RunPlan | null = null) {
   if (mode === 'loading') return; // a second start while a course is loading would build two games
   // only cars you own (the car select screen could hand over a locked one)
   if (!owns(carId)) { carId = profile().owned[0] ?? 'ae86'; updateSettings({ car: carId }); }
@@ -180,14 +188,22 @@ async function startGame(mapId: string, carId: string, online: 'host' | 'guest' 
   renderer.prepareRace();
   const g = new Game(renderer, input, audio);
   g.onEvent = (e) => hud.event(e);
-  g.mode = online ? 'free' : settings().playMode;
-  g.raceDifficulty = settings().raceDifficulty; g.raceLength = settings().raceLength;
+  // online: the mode the host chose (free run, race or drift battle against the friends)
+  const om = online ? (plan?.mode ?? 'free') : null;
+  g.mode = om ?? settings().playMode;
+  g.raceDifficulty = settings().raceDifficulty; g.raceLength = om ? (plan?.len ?? 1) : settings().raceLength;
   // medal challenge over (time up / lap done): show the results
   g.onChallengeEnd = () => { if (game === g && (mode === 'game' || mode === 'paused')) endRun(); };
   g.online = !!online;
-  // guest starts a few car lengths behind the host
-  // the friends start behind the host, two by two (player slots 1-4)
-  if (online === 'guest') { const k = Math.max(1, net.selfId); g.spawnOffset = 6 + 6 * Math.floor((k - 1) / 2); g.spawnSide = k % 2 ? 2.2 : -2.2; }
+  if (om && om !== 'free') {
+    // race / battle: a grid two by two in the order drawn by the host (pole on the line)
+    g.grid = plan?.grid ?? [];
+    const k = Math.max(0, g.grid.indexOf(net.selfId));
+    g.spawnOffset = 7 * Math.floor(k / 2); g.spawnSide = k % 2 ? -2.2 : 2.2;
+  } else if (online === 'guest') {
+    // free run: the friends start behind the host, two by two (player slots 1-4)
+    const k = Math.max(1, net.selfId); g.spawnOffset = 6 + 6 * Math.floor((k - 1) / 2); g.spawnSide = k % 2 ? 2.2 : -2.2;
+  }
   try {
     await g.load(mapId, carId, (f) => { bootBar.style.width = Math.round(f * 100) + '%'; });
   } catch (e) {
@@ -200,7 +216,11 @@ async function startGame(mapId: string, carId: string, online: 'host' | 'guest' 
     return;
   }
   game = g;
-  if (online) await g.attachOnline(net);
+  if (online) {
+    await g.attachOnline(net);
+    // race / battle: on the grid - the start comes when every phone is (or already came: a slow phone goes at once)
+    if (g.waitGo) { net.ready(); if (net.goPending) g.go(); }
+  }
   renderer.beginRace();
   game.rig.mode = settings().camera;
   hud.setCar(g.spec.redline, g.spec.limiter, !!g.spec.turbo);
@@ -217,6 +237,8 @@ async function startGame(mapId: string, carId: string, online: 'host' | 'guest' 
   try { await (screen.orientation as any)?.lock?.('landscape'); } catch { /* not allowed outside fullscreen */ }
 }
 
+/** an online race cannot be restarted alone (the others are already on their way) */
+const canRestart = () => !(game?.online && game.race);
 function runStats() {
   const s = game!.scorer;
   return { score: s.total, best: s.bestCombo, maxAngle: s.maxAngle, distance: s.driftDistance, time: game!.sessionTime };
@@ -227,7 +249,7 @@ function setPaused(p: boolean) {
   if (p && mode === 'game') {
     mode = 'paused'; game.paused = true; audio.setEngineActive(false); audio.setPaused(true); controls.show(false); input.clear(); input.flushEdges();
     keepAwake(false);
-    menus.showPause(runStats());
+    menus.showPause(runStats(), canRestart());
   } else if (!p && mode === 'paused') {
     mode = 'game'; game.paused = false; audio.setEngineActive(true); audio.setPaused(false); controls.show(true); menus.show('none'); input.flushEdges();
     keepAwake(true);
@@ -291,7 +313,7 @@ window.addEventListener('blur', autoPause);
 let exitAsked = 0;
 function goBack(): 'ok' | 'exit' {
   if (mode === 'loading') return 'ok';
-  if (photoMode.active) { photoMode.stop(); hud.show(true); menus.showPause(runStats()); return 'ok'; }
+  if (photoMode.active) { photoMode.stop(); hud.show(true); menus.showPause(runStats(), canRestart()); return 'ok'; }
   if (controls.editing) { controls.stopEdit(); return 'ok'; }
   if (mode === 'game') { setPaused(true); return 'ok'; }
   if (menus.back()) return 'ok';

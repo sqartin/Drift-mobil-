@@ -302,12 +302,14 @@ export function finishRun(r: RunResult): RunRewards {
   // race / drift battle: prize by position and difficulty, a bonus for the first win of each course + level
   let race: RunRewards['race'];
   if (r.race) {
-    const c = r.race, win = winPrize(c.kind, c.difficulty, c.km, c.seconds);
-    const prize = placePrize(win, c.pos, c.finished);
+    // online against friends: the easy level's prize by position, only with someone to race; the win
+    // records (achievements, first-win bonus) stay the bots'
+    const c = r.race, win = winPrize(c.kind, c.online ? 'easy' : c.difficulty, c.km, c.seconds);
+    const prize = c.online && c.racers < 2 ? 0 : placePrize(win, c.pos, c.finished);
     let bonus = 0;
     const R = (P.race ??= { starts: 0, wins: {} });
-    R.starts++;
-    if (c.finished && c.pos === 1) { const k = `${c.kind}:${c.map}:${c.difficulty}`; if (!R.wins[k]) bonus = firstWinBonus(win); R.wins[k] = (R.wins[k] ?? 0) + 1; }
+    if (!c.online) R.starts++;
+    if (!c.online && c.finished && c.pos === 1) { const k = `${c.kind}:${c.map}:${c.difficulty}`; if (!R.wins[k]) bonus = firstWinBonus(win); R.wins[k] = (R.wins[k] ?? 0) + 1; }
     money += prize + bonus; xp += (prize + bonus) / 3;
     race = { ...c, prize, bonus, win };
   }

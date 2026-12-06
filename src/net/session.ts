@@ -4,22 +4,31 @@
 // Star layout: every guest connects to the room creator (host, player 0) only. The host keeps the list of
 // players and passes every car on to the others, so a phone holds at most one connection (guests) or four
 // (host) - a full mesh would need every pair of phones to get through each other's networks.
-//  - control channel (reliable, ordered): hello / roster / start / leave / ping
+//  - control channel (reliable, ordered): hello / roster / start / ready / go / leave / ping
 //  - state channel (unreliable, unordered): car snapshots at 20 Hz - a late snapshot is useless, so it is
 //    better dropped than retransmitted (no head-of-line blocking)
 import Peer, { DataConnection, PeerOptions } from 'peerjs';
 import { t } from '../i18n';
 
-/** 2: rooms of up to five (a version 1 phone - two players - cannot join, and is told to update) */
-export const PROTOCOL = 2;
+/** 2: rooms of up to five; 3: the host chooses the mode (free run / race / drift battle) and races start
+ *  together (an older phone cannot join, and is told to update) */
+export const PROTOCOL = 3;
 export const MAX_PLAYERS = 5;
 const PREFIX = 'kaze-drift-v1-';
+/** ms between the start signal and the lights going out (covers the trip of the message) */
+const GO_LEAD = 1000;
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
 
 /** colour of each player slot (0 = host): name tag, mini map, scoreboard */
 export const PLAYER_COLORS = ['#4fc3ff', '#ff5d8f', '#7ee08a', '#c58bff', '#ff8a3d'];
 
 export interface PlayerInfo { name: string; car: string; paint: string; rims: string; livery: boolean }
+
+/** what the room drives: a free run together, a race (first across the line after `len` laps) or a drift
+ *  battle (most points in the time); len 1..3 = the lap / time choice */
+export type OnlineMode = 'free' | 'race' | 'battle';
+/** one run of the room: course, mode and the start grid (player slots, pole first) */
+export interface RunPlan { map: string; mode: OnlineMode; len: number; grid: number[] }
 
 /** compact car snapshot (arrays keep JSON small) */
 export interface CarSnapshot {
@@ -36,13 +45,17 @@ export interface CarSnapshot {
   br: number; li: number;                  // brake light 0..1, headlights 0/1
   sc: number; co: number;                  // score, live combo (incl. multiplier)
   ang: number;                             // drift angle (deg)
+  /** race / drift battle: own progress (path steps), finishing time (s, -1 = still driving), race points */
+  rc?: [number, number, number];
 }
 
 type Ctrl =
   | { k: 'hello'; v: number; info: PlayerInfo }
   /** host -> guest: everyone in the room (the guest's own slot is `you`), with the host's ping to each */
-  | { k: 'roster'; you: number; players: { id: number; info: PlayerInfo; ping: number }[] }
-  | { k: 'start'; map: string }
+  | { k: 'roster'; you: number; players: { id: number; info: PlayerInfo; ping: number }[]; mode: OnlineMode; len: number; busy: OnlineMode | null }
+  | ({ k: 'start' } & RunPlan)
+  /** guest -> host: the course is loaded, the car waits on the grid; host -> all: lights out */
+  | { k: 'ready' } | { k: 'go'; in: number }
   | { k: 'lobby' }
   | { k: 'leave' }
   | { k: 'full' }
@@ -82,15 +95,24 @@ export class NetSession {
   private state: DataConnection | null = null;
   // host: the guests
   private guests = new Map<string, Guest>();
-  /** host: the course of the run in progress (a friend joining late is sent straight into it) */
-  private currentMap: string | null = null;
+  /** host: the run in progress (a friend joining a free run late is sent straight into it) */
+  private run: (RunPlan & { ready: Set<number>; went: boolean; timer: ReturnType<typeof setTimeout> | null }) | null = null;
+  /** the mode the host has chosen for the next run (guests: as the host last told) */
+  mode: OnlineMode = 'free';
+  len = 1;
+  /** guest: the host is in a race / battle that a late joiner waits out in the room */
+  busy: OnlineMode | null = null;
+  /** the start signal of the current run has come (a phone that loads late starts at once) */
+  goPending = false;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private local: PlayerInfo;
 
   onStatus: (s: NetStatus) => void = () => {};
   /** a player joined, or changed car / paint / name */
   onHello: (id: number, info: PlayerInfo) => void = () => {};
-  onStart: (map: string) => void = () => {};
+  onStart: (plan: RunPlan) => void = () => {};
+  /** race / battle: everyone is on the grid - start the countdown */
+  onGo: () => void = () => {};
   onLobby: () => void = () => {};
   /** a player left the room (their car goes) */
   onLeave: (id: number, info: PlayerInfo | null) => void = () => {};
@@ -217,12 +239,21 @@ export class NetSession {
         this.onHello(g.id, m.info);
         if (first) {
           if (this.status !== 'connected') this.set('connected'); else this.onStatus(this.status);
-          // a friend joining during a run goes straight into it
-          if (this.currentMap) g.ctrl?.send({ k: 'start', map: this.currentMap } as Ctrl);
+          // a friend joining during a free run goes straight into it (a race is waited out in the room)
+          const r = this.run;
+          if (r && r.mode === 'free') g.ctrl?.send({ k: 'start', map: r.map, mode: r.mode, len: r.len, grid: [...r.grid, g.id] } as Ctrl);
         }
         break;
       }
       case 'leave': this.guestGone(g); break;
+      case 'ready': {
+        const r = this.run;
+        if (!r) break;
+        r.ready.add(g.id);
+        if (r.went) g.ctrl?.send({ k: 'go', in: 0 } as Ctrl); // loaded after the start: off it goes at once
+        else this.checkGo();
+        break;
+      }
       case 'ping': g.ctrl?.send({ k: 'pong', t: m.t } as Ctrl); break;
       case 'pong': { const r = performance.now() - m.t; g.rtt = g.rtt ? g.rtt * 0.7 + r * 0.3 : r; this.ping.set(g.id, g.rtt); break; }
     }
@@ -235,6 +266,7 @@ export class NetSession {
     const info = g.info;
     this.players.delete(g.id); this.ping.delete(g.id);
     if (info) { this.sendRoster(); this.onLeave(g.id, info); }
+    this.checkGo(); // the grid no longer waits for a friend who left
     // the host keeps its room open (same code) so friends can come back
     const any = [...this.guests.values()].some((x) => x.info);
     if (!any && this.status === 'connected') this.set('waiting'); else this.onStatus(this.status);
@@ -245,7 +277,26 @@ export class NetSession {
     if (this.role !== 'host') return;
     const list = [{ id: 0, info: this.local, ping: 0 }];
     for (const g of this.guests.values()) if (g.info) list.push({ id: g.id, info: g.info, ping: Math.round(g.rtt) });
-    for (const g of this.guests.values()) if (g.info && g.ctrl?.open) g.ctrl.send({ k: 'roster', you: g.id, players: list } as Ctrl);
+    const busy = this.run && this.run.mode !== 'free' ? this.run.mode : null;
+    for (const g of this.guests.values()) if (g.info && g.ctrl?.open) g.ctrl.send({ k: 'roster', you: g.id, players: list, mode: this.mode, len: this.len, busy } as Ctrl);
+  }
+  /** host: the start signal once every player on the grid has loaded (or after 40 s: a slow phone starts late) */
+  private checkGo(force = false) {
+    const r = this.run;
+    if (!r || r.went || r.mode === 'free') return;
+    const waiting = r.grid.filter((id) => (id === 0 || this.players.has(id)) && !r.ready.has(id));
+    if (waiting.length && !force) return;
+    r.went = true;
+    if (r.timer) { clearTimeout(r.timer); r.timer = null; }
+    // the lights go out a moment later on every phone: each guest takes half its ping off the wait, so the
+    // message's trip does not leave the farther phones behind
+    this.broadcast({ k: 'go', in: GO_LEAD });
+    this.goAfter(GO_LEAD);
+  }
+  private goTimer: ReturnType<typeof setTimeout> | null = null;
+  private goAfter(ms: number) {
+    if (this.goTimer) clearTimeout(this.goTimer);
+    this.goTimer = setTimeout(() => { this.goTimer = null; this.goPending = true; this.onGo(); }, Math.max(0, ms));
   }
 
   // ---------------- guest ----------------
@@ -253,6 +304,7 @@ export class NetSession {
     switch (m.k) {
       case 'roster': {
         this.selfId = m.you;
+        this.mode = m.mode ?? 'free'; this.len = m.len ?? 1; this.busy = m.busy ?? null;
         const seen = new Set<number>();
         for (const p of m.players) {
           if (p.id === m.you) continue;
@@ -268,7 +320,8 @@ export class NetSession {
       }
       case 'full': this.joinFail?.(t('That room is full ({0} players).', MAX_PLAYERS)); this.closeQuiet(); break;
       case 'version': this.set('error', t('Your friend has a different game version. Both of you need the same version.')); this.closeQuiet(); break;
-      case 'start': this.onStart(m.map); break;
+      case 'start': this.goPending = false; if (this.goTimer) { clearTimeout(this.goTimer); this.goTimer = null; } this.onStart({ map: m.map, mode: m.mode, len: m.len, grid: m.grid }); break;
+      case 'go': this.goAfter((m.in ?? 0) - this.rttMs / 2); break;
       case 'lobby': this.onLobby(); break;
       case 'leave': this.hostLost(); break;
       case 'ping': this.sendCtrl({ k: 'pong', t: m.t }); break;
@@ -306,11 +359,30 @@ export class NetSession {
   private sendCtrl(m: Ctrl) { if (this.ctrl?.open) this.ctrl.send(m); }
   private broadcast(m: Ctrl) { for (const g of this.guests.values()) if (g.info && g.ctrl?.open) g.ctrl.send(m); }
 
-  /** host: everyone into a run on this course */
-  startRace(map: string) { this.currentMap = map; this.broadcast({ k: 'start', map }); }
+  /** host: the mode of the next run (the guests see it on the room screen) */
+  setMode(mode: OnlineMode, len: number) { this.mode = mode; this.len = len; this.sendRoster(); }
+  /** host: everyone into a run on this course, in the chosen mode; the grid is drawn by lot (pole is not
+   *  always the host's). Returns the plan for the host's own run. */
+  startRace(map: string): RunPlan {
+    const ids = [0, ...[...this.guests.values()].filter((g) => g.info).map((g) => g.id)];
+    const grid = this.mode === 'free' ? ids.sort((a, b) => a - b) : ids.sort(() => Math.random() - 0.5);
+    if (this.run?.timer) clearTimeout(this.run.timer);
+    const plan: RunPlan = { map, mode: this.mode, len: this.len, grid };
+    this.run = { ...plan, ready: new Set(), went: false, timer: null };
+    this.goPending = false; if (this.goTimer) { clearTimeout(this.goTimer); this.goTimer = null; }
+    this.broadcast({ k: 'start', ...plan });
+    if (plan.mode !== 'free') this.run.timer = setTimeout(() => this.checkGo(true), 40000);
+    this.sendRoster();
+    return plan;
+  }
+  /** this phone has loaded the course and stands on the grid */
+  ready() {
+    if (this.role === 'guest') this.sendCtrl({ k: 'ready' });
+    else if (this.run) { this.run.ready.add(0); this.checkGo(); }
+  }
   /** host: our run ended (a friend joining now waits in the room) */
-  runEnded() { this.currentMap = null; }
-  backToLobby() { this.currentMap = null; this.broadcast({ k: 'lobby' }); }
+  runEnded() { if (this.run?.timer) clearTimeout(this.run.timer); this.run = null; this.sendRoster(); }
+  backToLobby() { this.runEnded(); this.broadcast({ k: 'lobby' }); }
   sendSnapshot(s: CarSnapshot) {
     if (this.role === 'host') { s.id = 0; for (const g of this.guests.values()) if (g.info && g.state?.open) g.state.send(s); }
     else if (this.state?.open) { delete s.id; this.state.send(s); }
@@ -326,7 +398,9 @@ export class NetSession {
     try { if (this.role === 'host') this.broadcast({ k: 'leave' }); else this.sendCtrl({ k: 'leave' }); } catch { /* ignore */ }
     const peer = this.peer;
     this.peer = null; this.ctrl = null; this.state = null;
-    this.guests.clear(); this.players.clear(); this.ping.clear(); this.currentMap = null;
+    if (this.run?.timer) clearTimeout(this.run.timer);
+    if (this.goTimer) { clearTimeout(this.goTimer); this.goTimer = null; }
+    this.guests.clear(); this.players.clear(); this.ping.clear(); this.run = null; this.busy = null; this.goPending = false;
     this.whenRoster = null; this.joinFail = null;
     if (peer) setTimeout(() => peer.destroy(), 150); // let the 'leave' message flush
     if (this.status !== 'idle') this.set('closed');

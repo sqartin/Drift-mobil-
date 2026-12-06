@@ -52,7 +52,7 @@ export interface HudState {
   /** start countdown: seconds left (car held on the line), 0 = racing */
   countdown: number;
   /** race / drift battle against bots: position, lap, clock and the leaderboard (leader first) */
-  race: { kind: RaceKind; pos: number; n: number; lap: number; laps: number; clock: number; over: boolean; rows: { name: string; me: boolean; val: string }[] } | null;
+  race: { kind: RaceKind; pos: number; n: number; lap: number; laps: number; clock: number; over: boolean; rows: { name: string; me: boolean; val: string; color?: string }[] } | null;
 }
 
 /** lateral acceleration the braking assist / guide line plan corners with: the tyres give ~1.0 g on
@@ -82,6 +82,8 @@ export class Game {
   paused = false;
   /** start countdown (s): the car waits on the line, the clocks, ghost and AI leader start on GO */
   countdown = 0;
+  /** online race / battle: the car waits on the grid until every phone has loaded (go() starts the countdown) */
+  waitGo = false;
   static readonly COUNTDOWN = 2;
   static readonly RACE_COUNTDOWN = 3;
   /** score of a timed score challenge at the buzzer (driving on during the 1.2 s before results doesn't count) */
@@ -100,7 +102,7 @@ export class Game {
   readonly perf = { physics: 0, logic: 0, render: 0, frames: 0, steps: 0 };
   /** tests: run gameplay without rendering */
   simOnly = false;
-  // ---- online (2 players) ----
+  // ---- online (up to 5 players) ----
   net: NetSession | null = null;
   /** online: the other players' cars by player slot */
   readonly remotes = new Map<number, RemoteCar>();
@@ -108,6 +110,8 @@ export class Game {
   private readonly snap: CarSnapshot = { t: 0, p: [0, 0, 0], q: [0, 0, 0, 1], v: [0, 0, 0], st: 0, wf: 0, wr: 0, sm: [0, 0, 0, 0], rpm: 0, gear: 1, br: 0, li: 0, sc: 0, co: 0, ang: 0 };
   /** player slots whose car model is loading */
   private joining = new Set<number>();
+  /** online race / battle: the racer index of each friend on the grid by player slot */
+  private raceRemote = new Map<number, number>();
   // ---- career features ----
   mapId = '';
   /** chosen before load: 'tandem' adds the AI leader (courses with a road) */
@@ -208,7 +212,8 @@ export class Game {
       this.r.scene.add(this.ai.view.root);
       this.cars = [this.ai];
     }
-    if (racing) await this.loadBots(carId);
+    if (racing && !this.online) await this.loadBots(carId);
+    else if (racing) { this.ensureCurv(); this.pathStep = this.measureStep(); }
     this.r.scene.add(this.smoke.points, this.skids.mesh, this.racingLine.mesh);
     this.lightsOn = track.env.headlights;
     this.audio?.setAmbience(track.env.ambience);
@@ -273,13 +278,18 @@ export class Game {
     this.hud.redline = this.spec.redline; this.hud.limiter = this.spec.limiter; this.hud.turbo = !!this.spec.turbo;
   }
 
+  /** metres per path step of the course */
+  private measureStep() {
+    let len = 0; const path = this.track.path, n = path.length;
+    for (let i = 0; i < n; i++) len += Math.hypot(path[(i + 1) % n].x - path[i].x, path[(i + 1) % n].z - path[i].z);
+    return len / n;
+  }
   /** race modes: three opponents in cars close to the player's, tuned to the difficulty level */
   private async loadBots(carId: string) {
     const track = this.track, sk = BOT_SKILL[this.raceDifficulty];
     this.ensureCurv();
-    let len = 0; const path = track.path, n = path.length;
-    for (let i = 0; i < n; i++) len += Math.hypot(path[(i + 1) % n].x - path[i].x, path[(i + 1) % n].z - path[i].z);
-    this.pathStep = len / n;
+    const path = track.path;
+    this.pathStep = this.measureStep();
     const pi = perfIndex(this.spec);
     // the cars nearest to the player's performance (not the same model), then a random pick of them
     const pool = CAR_SPECS.filter((c) => c.id !== carId).sort((a, b) => Math.abs(perfIndex(a) - pi) - Math.abs(perfIndex(b) - pi)).slice(0, 5);
@@ -319,7 +329,8 @@ export class Game {
     this.distanceToRoad();
     const kind = this.mode as RaceKind, L = Math.max(1, Math.min(3, Math.round(this.raceLength)));
     const R = this.race = new RaceSession(kind, this.raceDifficulty, kind === 'race' ? RACE_LAPS[L - 1] : BATTLE_SECONDS[L - 1], n, this.pathStep);
-    R.add(settings().playerName, this.spec.id, true, 0);
+    // online: the rows behind pole start that far behind the line (the distance is the same for everyone)
+    R.add(settings().playerName, this.spec.id, true, -Math.round(this.spawnOffset / this.pathStep));
     const side = Math.min(2.4, this.track.roadHalfWidth * 0.4);
     this.bots.forEach((b, i) => {
       const ahead = 4 + i * 3; // path steps: ~8 m, 14 m, 20 m in front of the player
@@ -333,6 +344,27 @@ export class Game {
     this.raceHudT = 0; this.racePos = 0; this.raceLap = 1; this.raceEnded = false;
     // drifting door to door with an opponent multiplies the points, like a tandem
     this.scorer.proximityTargets = kind === 'battle' ? [{ label: 'TANDEM', distanceTo: (x, z) => { let d = Infinity; for (const b of this.bots) d = Math.min(d, Math.hypot(b.vehicle.position.x - x, b.vehicle.position.z - z)); return d - 2.2; } }] : [];
+    // online: the friends on the grid (their phones report their race)
+    this.raceRemote.clear();
+    if (this.online) { if (this.net) this.addRemoteRacers(); this.scorer.proximityTargets = this.friendTandem(); }
+  }
+  private addRemoteRacers() {
+    const R = this.race, net = this.net;
+    if (!R || !net) return;
+    for (const id of this.grid.length ? this.grid : [...net.players.keys()]) {
+      const info = net.players.get(id);
+      if (id === net.selfId || !info || this.raceRemote.has(id)) continue;
+      this.raceRemote.set(id, R.addRemote(info.name, info.car, PLAYER_COLORS[id % PLAYER_COLORS.length]));
+      this.raceIdx.push(0); this.raceScores.push(0);
+    }
+  }
+  /** online: the start grid of the run (player slots, pole first) */
+  grid: number[] = [];
+  /** online: lights out - the countdown starts (every phone has loaded) */
+  go() { if (!this.waitGo) return; this.waitGo = false; this.countdown = Game.RACE_COUNTDOWN; this.lastCount = 0; }
+  /** drifting close to any friend's car multiplies the points (same rule as near-wall) */
+  private friendTandem() {
+    return [{ label: 'TANDEM', distanceTo: (x: number, z: number) => { let d = Infinity; for (const r of this.remotes.values()) if (r.visible) d = Math.min(d, Math.hypot(r.position.x - x, r.position.z - z)); return d - 2.2; } }];
   }
 
   restart() {
@@ -358,12 +390,14 @@ export class Game {
     this.courseIdx = -1; this.offDrive = 0; this.offTimer = 0;
     if (this.ai) { this.distanceToRoad(); this.ai.placeAt(this.pathIdx, 9); }
     this.scorer.proximityTargets = this.ai ? [{ label: 'TANDEM', distanceTo: (x, z) => Math.hypot(this.ai!.vehicle.position.x - x, this.ai!.vehicle.position.z - z) - 2.2 }] : this.scorer.proximityTargets;
-    if (this.bots.length) this.gridStart();
+    if (this.bots.length || (this.online && isRaceMode(this.mode) && this.track.path.length)) this.gridStart();
     this.smoke.clear(); this.skids.clear();
     this.rig.reset();
     this.sessionTime = 0;
     this.input.clear();
     this.countdown = this.race ? Game.RACE_COUNTDOWN : Game.COUNTDOWN; this.lastCount = 0;
+    // online race / battle: wait on the grid for the other phones
+    this.waitGo = this.online && !!this.race;
   }
   private lastCount = 0;
 
@@ -417,17 +451,20 @@ export class Game {
     if (!this.paused) {
       const inp = this.input.update(dt, v.rearSlip, v.speed, v.spec.maxSteer * Math.PI / 180, v.frontTravel, v.slipRate);
       // start countdown: the car is held on the line (handbrake, no gas) until GO
-      const holding = this.countdown > 0;
+      const holding = this.waitGo || this.countdown > 0;
       if (holding) {
         inp.throttle = 0; inp.brake = 0; inp.handbrake = 1; inp.shiftUp = inp.shiftDown = false;
-        const n = Math.ceil(this.countdown);
-        if (n !== this.lastCount) { this.lastCount = n; this.audio?.ui('click'); }
-        this.countdown = Math.max(0, this.countdown - dt);
-        if (this.countdown === 0) this.audio?.ui('confirm');
+        if (!this.waitGo) {
+          const n = Math.ceil(this.countdown);
+          if (n !== this.lastCount) { this.lastCount = n; this.audio?.ui('click'); }
+          this.countdown = Math.max(0, this.countdown - dt);
+          if (this.countdown === 0) this.audio?.ui('confirm');
+        }
       }
-      this.hud.countdown = this.countdown;
+      // -1: waiting for the other phones
+      this.hud.countdown = this.waitGo ? -1 : this.countdown;
       if (this.input.camera) this.cycleCamera();
-      if (this.input.reset) this.respawn();
+      if (this.input.reset && !this.waitGo) this.respawn();
       if (this.input.lights) this.lightsOn = !this.lightsOn;
       v.autoShift = settings().autoShift;
       v.arcade = settings().drivingMode === 'arcade' ? 1 : 0;
@@ -671,7 +708,9 @@ export class Game {
   async attachOnline(net: NetSession) {
     this.net = net;
     // tandem bonus: drifting close to any friend's car multiplies points (same rule as near-wall)
-    this.scorer.proximityTargets = [{ label: 'TANDEM', distanceTo: (x, z) => { let d = Infinity; for (const r of this.remotes.values()) if (r.visible) d = Math.min(d, Math.hypot(r.position.x - x, r.position.z - z)); return d - 2.2; } }];
+    this.scorer.proximityTargets = this.friendTandem();
+    // race / battle: the friends on the grid join the standings
+    this.addRemoteRacers();
     await Promise.all([...net.players].map(([id, info]) => this.setRemote(id, info)));
   }
   /** a friend joined, or changed car / paint / name */
@@ -700,6 +739,9 @@ export class Game {
   friendLeft(id: number) {
     const r = this.remotes.get(id);
     if (r) { r.dispose(this.r.scene); this.remotes.delete(id); }
+    // a friend who leaves the race is out of it (the others do not wait for their finish)
+    const ri = this.raceRemote.get(id);
+    if (ri !== undefined && this.race) { const rr = this.race.racers[ri]; if (rr.finish === null) rr.out = true; }
   }
   detachOnline() {
     for (const r of this.remotes.values()) r.dispose(this.r.scene);
@@ -778,6 +820,12 @@ export class Game {
     const R = this.race;
     if (!R) { this.hud.race = null; return; }
     const battle = R.kind === 'battle';
+    // online: the friends' progress, finishing time and points as their phones report them (also after our
+    // flag: the results show the latest)
+    for (const [id, ri] of this.raceRemote) {
+      const rc = this.remotes.get(id)?.latest?.rc;
+      if (rc) R.setRemote(ri, rc[0], rc[1] >= 0 ? rc[1] : null, rc[2]);
+    }
     if (!holding && !R.over) {
       this.distanceToRoad();
       this.raceIdx[0] = this.pathIdx; this.raceScores[0] = this.scorer.total + this.scorer.comboValue;
@@ -811,7 +859,8 @@ export class Game {
       }
     }
     // HUD: position / lap / clock every frame, the board 4 times a second
-    const h = this.hud.race ?? (this.hud.race = { kind: R.kind, pos: 1, n: R.racers.length, lap: 1, laps: R.length, clock: 0, over: false, rows: R.racers.map(() => ({ name: '', me: false, val: '' })) });
+    const h = this.hud.race ?? (this.hud.race = { kind: R.kind, pos: 1, n: R.racers.length, lap: 1, laps: R.length, clock: 0, over: false, rows: [] });
+    while (h.rows.length < R.racers.length) h.rows.push({ name: '', me: false, val: '' });
     h.kind = R.kind; h.n = R.racers.length; h.laps = R.length; h.clock = R.clock; h.over = R.over;
     this.raceHudT -= dt;
     if (this.raceHudT <= 0 || R.over) {
@@ -820,8 +869,9 @@ export class Game {
       h.pos = R.playerPos(); h.lap = R.lapOf(R.racers[0]);
       for (let i = 0; i < st.length; i++) {
         const s = st[i], row = h.rows[i];
-        row.name = s.name; row.me = s.player;
-        row.val = battle ? num(s.score) : s.finish !== null ? fmtTime(s.finish) : s.player ? '' : (s.gapM > 0 ? '+' : '−') + Math.abs(s.gapM) + ' m';
+        row.name = s.name; row.me = s.player; row.color = this.online ? (s.player ? '#ffb21a' : s.color) : undefined;
+        const out = !s.player && R.racers.find((r) => r.name === s.name && r.remote)?.out;
+        row.val = battle ? num(s.score) : s.finish !== null ? fmtTime(s.finish) : s.player ? '' : out ? 'DNF' : (s.gapM > 0 ? '+' : '−') + Math.abs(s.gapM) + ' m';
       }
     }
   }
@@ -836,6 +886,7 @@ export class Game {
       // consolation prize and showed "4/4" for a DNF); a battle is finished when its time is up
       finished: R.kind === 'battle' ? R.over : R.racers[0].finish !== null,
       km: R.kind === 'race' ? R.length * this.lapKm() : 0, seconds: R.kind === 'battle' ? R.length : 0, time: R.time, standings: R.standings(),
+      online: this.online || undefined,
     };
   }
 
@@ -890,6 +941,8 @@ export class Game {
       }
       s.rpm = Math.round(v.rpm); s.gear = v.gear; s.br = brake > 0.1 ? 1 : 0; s.li = this.lightsOn ? 1 : 0;
       s.sc = this.scorer.total; s.co = Math.round(this.scorer.current * this.scorer.multiplier); s.ang = Math.round(this.scorer.angle);
+      const R = this.race;
+      if (R) { const me = R.racers[0]; s.rc = [Math.round(me.tracker.prog * 10) / 10, me.finish ?? -1, Math.round(me.score)]; } else delete s.rc;
       net.sendSnapshot(s);
     }
     // cars of friends who are in the room but not loaded yet (joined during the run)
@@ -918,7 +971,8 @@ export class Game {
         dist: Math.round(Math.hypot(rc.position.x - v.position.x, rc.position.z - v.position.z)),
       });
     }
-    if (!list.length) this.hud.friends = null;
+    // a race / battle has its own board (positions): no second one
+    if (!list.length || this.race) this.hud.friends = null;
   }
 
   private updateFx(dt: number) {

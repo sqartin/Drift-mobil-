@@ -345,6 +345,11 @@ input[type=color] { width: 44px; height: 32px; border: 1px solid var(--line-2); 
 /* a room of up to five: compact rows, the code stays on screen (more friends can join) */
 #online .ostatus { overflow-y: auto; min-height: 0; }
 #online .roomrow { display: flex; align-items: center; gap: 12px; margin: 6px 0 2px; }
+/* the room's mode: red seal + name + laps / time */
+#online .roommode { display: flex; align-items: center; gap: 10px; margin: 4px 0 4px; font-size: 15px; }
+#online .roommode .kj { font-family: var(--brush); font-size: 16px; line-height: 1; padding: 4px 5px; background: var(--red); color: var(--bone); border-radius: 4px 3px 5px 3px; transform: rotate(-3deg); }
+#online .roommode span:last-child:not(.kj) { color: var(--bone-dim, #b9b4a8); }
+#online .hint.warn { color: #ffb21a; }
 #online .roomcode.sm { font-size: 24px; letter-spacing: .14em; margin: 0; }
 @media (max-height: 480px) { #online .pl { padding: 3px 0; font-size: 14px; } #online .ostatus .hint { font-size: 12px; } }
 
@@ -669,6 +674,10 @@ button.chip.carchip { display: flex; align-items: center; gap: 4px; min-height: 
 #hud .countdown.go { flex-direction: column; align-items: center; gap: 0; color: var(--bone); }
 #hud .countdown .kj { font-family: var(--brush); line-height: 1; color: var(--red); text-shadow: 0 0 2px var(--bone), 0 0 2px var(--bone), 0 5px 26px rgba(0,0,0,.7); }
 #hud .countdown small { margin-top: 4px; font-size: .3em; letter-spacing: .12em; color: var(--bone); }
+/* online race: the car waits on the grid until every phone has loaded */
+#hud .countdown.wait { top: 30%; font-size: 22px; animation: none; }
+#hud .countdown.wait small { font-size: 1em; letter-spacing: .06em; padding: 8px 16px; border-radius: 8px; background: rgba(10,12,16,.62); animation: waitpulse 1.6s ease-in-out infinite; }
+@keyframes waitpulse { 50% { opacity: .55; } }
 #hud .racebar { font-weight: 400; }
 #hud .racebar .pos { font-style: normal; }
 #hud .racebar .pos i.kanji { margin: 0 4px 0 2px; font-family: var(--brush); font-style: normal; font-size: 15px; color: var(--bone); }
