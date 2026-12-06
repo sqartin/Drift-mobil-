@@ -182,7 +182,7 @@ export const TR: Record<string, string> = {
   'Press back again to leave the game': 'Oyundan çıkmak için geri tuşuna bir daha bas',
   'Graphics were reset - quality lowered one step': 'Grafikler sıfırlandı - kalite bir kademe düşürüldü',
   'Your save was damaged - the last backup was restored': 'Kayıt bozulmuştu - son yedek geri yüklendi',
-  'BACK ON THE ROAD': 'YOLA DÖNDÜN', 'WRONG WAY': 'TERS YÖN', 'TIP': 'İPUCU',
+  'BACK ON THE ROAD': 'YOLA DÖNDÜN', 'NO SHORTCUTS': 'KESTİRME YOK', 'WRONG WAY': 'TERS YÖN', 'TIP': 'İPUCU',
   'Tap E-BRAKE on the way into a corner, then stay on the gas': 'Viraja girerken EL FRENİ\'ne dokun, sonra gazı bırakma',
   'Counter-steer early and gently - a big correction spins the car': 'Kontrayı erken ve yumuşak ver - sert düzeltme arabayı döndürür',
   'Link the corners without straightening up: the multiplier keeps growing': 'Virajları düzelmeden birbirine bağla: çarpan büyümeye devam eder',

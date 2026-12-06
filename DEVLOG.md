@@ -738,3 +738,31 @@ pause, saving, sound, network). The list below is what was found; everything in 
   real phone (the page side of each is tested; the Android side compiles and is unverified here).
 - Tests: 88 unit tests (new: save loading, turbo torque, held angle, instant quit, records by mode, tutorial
   skip, time format, music), the two end-to-end flows, the race and battle runs, 0 console errors.
+
+## v1.29 — back onto the road in races, no shortcuts
+
+Reported: in a race a car that left the road could cut across to a later part of the course, and the reset
+button sometimes put the car on the road facing the wrong way.
+
+- **Why the reset faced the wrong way.** The reset used the nearest of the spawn points laid every 25 m along
+  the road, measured in a straight line. Next to a hairpin, or after falling down the slope, the nearest point
+  can be on the other leg of the course: the car came back on a different part of the road, which runs the
+  other way across the screen (and in a race, further along). Even on the right leg the heading was the
+  road's direction 0-12 m away from the car, up to 43° off in a tight corner.
+- **Now** the car goes back onto the centre line at the last course point it had on the road, facing the
+  course direction exactly at that point. Measured on touge, usui, akagi, canyon and the circuit with the car
+  turned around before the reset: heading error 0° on every point (it was up to 30-43°). If another car stands
+  on the spot, the car is put a few metres back. Maps without a course (industrial, parking) keep their spawn
+  points.
+- **Off the road in a race or a medal run:** back on the line after 2 s (was 2.5 s; free runs keep 2.5 s), at
+  the point where the car left the road, with "YOLA DÖNDÜN".
+- **No shortcuts:** when the car is back on the road, the course distance won since the last point on the road
+  must fit the distance actually driven (course metres <= driven metres x 1.3 + 12 m). Cutting across a hairpin
+  or through the grass puts the car back where it left the road with "KESTİRME YOK"; race progress goes back
+  with it (the lap counter already counts backwards steps). Going wide on the outside of a corner, or running
+  off on a straight, is never counted as a shortcut.
+- Tests: on every map a jump across the hairpin is caught and the car is back at the start of the cut; leaving
+  the road sideways brings the car back after 2.1 s at the point it left; 5 sloppy autopilot runs of 60-80 s on
+  akagi and canyon: 18 returns to the road, 0 false shortcut calls (one shortcut call in an earlier run was the
+  autopilot getting onto the next leg of a hairpin). Race (akagi) and drift battle (canyon) flows end with 0
+  errors; 88 unit tests pass.

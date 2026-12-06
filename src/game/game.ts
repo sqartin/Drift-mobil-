@@ -352,6 +352,7 @@ export class Game {
     // a results timer from the run just ended must not end the new one
     if (this.endTimer) { clearTimeout(this.endTimer); this.endTimer = null; }
     this.endScore = null; this.wrongT = 0; this.hud.wrongWay = false;
+    this.courseIdx = -1; this.offDrive = 0; this.offTimer = 0;
     if (this.ai) { this.distanceToRoad(); this.ai.placeAt(this.pathIdx, 9); }
     this.scorer.proximityTargets = this.ai ? [{ label: 'TANDEM', distanceTo: (x, z) => Math.hypot(this.ai!.vehicle.position.x - x, this.ai!.vehicle.position.z - z) - 2.2 }] : this.scorer.proximityTargets;
     if (this.bots.length) this.gridStart();
@@ -363,18 +364,39 @@ export class Game {
   }
   private lastCount = 0;
 
-  /** back onto the road at the nearest point; auto = the game did it (off the road, on the roof, stuck) */
-  respawn(auto = false) {
-    if (auto) this.onEvent({ kind: 'lost', text: t('BACK ON THE ROAD') });
+  /** back onto the road; auto = the game did it (off the road, on the roof, stuck), cut = a shortcut was taken.
+   *  On a course map the car goes onto the centre line at the last point it had on the road, facing the course
+   *  direction (the nearest spawn point could be on the next leg of a hairpin, turned the other way; in a race
+   *  it could also be further along). Maps without a course use their spawn points. */
+  respawn(auto = false, cut = false) {
+    if (cut) this.onEvent({ kind: 'lost', text: t('NO SHORTCUTS') });
+    else if (auto) this.onEvent({ kind: 'lost', text: t('BACK ON THE ROAD') });
     this.offTimer = 0;
-    const sp = this.track.nearestRespawn(this.vehicle.position);
-    this.vehicle.reset(sp.pos, sp.heading);
+    const path = this.track.path, n = path.length;
+    if (n > 4) {
+      if (this.courseIdx < 0) { this.distanceToRoad(); this.courseIdx = this.pathIdx; }
+      // step back along the course if another car is standing on the spot
+      let i = this.courseIdx;
+      for (let k = 0; k < 6 && this.cars.some((c) => Math.hypot(c.vehicle.position.x - path[i].x, c.vehicle.position.z - path[i].z) < 5); k++) i = (i - 3 + n) % n;
+      const a = path[(i - 1 + n) % n], b = path[(i + 2) % n];
+      _v.set(path[i].x, path[i].y + 0.4, path[i].z);
+      this.vehicle.reset(_v, Math.atan2(b.x - a.x, b.z - a.z));
+      this.pathIdx = this.courseIdx = i; this.offDrive = 0;
+    } else {
+      const sp = this.track.nearestRespawn(this.vehicle.position);
+      this.vehicle.reset(sp.pos, sp.heading);
+    }
     this.prevPos.copy(this.vehicle.position); this.prevQuat.copy(this.vehicle.quaternion);
     this.vehicle.gear = 1;
     this.skids.break();
     this.rig.reset();
     this.scorer.events.length = 0;
   }
+  /** races and medal runs: the course has a direction and no shortcuts */
+  private get strictCourse() { return !!(this.race || this.challenge); }
+  /** last course point reached on the road (-1 = not known yet) and metres driven since */
+  private courseIdx = -1;
+  private offDrive = 0;
 
   cycleCamera() {
     const i = CAMERA_MODES.indexOf(this.rig.mode);
@@ -451,7 +473,23 @@ export class Game {
       // left the road (e.g. jumped a barrier onto the hillside): bring the car back after a moment
       if (this.track.path.length) {
         const d = this.distanceToRoad();
-        if (d > this.track.roadHalfWidth + 4) { this.offTimer += dt; if (this.offTimer > 2.5 || d > this.track.roadHalfWidth + 25) { this.respawn(true); this.offTimer = 0; } } else this.offTimer = 0;
+        const off = d > this.track.roadHalfWidth + 4;
+        // races and medal runs: back onto the line sooner, and no gain from leaving the road. The course
+        // distance won since the last point on the road must fit the distance actually driven - cutting
+        // across a hairpin or through the grass puts the car back where it left the course.
+        // (every mode keeps the last point on the road: a reset puts the car back there)
+        const strict = this.strictCourse && !holding;
+        let cut = false;
+        const n = this.track.path.length;
+        this.offDrive += Math.hypot(v.velocity.x, v.velocity.z) * dt;
+        if (this.courseIdx < 0) this.courseIdx = this.pathIdx;
+        if (!off) {
+          let gain = this.pathIdx - this.courseIdx; if (gain > n / 2) gain -= n; if (gain < -n / 2) gain += n;
+          if (strict && gain * this.pathStep > this.offDrive * 1.3 + 12) cut = true;
+          else { this.courseIdx = this.pathIdx; this.offDrive = 0; }
+        }
+        if (cut) this.respawn(true, true);
+        else if (off) { this.offTimer += dt; if (this.offTimer > (strict ? 2 : 2.5) || d > this.track.roadHalfWidth + 25) { this.respawn(true); this.offTimer = 0; } } else this.offTimer = 0;
         // wrong way (races and medal runs only - a free run may go wherever it likes): moving against the
         // course direction for over a second
         if (this.race || this.challenge) {
