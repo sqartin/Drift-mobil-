@@ -147,6 +147,9 @@ export class ZoneSystem {
     this.onFinish({ zone: id, stars, points: p });
   }
 
+  /** the run ends inside a zone: its points count (they used to be dropped without stars) */
+  leave() { if (this.current >= 0) { this.finish(this.current); this.current = -1; this.points = 0; } }
+
   reset() { this.current = -1; this.points = 0; this.lastTotal = 0; this.visited.clear(); for (const z of this.zones) this.runStars[z.id] = 0; }
 
   dispose() { this.group.removeFromParent(); this.mats.forEach((m) => m.dispose()); this.geos.forEach((g) => g.dispose()); this.texs.forEach((t) => t.dispose()); }

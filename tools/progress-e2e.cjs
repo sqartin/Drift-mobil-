@@ -14,7 +14,7 @@ const { chromium, devices } = require('playwright');
   await p.evaluate(() => window.__app.updateSettings({ quality: 'low' }));
   await p.tap('.tap-start'); await p.waitForTimeout(1200);
   await shot('p01-menu-toast');
-  console.log('pchip', await p.textContent('#menu [data-m=pchip]'), '| toast', await p.textContent('#menu [data-m=toast]'));
+  console.log('pchip', await p.textContent('#menu [data-m=pchip]'), '| toast', await p.textContent('#ui .toast'));
   // events
   await p.tap('#menu nav button[data-go=events]'); await p.waitForTimeout(500); await shot('p02-events-daily');
   for (const k of ['weekly', 'missions', 'ach', 'records']) { await p.tap(`#events .cats button[data-k=${k}]`); await p.waitForTimeout(300); await shot('p03-events-' + k); }

@@ -39,18 +39,21 @@ export class Hud {
         <div class="racebar" data-q="racebar"><span class="pos tnum" data-q="rpos"></span><span class="lap tnum" data-q="rlap"></span><span class="clock tnum" data-q="rclock"></span></div>
         <div class="combo" data-q="combo"><span class="val tnum" data-q="comboVal">0</span><span class="mult" data-q="mult">×1.0</span></div>
         <div class="combo-timer"><i data-q="timer" style="transform:scaleX(0)"></i></div>
-        <div class="zonebar" data-q="zonebar"><span class="zn" data-q="zn"></span><span class="zp tnum" data-q="zp"></span><span class="zs" data-q="zs"></span></div>
-        <div class="tandembar" data-q="tandem"></div>
-        <div class="friend" data-q="friend"><span class="dot" data-q="fdot"></span><b data-q="fname"></b><span class="tnum" data-q="fscore">0</span><span class="fcombo tnum" data-q="fcombo"></span><span class="fmeta tnum" data-q="fmeta"></span></div>
-      </div>
-      <div class="angle-gauge" data-q="angleWrap">
+        <div class="midrow">
+        <div class="angle-gauge" data-q="angleWrap">
         <svg viewBox="0 0 220 64"><path d="${arcPath(110, 110, 96, 210, 330)}" stroke="rgba(255,255,255,.18)" stroke-width="2" fill="none"/>
         <path d="${arcPath(110, 110, 96, 240, 300)}" stroke="rgba(255,178,26,.5)" stroke-width="4" fill="none"/>
         <g data-q="angleNeedle"><line x1="110" y1="8" x2="110" y2="26" stroke="#fff" stroke-width="3" stroke-linecap="round"/></g></svg>
         <div class="deg tnum" data-q="deg">0°</div>
       </div>
+        <div class="zonebar" data-q="zonebar"><span class="zn" data-q="zn"></span><span class="zp tnum" data-q="zp"></span><span class="zs" data-q="zs"></span></div>
+        <div class="tandembar" data-q="tandem"></div>
+        </div>
+        <div class="wrongway" data-q="wrong"><span class="kanji" aria-hidden="true">逆走</span>${t('WRONG WAY')}</div>
+        <div class="friend" data-q="friend"><span class="dot" data-q="fdot"></span><b data-q="fname"></b><span class="tnum" data-q="fscore">0</span><span class="fcombo tnum" data-q="fcombo"></span><span class="fmeta tnum" data-q="fmeta"></span></div>
+        <div class="popups" data-q="popups"></div>
+      </div>
       <div class="raceboard" data-q="rboard"></div>
-      <div class="popups" data-q="popups"></div>
       <div class="countdown" data-q="cd"></div>
       <div class="dash">
         <button class="icon-btn" data-q="resetBtn" aria-label="${t('Reset car')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></button>
@@ -102,7 +105,7 @@ export class Hud {
 
   // last written values: DOM/SVG writes trigger style recalculation, so only write on change
   private fT = 0;
-  private w = { zOn: false, zPts: -1, zN: -1, tOn: false, tTxt: '', fOn: false, tach: -1, red: false, redl: false, spd: -1, boost: -1, comboOn: false, timer: -1, angOn: false, ang: 999, deg: -1, chOn: false, chClock: '', chLap: '', chKey: '', cd: '', rOn: false, rPos: '', rLap: '', rClock: '', rKey: '' };
+  private w = { wrong: false, zOn: false, zPts: -1, zN: -1, tOn: false, tTxt: '', fOn: false, tach: -1, red: false, redl: false, spd: -1, boost: -1, comboOn: false, timer: -1, angOn: false, ang: 999, deg: -1, chOn: false, chClock: '', chLap: '', chKey: '', cd: '', rOn: false, rPos: '', rLap: '', rClock: '', rKey: '' };
   private cdT: any = 0;
   update(s: HudState, dt: number) {
     const q = this.q, w = this.w;
@@ -193,6 +196,7 @@ export class Hud {
         q.rboard.innerHTML = rc.rows.map((r, i) => `<div class="${r.me ? 'me' : ''}"><i>${i + 1}</i><b>${r.name.replace(/[<>&]/g, '')}</b><span class="tnum">${r.val}</span></div>`).join('');
       }
     }
+    if (s.wrongWay !== w.wrong) { w.wrong = s.wrongWay; q.wrong.classList.toggle('on', s.wrongWay); }
     const td = s.tandem;
     if (!td) { if (w.tOn) { w.tOn = false; q.tandem.classList.remove('on'); } }
     else {
@@ -294,7 +298,7 @@ export class TouchControls {
       let id: number | null = null;
       el.addEventListener('pointerdown', (e) => { id = e.pointerId; el.setPointerCapture(e.pointerId); el.classList.add('down'); on(); this.haptic(); e.preventDefault(); });
       const up = (e: PointerEvent) => { if (e.pointerId !== id) return; id = null; el.classList.remove('down'); off(); };
-      el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+      el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up as any);
     };
     this.installEditorInput();
     hold(c('ebrake'), () => (this.input.touch.handbrake = 1), () => (this.input.touch.handbrake = 0));
@@ -320,7 +324,7 @@ export class TouchControls {
       this.applyWheel();
     });
     const wup = (e: PointerEvent) => { if (e.pointerId !== this.wheelPointer) return; this.wheelPointer = null; this.springing = true; };
-    wheel.addEventListener('pointerup', wup); wheel.addEventListener('pointercancel', wup);
+    wheel.addEventListener('pointerup', wup); wheel.addEventListener('pointercancel', wup); wheel.addEventListener('lostpointercapture', wup as any);
     this.applySettings();
   }
 
@@ -366,13 +370,16 @@ export class TouchControls {
   }
 
   // ---------------- layout editor ----------------
-  private editing = false;
+  editing = false;
+  private editDone: (() => void) | null = null;
+  /** leave the editor without saving (the phone's BACK key) */
+  stopEdit() { if (!this.editing) return; const d = this.editDone; this.endEdit(); d?.(); }
   private editBar: HTMLElement | null = null;
   private sel: string | null = null;
   private working: Record<string, { x: number; y: number; s: number }> = {};
   /** open the editor over the current screen; `done` is called when the player taps Done */
   startEdit(done: () => void) {
-    this.editing = true; this.sel = null;
+    this.editing = true; this.sel = null; this.editDone = done;
     const left = settings().leftHanded;
     this.working = {};
     for (const [id, p] of Object.entries(this.layout())) this.working[id] = { x: left && !settings().controlLayout?.[id] ? 1 - p.x : p.x, y: p.y, s: p.s };
@@ -445,6 +452,9 @@ export class TouchControls {
     // hide on devices without touch unless forced
     const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
     this.el.classList.toggle('shown', on && (touch || settings().forceTouchControls));
+    // hidden controls get no pointerup: forget the fingers that were on them (a wheel that kept its old
+    // pointer ignored the next touch)
+    if (!on) { this.wheelPointer = null; this.springing = true; this.el.querySelectorAll('.down').forEach((e) => e.classList.remove('down')); }
     if (on) this.applySettings(); // layout may have changed in the menus
     if (!on) { this.wheelAngle = 0; this.applyWheel(); }
   }

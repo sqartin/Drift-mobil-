@@ -5,19 +5,24 @@ import { CarView } from './carView';
 import { specById } from '../sim/specs';
 
 const HZ = 15, MAX_FRAMES = HZ * 60 * 6;
-interface GhostData { car: string; paint: string; score: number; frames: number[] }
-const key = (map: string) => 'kaze-ghost-v1-' + map;
+interface GhostData { car: string; paint: string; score: number; frames: number[]; /** lap time of a time-attack ghost (s) */ time?: number }
+/** one ghost per course for free runs (best drift score) and one for the time attack (best lap) */
+const key = (map: string, timeAttack = false) => 'kaze-ghost-v1-' + map + (timeAttack ? '-time' : '');
 
-export function loadGhost(map: string): GhostData | null {
-  try { const r = localStorage.getItem(key(map)); return r ? JSON.parse(r) : null; } catch { return null; }
+export function loadGhost(map: string, timeAttack = false): GhostData | null {
+  try { const r = localStorage.getItem(key(map, timeAttack)); return r ? JSON.parse(r) : null; } catch { return null; }
 }
 
 export class GhostRecorder {
   private frames: number[] = [];
   private t = 0;
-  reset() { this.frames.length = 0; this.t = 0; }
-  update(dt: number, p: THREE.Vector3, q: THREE.Quaternion) {
+  /** score when the recording ran full (6 min): a longer run is compared by this, not by its final total -
+   *  a 20-minute marathon used to set a ghost score no normal run could beat */
+  private capScore: number | null = null;
+  reset() { this.frames.length = 0; this.t = 0; this.capScore = null; }
+  update(dt: number, p: THREE.Vector3, q: THREE.Quaternion, score = 0) {
     this.t += dt;
+    if (this.capScore === null && this.frames.length / 7 >= MAX_FRAMES) this.capScore = score;
     while (this.frames.length / 7 < Math.min(MAX_FRAMES, this.t * HZ)) {
       this.frames.push(+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +q.x.toFixed(3), +q.y.toFixed(3), +q.z.toFixed(3), +q.w.toFixed(3));
     }
@@ -25,8 +30,15 @@ export class GhostRecorder {
   /** keep the run as the course ghost if it beats the stored one */
   saveIfBest(map: string, car: string, paint: string, score: number) {
     const old = loadGhost(map);
+    if (this.capScore !== null) score = Math.min(score, this.capScore);
     if (score <= 0 || (old && old.score >= score) || this.frames.length < 7 * HZ * 5) return false;
     try { localStorage.setItem(key(map), JSON.stringify({ car, paint, score, frames: this.frames } satisfies GhostData)); return true; } catch { return false; }
+  }
+  /** time attack: keep the lap as the course's time ghost if it is the fastest so far */
+  saveIfFastest(map: string, car: string, paint: string, time: number, score: number) {
+    const old = loadGhost(map, true);
+    if (!(time > 0) || (old && (old.time ?? Infinity) <= time) || this.frames.length < 7 * HZ * 5) return false;
+    try { localStorage.setItem(key(map, true), JSON.stringify({ car, paint, score, time, frames: this.frames } satisfies GhostData)); return true; } catch { return false; }
   }
 }
 

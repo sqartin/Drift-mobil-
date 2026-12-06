@@ -24,6 +24,10 @@ export class DriftScorer {
   private proxTimer = 0;
   /** after a spin no new combo starts until the car points the right way again */
   private spinLock = 0;
+  /** lowest angle in each of the last five tenths of a second of sliding (for the held max angle) */
+  private angWin: number[] = [];
+  private angT = 0;
+  private angLow = Infinity;
   events: DriftEvent[] = [];
   proximityTargets: ProximityTarget[] = [];
   /** wall distance supplied by the game each frame (m), for near-wall bonus */
@@ -37,6 +41,7 @@ export class DriftScorer {
   reset() {
     this.total = 0; this.current = 0; this.multiplier = 1; this.comboTime = 0; this.active = false; this.grace = 0;
     this.bestCombo = 0; this.maxAngle = 0; this.driftDistance = 0; this.events.length = 0; this.tierShown = 0; this.spinLock = 0;
+    this.angWin.length = 0; this.angT = 0; this.angLow = Infinity;
   }
 
   update(dt: number, v: Vehicle) {
@@ -85,7 +90,14 @@ export class DriftScorer {
       this.current += pts;
       this.comboTime += dt;
       this.driftDistance += kmh / 3.6 * dt;
-      this.maxAngle = Math.max(this.maxAngle, abs);
+      // the max angle is an angle you HELD: the lowest one of the last half second, 90 deg at most. (The
+      // peak of a single frame let a handbrake flick or a spin complete "hold a 55 deg drift".)
+      this.angT += dt; if (abs < this.angLow) this.angLow = abs;
+      if (this.angT >= 0.1) {
+        const w = this.angWin; w.push(this.angLow); if (w.length > 5) w.shift();
+        this.angT = 0; this.angLow = Infinity;
+        if (w.length === 5) { let m = 90; for (let i = 0; i < 5; i++) if (w[i] < m) m = w[i]; if (m > this.maxAngle) this.maxAngle = m; }
+      }
       // multiplier grows with sustained time
       const target = 1 + Math.floor(this.comboTime / 2.0) * 0.5;
       if (target > this.multiplier) this.multiplier = Math.min(8, target);
@@ -94,7 +106,7 @@ export class DriftScorer {
         if (this.current * this.multiplier >= tiers[i][0]) { this.events.push({ kind: 'tier', text: t(tiers[i][1]) }); this.tierShown = i + 1; }
       }
     } else {
-      this.active = false;
+      this.active = false; this.angWin.length = 0; this.angT = 0; this.angLow = Infinity;
       if (this.current > 0) {
         this.grace += dt;
         if (this.grace > DriftScorer.GRACE) this.bank();

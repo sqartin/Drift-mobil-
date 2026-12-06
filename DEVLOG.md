@@ -660,3 +660,81 @@ lettering have no Japanese feel at all".
 - Not done / not measured: frame rate on a real phone; the bots still cannot drift for real. Found on the way and
   left alone (it is the player's car): the turbo upgrade raises the boost limit, but the boost multiplier is
   capped at 1, so the part only spools faster and adds no peak torque.
+
+## v1.28 — a harsh review of the whole game, and the fixes
+Player request: "look at every part of the game like a harsh AAA reviewer, find everything that is missing or
+wrong, and fix it". Three passes: every screen as screenshots (menus, first run, every course, four cameras),
+a read of the game rules for things that pay or count wrongly, and a read of the platform code (Android shell,
+pause, saving, sound, network). The list below is what was found; everything in it is fixed unless it says not.
+
+- **A phone game that did not behave like one**
+  - BACK closed the app from anywhere, mid-drift too. It now pauses a run, closes photo mode / the layout
+    editor / a sub screen, and leaves only from the main menu on a second press ("press back again").
+    `MainActivity` asks the page (`window.__kazeBack`), the page answers `ok` or `exit`.
+  - Android's back swipe started from the screen edges, where the wheel and the pedals are: the lower 200 dp of
+    both edges are excluded from system gestures.
+  - A call, the notification shade, the home button did not pause: the car drove on blind. Pause on
+    `visibilitychange`, window blur, `onPause` and loss of window focus.
+  - The screen was kept awake on every screen, for ever. Now only while driving (`KazeNative.keepAwake`).
+  - Esc / the gamepad could pause but not resume, and a pause key pressed at the end of a run paused the next
+    run on its first frame (`input.flushEdges`, `pollPause`).
+  - A course that failed to load left the loading screen up for good; a lost WebGL context threw the run away.
+    Both come back to the menu with a message, and the run is paid first.
+  - A corrupt save was silently replaced by a new profile. A good read is now kept as a backup, a bad one is set
+    aside (`-corrupt`) and the backup is used; old saves get the fields they lack (`mergeProfile`).
+    Caught in my own check of this change: the first version of it wrote a variable before its declaration, so
+    **every start fell back to a new profile**. The unit tests did not see it (they start with no save); the
+    tutorial showing up on a finished profile did. Fixed, and `profile-load.test.ts` now loads the module over a
+    stored save, a damaged save and no save.
+  - Smaller: the display-cutout setting is only touched on Android 9+ (older phones have no such field), a second
+    start while a course loads is ignored, stuck touch pointers on the wheel / hand brake are released, the idle
+    hum after "Rev" in the garage stops, the photo cache keeps one file, ambience drops under the pause screen.
+- **Rules that paid or counted wrongly**
+  - Any car could be driven and customised without owning it (a new save even started in the S15). Start and
+    Customize are now for owned cars; the car list opens on your own car.
+  - The **turbo part did nothing for power**: it raised the boost limit, but the torque curve is the full-boost
+    torque, so the part only spooled faster. The curve is now scaled by `(1 + new boost) / (1 + stock boost)`:
+    off-boost torque stays, the peak rises (about +6 % peak torque per stage, +16 to +20 % at stage 3 depending on the car's stock boost). This is the upgrade doing what the garage
+    already said it does; stock cars and the handling model are unchanged.
+  - Quitting in the first second counted as a run (daily task "3 runs", "First slide" on 0 points). A run now
+    needs 20 s or a score.
+  - A race you did not finish was shown as a finish and paid; it is DNF, no prize. Points scored after the
+    buzzer of a battle / score challenge counted; the score is frozen at the buzzer.
+  - "Hold 40° " missions took the peak of one frame. The angle now has to be held for half a second.
+  - The stars of the zone you were in when the run ended were lost; achievements arrived without a word (now a
+    message with the ¥ 1,500 they pay); skipping the tutorial paid the tutorial bonus; the tutorial opened in
+    races; time attack compared ghosts and headlines by score instead of lap time; the ghost of a 6-minute run
+    carried the full score; ghosts showed up in tandem and online; AI tandem could be picked on the two open
+    lots, which have no route; free-run records were overwritten by race scores; the friend's cone hits counted
+    as yours; the garage showed torque x 1.1; "0:60.0".
+  - Online: a second tap on a course while waiting started a solo run; an error of the broker after the two
+    phones were connected closed the room; a late answer after a join timeout joined anyway.
+- **Screens**
+  - HUD: the score was unreadable on a bright sky and the zone chip, the angle dial and the messages lay on top
+    of each other. One centre column now (score, race bar, combo, a row with zone chip / angle dial / tandem
+    chip, messages), with a dark edge on every figure; on phones narrower than 880 px the standings go under the
+    race bar. The speed is the big figure of the dial (it was 13 px under the gear).
+  - No "wrong way" and no word after an automatic reset: a red 逆走 banner after 1.2 s against the route, "BACK
+    ON THE ROAD" after a recovery.
+  - The loading screen was a logo and a bar: now the course in brush kanji, its name, time of day and length,
+    and one of nine tips.
+  - The result screen ended in a bare score: now zone stars, transitions, tandem seconds, cones, the level bar,
+    your money and the next car you are saving for.
+  - Garage and car select: the panel and the subtitle lay over the car, and nine red sticks stood behind it for
+    no reason. The car is framed in the free half; the backdrop is the red sun of the logo.
+  - The tutorial card covered the brake pedal: it is placed in the widest free gap between the controls.
+  - Messages (login reward, "saved", errors) existed on the main menu only and replaced each other: one bar at
+    the top of every screen, queued; cleared when a run starts.
+- **No music at all**. The menus now have a theme, made by the game itself at start-up (no file, nothing to
+  license): a slow koto piece in the In scale - Karplus-Strong plucked strings tuned with an all-pass, low
+  strings, a soft drum on the phrase starts, wind - 16 bars at 66 BPM, a seamless 58 s loop (`audio/music.ts`).
+  It is rendered in a worker (220 ms on a desktop, more on a phone - the menu must not stand still for it),
+  fades out when a run starts, and has its own volume slider. Tests: every note within 6 cents, no click at
+  the loop point, even level. I cannot listen in this environment: pitch and level are measured, taste is not.
+- Kept on purpose: the Developer tab in the settings (the reviewer in me calls it a cheat menu; it was asked
+  for in v1.16).
+- Not done: reconnect with back-off online, an export / import button for the save, safe-area insets from the
+  native side. Not measured: frame rate, the back key, the edge-gesture exclusion and the pause on a call on a
+  real phone (the page side of each is tested; the Android side compiles and is unverified here).
+- Tests: 88 unit tests (new: save loading, turbo torque, held angle, instant quit, records by mode, tutorial
+  skip, time format, music), the two end-to-end flows, the race and battle runs, 0 console errors.

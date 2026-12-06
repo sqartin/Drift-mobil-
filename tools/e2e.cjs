@@ -21,8 +21,10 @@ const { chromium, devices } = require('playwright');
   await p.screenshot({ path: out + '/03-cars.png' });
   await p.tap('#cars [data-m=next]'); await p.waitForTimeout(1800);
   await p.screenshot({ path: out + '/04-cars-next.png' });
+  // the next car is a locked one: Customize is for cars you own, so step back first
+  await p.tap('#cars [data-m=prev]'); await p.waitForTimeout(1800);
   await p.tap('#cars [data-m=garage]'); await p.waitForTimeout(1500);
-  await p.tap('#garage .swatch[data-p="#ff4fa3"]'); await p.waitForTimeout(600);
+  await p.tap('#garage .swatch[data-p="#b5121b"]'); await p.waitForTimeout(600);
   await p.screenshot({ path: out + '/05-garage.png' });
   await p.tap('#garage .tabs button[data-t=specs]'); await p.waitForTimeout(400);
   await p.screenshot({ path: out + '/06-garage-specs.png' });

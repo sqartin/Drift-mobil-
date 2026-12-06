@@ -14,10 +14,11 @@ import { settings, updateSettings, onSettings, Settings } from './settings';
 import { trackProgress } from './render/assets';
 import { specById } from './sim/specs';
 import { NetSession } from './net/session';
-import { profile, finishRun, dailyCheck, owns, completeTutorial, onProfile } from './game/profile';
+import { profile, finishRun, dailyCheck, owns, completeTutorial, onProfile, onAchievements, loadedFrom } from './game/profile';
 import { Tutorial } from './ui/tutorial';
 import { PhotoMode } from './ui/photo';
 import { t, num } from './i18n';
+import { MAPS } from './world/maps';
 
 const stage = document.getElementById('stage')!;
 const ui = document.getElementById('ui')!;
@@ -42,7 +43,7 @@ let mode: 'menu' | 'loading' | 'game' | 'paused' = 'menu';
 let revving = false;
 let revRpm = 0;
 
-function applyAudioVolumes(s: Settings) { audio.setVolumes({ master: s.volMaster, engine: s.volEngine, sfx: s.volSfx, ambience: s.volAmbience, ui: 0.7 }); }
+function applyAudioVolumes(s: Settings) { audio.setVolumes({ master: s.volMaster, engine: s.volEngine, sfx: s.volSfx, ambience: s.volAmbience, ui: 0.7, music: s.volMusic }); }
 applyAudioVolumes(settings());
 onSettings(applyAudioVolumes);
 
@@ -53,7 +54,7 @@ const menus = new Menus(ui, {
     const o = studio.orbitTarget;
     if (m === 'menu') Object.assign(o, { dist: 9.2, height: 1.5, look: 0.5, side: -1.6 });
     if (m === 'cars') Object.assign(o, { dist: 8.4, height: 1.25, look: 0.55, side: -1.1 });
-    if (m === 'garage') Object.assign(o, { dist: 8.0, height: 1.6, look: 0.5, side: 1.3 });
+    if (m === 'garage') Object.assign(o, { dist: 9.6, height: 1.6, look: 0.9, side: 2.05 });
   },
   studioDrag: (dx) => studio.drag(dx), studioRelease: () => studio.release(),
   play: (mapId, carId) => startGame(mapId, carId),
@@ -76,7 +77,7 @@ const menus = new Menus(ui, {
     if (s.steering === 'tilt' && prev.steering !== 'tilt') requestTilt();
   },
   ui: (k) => audio.ui(k),
-  revEngine: (on) => { revving = on; audio.setEngineActive(true); },
+  revEngine: (on) => { revving = on; audio.setEngineActive(on); },
   editControls: () => { const back = menus.current; menus.show('none'); controls.startEdit(() => menus.show(back)); },
   photo: () => startPhoto(),
 });
@@ -84,6 +85,7 @@ const menus = new Menus(ui, {
 function ensureOwnedCar() { if (!owns(settings().car)) updateSettings({ car: profile().owned[0] ?? 'ae86' }); }
 ensureOwnedCar();
 onProfile(() => ensureOwnedCar());
+onAchievements((names) => { for (const n of names) menus.toast('🏆 ' + t(n) + '  +¥ ' + num(1500)); });
 
 // ---------------- photo mode / tutorial ----------------
 const photoMode = new PhotoMode(ui, renderer.canvas, () => { hud.show(true); menus.showPause(runStats()); });
@@ -92,7 +94,7 @@ function startPhoto() {
   menus.show('none'); hud.show(false);
   photoMode.start();
 }
-const tutorial = new Tutorial(ui, () => completeTutorial());
+const tutorial = new Tutorial(ui, (finished) => completeTutorial(finished));
 
 // ---------------- camera drag (look around) ----------------
 // a finger (or mouse) dragged on the open 3D view - not on the wheel/pedals, which capture their own
@@ -106,7 +108,7 @@ const tutorial = new Tutorial(ui, () => completeTutorial());
     game.rig.drag(e.clientX - lx, e.clientY - ly); lx = e.clientX; ly = e.clientY;
   });
   const up = (e: PointerEvent) => { if (e.pointerId === id) id = null; };
-  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('lostpointercapture', up);
 }
 
 // ---------------- online (2 players) ----------------
@@ -117,9 +119,35 @@ net.onHello = (info) => { if (menus.current === 'online') menus.renderOnline(); 
 net.onSnapshot = (sn, at) => game?.remote?.push(sn, at);
 net.onLeave = () => { if (menus.current === 'online') menus.renderOnline(); if (game?.remote) { game.friendLeft(); hud.event({ kind: 'lost', text: t('FRIEND LEFT') } as any); } };
 // guest: the host started a run -> load the same course (from any screen, also mid-run)
-net.onStart = (mapId) => { if (net.role === 'guest') { updateSettings({ map: mapId }); void startGame(mapId, settings().car, 'guest'); } };
+net.onStart = (mapId) => { if (net.role === 'guest' && mode !== 'loading') { updateSettings({ map: mapId }); void startGame(mapId, settings().car, 'guest'); } };
 // keep our car info current for the friend (car / paint changes in the garage)
 onSettings(() => { if (net.connectedNow) net.setLocal(menus.localInfo()); });
+
+// ---------------- loading screen of a course ----------------
+const TIPS = [
+  'Tap E-BRAKE on the way into a corner, then stay on the gas',
+  'Counter-steer early and gently - a big correction spins the car',
+  'Link the corners without straightening up: the multiplier keeps growing',
+  'Drift close to a wall for a bonus - touch it and the combo is gone',
+  'The arches are drift zones: slow in, sideways all the way through for three stars',
+  'Brake before the corner, not in it',
+  'A tighter differential holds a drift longer; stickier tyres win races',
+  'Camera too lively? Settings > Camera has distance, height and drift swing',
+  'The ghost is your best run on this course - switch it off on the course screen',
+];
+let tipNo = Math.floor(Math.random() * TIPS.length);
+/** the course's name in brush kanji and a driving tip while it loads (it used to be the bare logo) */
+function showLoadCard(mapId: string) {
+  const m = MAPS.find((x) => x.id === mapId);
+  let card = boot.querySelector('.loadcard') as HTMLElement | null;
+  if (!card) { card = document.createElement('div'); card.className = 'loadcard'; boot.querySelector('.bootinner')!.insertBefore(card, boot.querySelector('.loadbar')); }
+  let tip = boot.querySelector('.loadtip') as HTMLElement | null;
+  if (!tip) { tip = document.createElement('div'); tip.className = 'loadtip'; boot.querySelector('.bootinner')!.appendChild(tip); }
+  boot.classList.toggle('course', !!m);
+  if (!m) return;
+  card.innerHTML = `<div class="jp" aria-hidden="true">${m.jp.replace(/\s+/g, '')}</div><div class="nm">${t(m.name)}</div><div class="meta">${t(m.time)} · ${t(m.length)}</div>`;
+  tip.innerHTML = `<b>${t('TIP')}</b> ${t(TIPS[tipNo++ % TIPS.length])}`;
+}
 
 async function requestTilt() {
   const D = (window as any).DeviceOrientationEvent;
@@ -127,14 +155,24 @@ async function requestTilt() {
   input.recenterTilt();
 }
 
+/** the phone keeps its screen on only while driving (Android: MainActivity's KazeNative) */
+function keepAwake(on: boolean) { try { (window as any).KazeNative?.keepAwake(on); } catch { /* browser */ } }
+
 async function startGame(mapId: string, carId: string, online: 'host' | 'guest' | null = null) {
+  if (mode === 'loading') return; // a second start while a course is loading would build two games
+  // only cars you own (the car select screen could hand over a locked one)
+  if (!owns(carId)) { carId = profile().owned[0] ?? 'ae86'; updateSettings({ car: carId }); }
+  // a run still going (online guest: the host started the next one) is paid before it is thrown away
+  if (game && (mode === 'game' || mode === 'paused')) bankRun();
   mode = 'loading';
   menus.show('none');
+  menus.clearToasts();
   boot.classList.remove('hide');
   bootMsg.textContent = t('Loading course');
   bootBar.style.width = '0%';
   boot.querySelector('.tap-start')?.remove();
-  audio.setEngineActive(false);
+  showLoadCard(mapId);
+  audio.setEngineActive(false); audio.setMusic(false);
   if (game) { game.dispose(); game = null; }
   renderer.prepareRace();
   const g = new Game(renderer, input, audio);
@@ -143,13 +181,18 @@ async function startGame(mapId: string, carId: string, online: 'host' | 'guest' 
   g.raceDifficulty = settings().raceDifficulty; g.raceLength = settings().raceLength;
   // medal challenge over (time up / lap done): show the results
   g.onChallengeEnd = () => { if (game === g && (mode === 'game' || mode === 'paused')) endRun(); };
+  g.online = !!online;
   // guest starts a few car lengths behind the host
   if (online === 'guest') g.spawnOffset = 10;
   try {
     await g.load(mapId, carId, (f) => { bootBar.style.width = Math.round(f * 100) + '%'; });
   } catch (e) {
+    // back to the course list with a message (this used to be a dead end: the loading screen stayed forever)
     console.error(e);
-    bootMsg.textContent = t('Failed to load course — {0}', (e as Error).message);
+    try { g.dispose(); } catch { /* half built */ }
+    boot.classList.add('hide'); mode = 'menu';
+    menus.show('menu'); audio.setMusic(true);
+    menus.toast(t('Failed to load course — {0}', (e as Error).message));
     return;
   }
   game = g;
@@ -162,7 +205,11 @@ async function startGame(mapId: string, carId: string, online: 'host' | 'guest' 
   boot.classList.add('hide');
   hud.show(true); controls.show(true);
   mode = 'game';
-  if (!profile().tutorialDone && !online) tutorial.start();
+  input.flushEdges(); input.recenterTilt(); keepAwake(true);
+  // the drift lesson belongs to a free run (it used to cover the race board too)
+  if (!profile().tutorialDone && !online && g.mode === 'free') tutorial.start();
+  // the app went to the background while the course was loading: do not drive off without the player
+  if (document.hidden) setPaused(true);
   try { await (screen.orientation as any)?.lock?.('landscape'); } catch { /* not allowed outside fullscreen */ }
 }
 
@@ -174,33 +221,47 @@ function runStats() {
 function setPaused(p: boolean) {
   if (!game) return;
   if (p && mode === 'game') {
-    mode = 'paused'; game.paused = true; audio.setEngineActive(false); controls.show(false); input.clear();
+    mode = 'paused'; game.paused = true; audio.setEngineActive(false); audio.setPaused(true); controls.show(false); input.clear(); input.flushEdges();
+    keepAwake(false);
     menus.showPause(runStats());
   } else if (!p && mode === 'paused') {
-    mode = 'game'; game.paused = false; audio.setEngineActive(true); controls.show(true); menus.show('none');
+    mode = 'game'; game.paused = false; audio.setEngineActive(true); audio.setPaused(false); controls.show(true); menus.show('none'); input.flushEdges();
+    keepAwake(true);
   }
+}
+
+/** Pay the run that is on screen and store its records: score, XP, money, missions, ghost. Called when the
+ *  run ends - and before anything throws the game away (graphics reset, the online host starting again). */
+function bankRun() {
+  const g = game!;
+  // a drift still running when the run ends is banked into the total (it used to be dropped)
+  g.scorer.finalize();
+  const result = g.runResult(true);
+  const st = { ...runStats(), score: result.score };
+  const mapId = g.mapId;
+  const prevBest = settings().best[mapId] ?? 0;
+  // the personal best is a drift score of your own run: not a race, not a zero
+  const newBest = st.score > prevBest && st.score > 0 && !result.race;
+  if (newBest) updateSettings({ best: { ...settings().best, [mapId]: st.score } });
+  // rewards (xp, money, missions, achievements, daily tasks, records) and the course ghost
+  const rewards = finishRun(result);
+  const s = settings();
+  const ghostSaved = g.saveGhost(s.paints[g.spec.id] ?? g.spec.defaultPaint);
+  return { st, newBest, rewards, ghostSaved, result };
 }
 
 function endRun() {
   if (!game) return;
-  // a drift still running when the run ends is banked into the total (it used to be dropped)
-  game.scorer.finalize();
-  const st = runStats();
-  const mapId = settings().map;
-  const prevBest = settings().best[mapId] ?? 0;
-  const newBest = st.score > prevBest;
-  if (newBest) updateSettings({ best: { ...settings().best, [mapId]: st.score } });
   photoMode.stop(); tutorial.stop();
-  // rewards (xp, money, missions, achievements, daily tasks, records) and the course ghost
-  const rewards = finishRun(game.runResult(true));
-  const s = settings();
-  const ghostSaved = game.saveGhost(s.paints[game.spec.id] ?? game.spec.defaultPaint);
+  const { st, newBest, rewards, ghostSaved, result } = bankRun();
   game.dispose(); game = null;
   hud.show(false); controls.show(false);
-  audio.setEngineActive(false); audio.setAmbience(null);
-  mode = 'menu';
-  menus.showResults(st, newBest, rewards, ghostSaved);
+  audio.setEngineActive(false); audio.setPaused(false); audio.setAmbience(null);
+  mode = 'menu'; keepAwake(false); audio.setMusic(true);
+  menus.showResults(st, newBest, rewards, ghostSaved, result);
 }
+// the graphics driver gave up (the page reloads in a moment): the run in progress is paid first
+renderer.onContextLost = () => { try { if (game && (mode === 'game' || mode === 'paused')) { bankRun(); game = null; mode = 'menu'; } } catch (e) { console.warn(e); } };
 /** results -> back: in an online room return to the room screen */
 menus.afterResults = () => (net.status === 'connected' || net.status === 'waiting' ? 'online' : 'menu');
 
@@ -214,7 +275,29 @@ hud.perfSource = () => {
   pf.physics = pf.logic = pf.render = 0; pf.frames = 0; pf.steps = 0;
   return r;
 };
-document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'game') setPaused(true); });
+// leaving the game in any way pauses it: app switch, screen lock, a call, the notification shade
+const autoPause = () => { if (mode === 'game') setPaused(true); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) autoPause(); });
+window.addEventListener('blur', autoPause);
+(window as any).__kazePause = autoPause;
+
+// ---------------- BACK (Android key / gesture, Esc in a browser) ----------------
+// in a run: pause; paused: resume; any other screen: its own Back button; main menu: ask once, then leave
+let exitAsked = 0;
+function goBack(): 'ok' | 'exit' {
+  if (mode === 'loading') return 'ok';
+  if (photoMode.active) { photoMode.stop(); hud.show(true); menus.showPause(runStats()); return 'ok'; }
+  if (controls.editing) { controls.stopEdit(); return 'ok'; }
+  if (mode === 'game') { setPaused(true); return 'ok'; }
+  if (menus.back()) return 'ok';
+  if (!boot.classList.contains('hide') && boot.querySelector('.tap-start')) return 'exit';
+  if (performance.now() - exitAsked < 2500) return 'exit';
+  exitAsked = performance.now();
+  menus.toast(t('Press back again to leave the game'), true);
+  return 'ok';
+}
+(window as any).__kazeBack = goBack;
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.repeat && mode === 'menu' && menus.current !== 'menu') { goBack(); } });
 
 // ---------------- main loop ----------------
 let last = performance.now();
@@ -232,6 +315,8 @@ function loop(now: number) {
   // a paused game is rendered once (behind the pause menu), not every frame; online it keeps the network
   // going so the friend still sees our (parked) car
   if (mode === 'paused' && game?.net) game.netTick(Math.min((now - last) / 1000, 0.1));
+  // Esc / P / gamepad Start on the pause screen: back into the run
+  if (mode === 'paused' && menus.current === 'pause' && !photoMode.active && input.pollPause()) setPaused(false);
   if (mode === 'paused' && !photoMode.active) { if (pausedRendered) { last = now; return; } pausedRendered = true; } else pausedRendered = false;
   const dt = Math.min((now - last) / 1000, 0.1); last = now;
   const benchHook = (window as any).__bench;
@@ -247,7 +332,6 @@ function loop(now: number) {
     game.frame(dt);
     photoMode.afterRender();
     tutorial.update(dt, game);
-    if (input.pause && mode === 'paused' && menus.current === 'pause') { /* handled by UI */ }
     controls.update(dt);
     hud.update(game.hud, dt);
     { const v = game.vehicle, q = v.quaternion, r = game.remote; hud.minimap.update(dt, v.position.x, v.position.z, Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)), r && r.visible ? r.position : null, game.bots); }
@@ -285,8 +369,11 @@ requestAnimationFrame(loop);
     try { if (matchMedia('(pointer: coarse)').matches) await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' } as any); } catch { /* optional */ }
     try { await (screen.orientation as any)?.lock?.('landscape'); } catch { /* optional */ }
     audio.ui('confirm');
-    boot.classList.add('hide');
-    menus.show('menu');
+    boot.classList.add('hide'); btn.remove();
+    menus.show('menu'); audio.setMusic(true);
+    // the last session ended badly: say what happened
+    try { if (sessionStorage.getItem('kaze-gfx-reset')) { sessionStorage.removeItem('kaze-gfx-reset'); menus.toast(t('Graphics were reset - quality lowered one step')); } } catch { /* ignore */ }
+    if (loadedFrom === 'backup') menus.toast(t('Your save was damaged - the last backup was restored'));
     // daily login reward (once per day, streak bonus)
     const d = dailyCheck();
     if (d) setTimeout(() => menus.toast(t('Daily login  +¥ {0}  ·  streak {1}', num(d.loginReward), d.streak)), 600);
@@ -295,7 +382,7 @@ requestAnimationFrame(loop);
 })();
 
 // expose for automated tests
-(window as any).__app = { get game() { return game; }, get mode() { return mode; }, menus, net, input, startGame, settings, updateSettings, audio, renderer, studio, endRun: () => endRun() };
+(window as any).__app = { get game() { return game; }, get mode() { return mode; }, menus, net, input, startGame, settings, updateSettings, audio, renderer, studio, endRun: () => endRun(), back: () => goBack(), setPaused };
 
 if ('serviceWorker' in navigator && import.meta.env.PROD && !(window as any).Capacitor) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));

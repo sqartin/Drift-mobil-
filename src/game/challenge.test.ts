@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { perfIndex, classOf, challengeFor, medalFor, CLASSES } from './challenge';
+import { perfIndex, classOf, challengeFor, medalFor, CLASSES, fmtTime } from './challenge';
 import { CAR_SPECS, specById } from '../sim/specs';
 import { applyUpgrades, dev, finishRun, profile, RunResult } from './profile';
 
@@ -48,5 +48,12 @@ describe('medal challenges', () => {
     finishRun(run({ map: 'akagi', challenge: { map: 'akagi', cls: 'C', kind: 'time', value: 140, medal: 1, targets: tl.targets } }));
     finishRun(run({ map: 'akagi', challenge: { map: 'akagi', cls: 'C', kind: 'time', value: 150, medal: 0, targets: tl.targets } }));
     expect(profile().medals.akagi.C!.best).toBe(140);
+  });
+
+  it('lap times never show 60 seconds', () => {
+    expect(fmtTime(59.96)).toBe('1:00.0');
+    expect(fmtTime(119.97)).toBe('2:00.0');
+    expect(fmtTime(61.24)).toBe('1:01.2');
+    expect(fmtTime(9.04)).toBe('0:09.0');
   });
 });

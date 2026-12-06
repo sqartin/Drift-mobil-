@@ -156,5 +156,14 @@ export class InputManager {
     return now && !was;
   }
 
+  /** forget presses made while nobody was reading them (menus, pause): they used to fire on the first frame
+   *  of the next run - an Esc pressed in a menu paused the new run at once */
+  flushEdges() { this.edges.clear(); this.touchShiftUp = this.touchShiftDown = false; this.pause = this.camera = this.reset = this.lights = false; }
+  /** Esc / P / gamepad Start since the last call - for the pause screen, where update() does not run */
+  pollPause() {
+    const p = this.edges.has('escape') || this.edges.has('p') || (this.padCount > 0 && this.edgeGp(9));
+    this.edges.delete('escape'); this.edges.delete('p');
+    return p;
+  }
   clear() { this.keys.clear(); Object.assign(this.touch, { steer: 0, steerDigital: 0, throttle: 0, brake: 0, handbrake: 0, clutch: 0 }); this.steerState = 0; }
 }

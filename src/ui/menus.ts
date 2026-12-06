@@ -1,7 +1,7 @@
 // Menu screens: main menu, map select, car select, garage, settings, pause, results.
 import type { NetSession } from '../net/session';
 import { CAR_SPECS, specById } from '../sim/specs';
-import { profile, CAR_SHOP, owns, canBuyCar, buyCar, PARTS, partLevel, buyPart, tunedSpec, xpForLevel, MAP_MISSIONS, ACHIEVEMENTS, weeklyChallenge, claimDaily, dev, RunRewards } from '../game/profile';
+import { profile, CAR_SHOP, owns, canBuyCar, buyCar, PARTS, partLevel, buyPart, tunedSpec, xpForLevel, MAP_MISSIONS, ACHIEVEMENTS, ACHIEVEMENT_REWARD, weeklyChallenge, claimDaily, dev, RunRewards, RunResult } from '../game/profile';
 import { MAPS, MAP_TYPE_NAME } from '../world/maps';
 import { LAYOUTS } from '../world/maps/layouts';
 import { CLASSES, CLASS_COLOR, CarClass, challengeFor, classOf, perfIndex, MEDAL_ICON, MEDAL_NAME, fmtTime, Challenge } from '../game/challenge';
@@ -60,7 +60,8 @@ export class Menus {
     for (const [k, el] of this.screens) el.classList.toggle('active', k === id);
     this.current = id;
     if (id === 'menu') { this.api.studioMode('menu'); this.api.showCar(settings().car); this.refreshMenu(); }
-    if (id === 'cars') { this.api.studioMode('cars'); this.renderCar(); }
+    // the list opens on the car you drive (it used to open on the first car of the list on a new save)
+    if (id === 'cars') { this.api.studioMode('cars'); this.carIndex = Math.max(0, CAR_SPECS.findIndex((c) => c.id === settings().car)); this.renderCar(); }
     if (id === 'garage') { this.api.studioMode('garage'); this.api.showCar(settings().car); this.renderGarage(); }
     if (id === 'modes') this.renderModes();
     if (id === 'maps') this.renderMaps();
@@ -68,6 +69,16 @@ export class Menus {
     if (id === 'online') { this.api.studioMode('menu'); this.renderOnline(); }
     if (id !== 'maps' && id !== 'modes' && id !== 'garage' && id !== 'cars' && id !== 'online') this.onlineMaps = false;
     if (id === 'settings') this.renderSettings();
+  }
+
+  /** The phone's BACK key / Esc: what the screen's own Back button does (pause: resume, results: leave).
+   *  false = nowhere to go back to (the main menu). */
+  back(): boolean {
+    if (this.current === 'menu' || this.current === 'none') return false;
+    const el = this.screens.get(this.current)!;
+    const b = el.querySelector<HTMLElement>(this.current === 'results' ? '[data-a=menu]' : this.current === 'pause' ? '[data-a=resume]' : '.back');
+    if (!b) return false;
+    b.click(); return true;
   }
 
   // ---------------- main menu ----------------
@@ -90,7 +101,6 @@ export class Menus {
       <div class="carline"><div class="name" data-m="name"></div><div class="sub" data-m="sub"></div></div>
       <div class="pchip" data-m="pchip"></div>
       <div class="langpick" data-m="lang">${LANGS.map((l) => `<button data-lang="${l.id}" class="${l.id === settings().language ? 'on' : ''}" aria-label="${l.name}">${l.id.toUpperCase()}</button>`).join('')}</div>
-      <div class="toast" data-m="toast"></div>
     </div>`));
     el.querySelectorAll<HTMLButtonElement>('nav button').forEach((b) => b.addEventListener('click', () => {
       this.api.ui(b.classList.contains('primary') ? 'confirm' : 'click');
@@ -119,12 +129,32 @@ export class Menus {
     const f = Math.max(0, Math.min(1, (p.xp - a) / Math.max(1, b - a)));
     return `<span class="lvl">LV ${p.level}</span><span class="xpbar"><i style="width:${(f * 100).toFixed(0)}%"></i></span><span class="money">¥ ${fmt(p.money)}</span>`;
   }
-  /** short message on the main menu (login reward etc.) */
-  toast(text: string) {
-    const t = this.screens.get('menu')!.querySelector('[data-m=toast]') as HTMLElement;
-    t.textContent = text; t.classList.add('on'); clearTimeout(this.toastT); this.toastT = setTimeout(() => t.classList.remove('on'), 4200);
+  /** short message over any screen; `now` = an answer to what the player just did (the back key): it
+   *  replaces whatever is showing instead of waiting its turn */
+  toast(text: string, now = false) {
+    if (now) { this.toastQ.length = 0; this.showToast(text, 2500); return; }
+    this.toastQ.push(text);
+    if (!this.toastBusy) this.nextToast();
   }
-  private toastT: any = 0;
+  /** drop every message (a run starts: nothing from the menus should hang over the road) */
+  clearToasts() { this.toastQ.length = 0; clearTimeout(this.toastTimer); this.toastBusy = false; this.toastEl?.classList.remove('on'); }
+  private toastQ: string[] = [];
+  private toastBusy = false;
+  private toastTimer = 0;
+  private toastEl: HTMLElement | null = null;
+  /** one message at a time, on top of whatever screen is open */
+  private nextToast() {
+    const text = this.toastQ.shift();
+    if (text === undefined) { this.toastBusy = false; return; }
+    this.showToast(text, this.toastQ.length ? 2400 : 3600);
+  }
+  private showToast(text: string, ms: number) {
+    this.toastBusy = true;
+    const t = (this.toastEl ??= this.root.appendChild(h('<div class="toast" role="status"></div>')));
+    t.textContent = text; t.classList.add('on');
+    clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => { t.classList.remove('on'); this.toastTimer = window.setTimeout(() => this.nextToast(), 320); }, ms);
+  }
 
   // ---------------- events & missions ----------------
   private eventsTab: 'daily' | 'medals' | 'weekly' | 'missions' | 'ach' | 'records' = 'daily';
@@ -287,7 +317,7 @@ export class Menus {
   }
   private toMaps() {
     // the race modes need a looped course
-    if (isRaceMode(settings().playMode) && !LAYOUTS[this.selectedMap]) this.selectedMap = MAPS.find((m) => LAYOUTS[m.id])!.id;
+    if (needsRoute(settings().playMode) && !LAYOUTS[this.selectedMap]) this.selectedMap = MAPS.find((m) => LAYOUTS[m.id])!.id;
     this.show('maps');
   }
   private renderModes() {
@@ -321,7 +351,7 @@ export class Menus {
     el.querySelector('[data-m=car]')!.addEventListener('click', () => { this.api.ui('click'); this.returnTo = 'maps'; this.show('garage'); });
     el.querySelector('[data-m=ghost]')!.addEventListener('click', () => { this.api.ui('click'); updateSettings({ showGhost: !settings().showGhost }); this.renderMaps(); });
     el.querySelector('[data-m=go]')!.addEventListener('click', () => {
-      if (!this.onlineMaps && isRaceMode(settings().playMode) && !LAYOUTS[this.selectedMap]) { this.api.ui('back'); return; }
+      if (!this.onlineMaps && needsRoute(settings().playMode) && !LAYOUTS[this.selectedMap]) { this.api.ui('back'); return; }
       this.api.ui('confirm'); updateSettings({ map: this.selectedMap });
       if (this.onlineMaps && this.net?.connectedNow) this.api.playOnline(this.selectedMap);
       else this.api.play(this.selectedMap, settings().car);
@@ -359,22 +389,25 @@ export class Menus {
     for (const m of MAPS) {
       const best = settings().best[m.id];
       const md = profile().medals[m.id]?.[cls]?.medal ?? 0;
-      const noRace = racing && !LAYOUTS[m.id];
+      // open lots have no route: no race, no drift battle and no AI leader to follow
+      const noRace = !this.onlineMaps && needsRoute(sm.playMode) && !LAYOUTS[m.id];
       const won = DIFFICULTIES.map((d) => (profile().race?.wins?.[`${kind}:${m.id}:${d}`] ?? 0) > 0);
       const card = h(`<button class="mapcard ${m.id === this.selectedMap ? 'sel' : ''} ${noRace ? 'norace' : ''}">
         <canvas width="300" height="400"></canvas><div class="shade"></div>
         <div class="jprow"><span class="jp" aria-hidden="true">${m.jp.replace(/\s+/g, '')}</span><span class="eyebrow">${T(m.time)}</span></div>
         <div class="nm">${T(m.name)}</div>
         <div class="meta"><span class="chip">${T(m.length)}</span><span class="chip">${T(m.subtitle.split('·')[0].trim())}</span></div>
-        ${(sm.playMode === 'challenge' && !this.onlineMaps) || racing ? '' : `<div class="best">${best ? T('BEST') + ' ' + fmt(best) : T('NO RECORD')}</div>`}
+        ${(sm.playMode === 'challenge' && !this.onlineMaps) || racing || noRace ? '' : `<div class="best">${best ? T('BEST') + ' ' + fmt(best) : T('NO RECORD')}</div>`}
+        ${noRace && !racing ? `<div class="best">${T('no AI tandem')}</div>` : ''}
         ${racing ? (noRace ? `<div class="best">${T('No race on this course')}</div>` : `<div class="rwins" title="${T('Wins')}">${DIFFICULTIES.map((d, i) => `<i class="kanji ${won[i] ? 'got' : ''}" style="--c:${DIFF_COLOR[d]}">${DIFF_KANJI[d][0]}</i>`).join('')}<span>${won.filter(Boolean).length}/${won.length} ${T('wins')}</span></div><div class="chinfo rprize">${PRIZE} <b>¥ ${fmt(prizeOf(m.id))}</b> · ${OPPONENTS} ${T('opponents')}</div>`)
           : `<div class="mmedal">${md ? MEDAL_ICON[md] + ' ' + T(MEDAL_NAME[md]) : T('No medal')} · ${T('class')} ${cls}</div>`}
         ${sm.playMode === 'challenge' && !this.onlineMaps ? `<div class="chinfo">${challengeText(challengeFor(m.id, cls)!, cls, true)}</div>` : ''}
-        ${racing ? '' : `<div class="mstars">★ ${Object.values(profile().stars[m.id] ?? {}).reduce((a, b) => a + b, 0)} · ${T('missions')} ${(MAP_MISSIONS[m.id] ?? []).filter((x) => profile().missions[x.id]).length}/${(MAP_MISSIONS[m.id] ?? []).length}${LAYOUTS[m.id] ? '' : ' · ' + T('no AI tandem')}</div>`}
+        ${racing ? '' : `<div class="mstars">★ ${Object.values(profile().stars[m.id] ?? {}).reduce((a, b) => a + b, 0)} · ${T('missions')} ${(MAP_MISSIONS[m.id] ?? []).filter((x) => profile().missions[x.id]).length}/${(MAP_MISSIONS[m.id] ?? []).length}</div>`}
       </button>`);
       drawMapArt(card.querySelector('canvas')!, m.id);
       card.addEventListener('click', () => { if (noRace) { this.api.ui('back'); return; } this.api.ui('click'); this.selectedMap = m.id; this.renderMaps(); });
-      card.addEventListener('dblclick', () => { if (noRace) return; updateSettings({ map: m.id }); this.api.play(m.id, settings().car); });
+      // double tap = select + the Start button (online it used to start a solo run and leave the friend waiting)
+      card.addEventListener('dblclick', () => { if (noRace) return; this.selectedMap = m.id; (el.querySelector('[data-m=go]') as HTMLElement).click(); });
       grid.appendChild(card);
     }
   }
@@ -405,7 +438,12 @@ export class Menus {
       if (!owns(id)) { if (canBuyCar(id) && buyCar(id)) { this.api.ui('confirm'); this.renderCar(); } else this.api.ui('back'); return; }
       this.api.ui('confirm'); updateSettings({ car: id }); this.show(this.returnTo === 'cars' ? 'menu' : this.returnTo);
     });
-    el.querySelector('[data-m=garage]')!.addEventListener('click', () => { this.api.ui('click'); updateSettings({ car: CAR_SPECS[this.carIndex].id }); this.show('garage'); });
+    el.querySelector('[data-m=garage]')!.addEventListener('click', () => {
+      // only a car you own can be selected (this button used to hand a locked car over to the garage and the next run)
+      const id = CAR_SPECS[this.carIndex].id;
+      if (!owns(id)) { this.api.ui('back'); return; }
+      this.api.ui('click'); updateSettings({ car: id }); this.show('garage');
+    });
     const rev = el.querySelector('[data-m=rev]') as HTMLElement;
     rev.addEventListener('pointerdown', () => this.api.revEngine(true));
     for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) rev.addEventListener(ev, () => this.api.revEngine(false));
@@ -490,7 +528,7 @@ export class Menus {
     } else if (this.garageTab === 'tune') {
       const p = profile(), ts = tunedSpec(id);
       if (!owns(id)) { body.innerHTML = `<p class="hint">${T('Buy this car in Car Select to upgrade it.')}</p>`; return; }
-      const peak = (c: typeof sp) => Math.round(Math.max(...c.torqueCurve.map((x) => x.nm)) * 1.1 * (c.turbo ? 1 : 1));
+      const peak = (c: typeof sp) => Math.round(Math.max(...c.torqueCurve.map((x) => x.nm)));
       body.innerHTML = `<div class="row"><div><label>${T('Wallet')}</label></div><span class="chip">¥ ${fmt(p.money)}</span></div>
         ${PARTS.map((pt) => { const l = partLevel(id, pt.id); const price = l < 3 ? pt.prices[l] : 0;
           return `<div class="part"><div class="pinfo"><b>${T(pt.name)}</b><span class="dots">${[0, 1, 2].map((i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span><div class="hint">${T(pt.desc)}</div></div>
@@ -610,7 +648,7 @@ export class Menus {
         rows.push(`<div class="row"><div><label>${T('Detected GPU')}</label><div class="hint">${gpuInfo().gpu.replace(/[<>&]/g, '') || T('unknown')} → ${T('suggested')} ${gpuInfo().level.toUpperCase()}</div></div></div>`);
         break;
       case 'audio':
-        slider('volMaster', 'Master volume', 0, 1, 0.05); slider('volEngine', 'Engine', 0, 1, 0.05); slider('volSfx', 'Effects', 0, 1, 0.05); slider('volAmbience', 'Ambience', 0, 1, 0.05);
+        slider('volMaster', 'Master volume', 0, 1, 0.05); slider('volEngine', 'Engine', 0, 1, 0.05); slider('volSfx', 'Effects', 0, 1, 0.05); slider('volAmbience', 'Ambience', 0, 1, 0.05); slider('volMusic', 'Music', 0, 1, 0.05);
         break;
       case 'gameplay':
         rows.push(`<div class="row"><div><label>${T('Language')} · ${lang() === 'tr' ? 'Language' : 'Dil'}</label><div class="hint">${T('The menus reload in the new language')}</div></div><div class="seg">${LANGS.map((l) => `<button class="${s.language === l.id ? 'on' : ''}" data-lang="${l.id}">${l.name}</button>`).join('')}</div></div>`);
@@ -699,6 +737,30 @@ export class Menus {
       <div class="kv">${T('Score')} <b>${fmt(s.score)}</b></div><div class="kv">${T('Best combo')} <b>${fmt(s.best)}</b></div>
       <div class="kv">${T('Max angle')} <b>${Math.round(s.maxAngle)}°</b></div><div class="kv">${T('Drift distance')} <b>${(s.distance / 1000).toFixed(2)} km</b></div><div class="kv">${T('Time')} <b>${t}</b></div>`;
   }
+  /** what the run did besides the score: zone stars, direction changes, tandem time, cones */
+  private runRows(r: RunResult) {
+    const rows: string[] = [];
+    const stars = r.stars.reduce((a, b) => a + b, 0);
+    if (r.stars.length) rows.push(`<div class="kv">${T('Zone stars')} <b>★ ${stars} · ${r.zonesDone}/${r.stars.length}</b></div>`);
+    if (r.transitions) rows.push(`<div class="kv">${T('Transitions')} <b>${r.transitions}</b></div>`);
+    if (r.tandemSec >= 1) rows.push(`<div class="kv">${T('Tandem')} <b>${Math.round(r.tandemSec)} s</b></div>`);
+    if (r.conesHit) rows.push(`<div class="kv">${T('Cones')} <b>${r.conesHit}</b></div>`);
+    return rows.join('');
+  }
+  /** where the player stands after the run: level bar, money and the next car to work for */
+  private progressBlock() {
+    const p = profile(); const a = xpForLevel(p.level), b = xpForLevel(p.level + 1);
+    const f = Math.max(0, Math.min(1, (p.xp - a) / Math.max(1, b - a)));
+    const next = CAR_SPECS.filter((c) => !owns(c.id) && CAR_SHOP[c.id]).sort((x, y) => CAR_SHOP[x.id].price - CAR_SHOP[y.id].price)[0];
+    let goal = '';
+    if (next) {
+      const shop = CAR_SHOP[next.id];
+      goal = p.level < shop.level ? T('{0}: unlocks at level {1}', next.name, shop.level)
+        : p.money < shop.price ? T('{0}: ¥ {1} to go', next.name, fmt(shop.price - p.money))
+        : T('{0}: you can buy it now', next.name);
+    }
+    return `<div class="rlvl"><span class="lvl">LV ${p.level}</span><span class="xpbar"><i style="width:${(f * 100).toFixed(0)}%"></i></span><span class="tnum">${fmt(Math.max(0, p.xp - a))} / ${fmt(b - a)} XP</span><span class="money tnum">¥ ${fmt(p.money)}</span></div>${goal ? `<div class="rgoal"><span class="kanji" aria-hidden="true">次</span>${goal}</div>` : ''}`;
+  }
   private buildResults() {
     // two columns so the buttons are always on screen on a landscape phone (the old single column pushed
     // them below the bottom edge: "quit run doesn't go back to the menu")
@@ -708,6 +770,7 @@ export class Menus {
         <div class="eyebrow">${T('Run complete')}</div><div class="newbest" data-m="nb"></div>
         <div class="big tnum" data-m="score">0</div>
         <div class="rewards" data-m="rewards"></div>
+        <div class="rprog" data-m="prog"></div>
         <div class="rbtns"><button class="btn ghost" data-a="menu">${T('Main menu')}</button><button class="btn red" data-a="again">${T('Drive again')}</button></div>
       </div>
       <div class="rright" data-m="rows"></div>
@@ -721,7 +784,7 @@ export class Menus {
     });
   }
   afterResults: () => ScreenId = () => 'menu';
-  showResults(stats: { score: number; best: number; maxAngle: number; distance: number; time: number }, newBest: boolean, rw?: RunRewards, ghostSaved = false) {
+  showResults(stats: { score: number; best: number; maxAngle: number; distance: number; time: number }, newBest: boolean, rw?: RunRewards, ghostSaved = false, run?: RunResult) {
     const el = this.screens.get('results')!;
     const lines: string[] = [];
     const rc = rw?.race;
@@ -744,23 +807,26 @@ export class Menus {
       for (const m of rw.missions) lines.push(`<span class="rw ok">✔ ${T(m.text)} (+¥ ${fmt(m.reward)})</span>`);
       for (const d of rw.daily) lines.push(`<span class="rw ok">✔ ${T('Daily: {0} - claim in Events', dailyText(d))}</span>`);
       for (const t of rw.weeklyTiers) lines.push(`<span class="rw ok">✔ ${T('Weekly challenge tier {0}', t + 1)}</span>`);
-      for (const a of rw.achievements) lines.push(`<span class="rw ach">🏆 ${T(a)}</span>`);
-      if (rw.record && rc?.kind !== 'race') lines.push(`<span class="rw lvl">${T('NEW COURSE RECORD')}</span>`);
+      for (const a of rw.achievements) lines.push(`<span class="rw ach">🏆 ${T(a)} (+¥ ${fmt(ACHIEVEMENT_REWARD)})</span>`);
+      if (rw.record && !rc) lines.push(`<span class="rw lvl">${T('NEW COURSE RECORD')}</span>`);
       if (ghostSaved) lines.push(`<span class="rw">${T('Ghost saved - race it next time')}</span>`);
     }
     el.querySelector('[data-m=rewards]')!.innerHTML = lines.join('');
-    // a race is about the position, everything else about the points
+    el.querySelector('[data-m=prog]')!.innerHTML = this.progressBlock();
+    // a race is about the position, a time attack about the lap, everything else about the points
     const raced = rc?.kind === 'race';
-    el.querySelector('[data-m=score]')!.innerHTML = raced ? (rc!.finished ? `${rc!.pos}<small>/${rc!.racers}</small>` : 'DNF') : fmt(stats.score);
-    el.querySelector('[data-m=nb]')!.textContent = raced ? (rc!.finished && rc!.pos === 1 ? T('WINNER!') : '') : newBest ? T('New personal best') : '';
+    const lap = rw?.medal?.kind === 'time' ? rw.medal : null;
+    el.querySelector('[data-m=score]')!.innerHTML = raced ? (rc!.finished ? `${rc!.pos}<small>/${rc!.racers}</small>` : 'DNF') : lap ? (lap.value !== null ? fmtTime(lap.value) : 'DNF') : fmt(stats.score);
+    el.querySelector('[data-m=nb]')!.textContent = raced ? (rc!.finished && rc!.pos === 1 ? T('WINNER!') : '') : lap ? (lap.improved ? T('New best lap') : '') : newBest ? T('New personal best') : '';
     // race: the finishing order (time / gap for a race, points for a drift battle) above the run's numbers
     const board = rc ? `<div class="standings">${rc.standings.map((s) => `<div class="${s.player ? 'me' : ''}"><i>${s.pos}</i><b>${s.name.replace(/[<>&]/g, '')}</b><span class="car">${specById(s.car).name}</span><span class="tnum">${rc.kind === 'battle' ? fmt(s.score) : s.finish !== null ? fmtTime(s.finish) : s.player ? 'DNF' : (s.gapM >= 0 ? '+' : '−') + Math.abs(s.gapM) + ' m'}</span></div>`).join('')}</div>` : '';
-    el.querySelector('[data-m=rows]')!.innerHTML = board + this.statRows(stats);
+    el.querySelector('[data-m=rows]')!.innerHTML = board + this.statRows(stats) + (run ? this.runRows(run) : '');
     el.querySelector('.eyebrow')!.textContent = rc ? T(rc.kind === 'race' ? 'Race complete' : 'Battle complete') : T('Run complete');
     // the big seal: 勝 won, 完 finished, 敗 gave up / not classified, 新 a new personal best
     const stamp = el.querySelector('[data-m=stamp]') as HTMLElement;
-    stamp.textContent = rc ? (!rc.finished ? '敗' : rc.pos === 1 ? '勝' : '完') : newBest ? '新' : '完';
-    stamp.className = 'rstamp' + (rc && !rc.finished ? ' lost' : '');
+    const dnf = rc ? !rc.finished : !!lap && lap.value === null;
+    stamp.textContent = dnf ? '敗' : rc ? (rc.pos === 1 ? '勝' : '完') : (lap ? lap.improved : newBest) ? '新' : '完';
+    stamp.className = 'rstamp' + (dnf ? ' lost' : '');
     void stamp.offsetWidth; stamp.classList.add('go');
     (el.querySelector('[data-a=again]') as HTMLElement).textContent = rc ? T('Race again') : T('Drive again');
     (el.querySelector('[data-a=menu]') as HTMLElement).textContent = this.afterResults() === 'online' ? T('Back to room') : T('Main menu');
@@ -782,6 +848,8 @@ function hexToHsv(hex: string) {
   return { h: h / 6, s: mx ? d / mx : 0, v: mx };
 }
 /** game modes of the course select */
+/** modes that follow the course's route (races, drift battles, the AI tandem leader): not on the open lots */
+const needsRoute = (m: Settings['playMode']) => isRaceMode(m) || m === 'tandem';
 const MODES: { id: Settings['playMode']; kanji: string; kana: string; name: string; desc: string }[] = [
   { id: 'free', kanji: '自由', kana: 'フリーラン', name: 'Free run', desc: 'Drift as long as you like, no clock' },
   { id: 'challenge', kanji: '挑戦', kana: 'メダル', name: 'Medal challenge', desc: 'Bronze, silver and gold targets for your class' },

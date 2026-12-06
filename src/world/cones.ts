@@ -107,7 +107,7 @@ export class ConeField {
         c.yawRate += (Math.random() - 0.5) * rel * 3;
         c.awake = true;
         if (rel > this.lastHit) { this.lastHit = rel; this.lastHitter = hi; }
-        this.hits++;
+        if (hi === 0) this.hits++; // our own car only: a friend's hits online are not ours
       }
     }
     for (let i = 0; i < this.cones.length; i++) {

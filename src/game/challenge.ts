@@ -63,4 +63,5 @@ export function medalFor(c: Challenge, value: number | null): number {
 }
 export const MEDAL_NAME = ['', 'Bronze', 'Silver', 'Gold'];
 export const MEDAL_ICON = ['—', '🥉', '🥈', '🥇'];
-export const fmtTime = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+/** m:ss.t - rounded to tenths first, so 59.96 s reads 1:00.0 and not 0:60.0 */
+export const fmtTime = (s: number) => { const r = Math.round(Math.max(0, s) * 10) / 10; return `${Math.floor(r / 60)}:${(r % 60).toFixed(1).padStart(4, '0')}`; };

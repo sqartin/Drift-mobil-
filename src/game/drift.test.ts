@@ -41,4 +41,17 @@ describe('drift scoring', () => {
     drift(sc, 2); sc.finalize();
     expect(sc.total).toBeGreaterThan(t0);
   });
+
+  it('the max angle is an angle that was held, not the peak of a flick or a spin', () => {
+    const sc = new DriftScorer();
+    drift(sc, 2, 30);
+    for (let i = 0; i < 12; i++) sc.update(1 / 60, car(75, 70));   // 0.2 s through 75 deg
+    drift(sc, 1, 30);
+    expect(sc.maxAngle).toBeGreaterThan(28);
+    expect(sc.maxAngle).toBeLessThan(35);
+    drift(sc, 1, 58);                                              // a second at 58 deg counts
+    expect(sc.maxAngle).toBeCloseTo(58, 0);
+    drift(sc, 1, 100);                                             // beyond 90 it is a spin: capped
+    expect(sc.maxAngle).toBeLessThanOrEqual(90);
+  });
 });

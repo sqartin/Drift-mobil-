@@ -47,10 +47,13 @@ export class Studio {
     for (const x of [-1.6, 0, 1.6]) {
       const s = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, 7), stripMat); s.position.set(x, 5.2, 0); this.scene.add(s); this.strips.push(s);
     }
-    // red accent wall strips in the background
-    const red = new THREE.MeshBasicMaterial({ color: 0xf0392b });
-    for (let i = 0; i < 9; i++) {
-      const s = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.6, 0.05), red); s.position.set(-8 + i * 2, 1.3, -10); this.scene.add(s);
+    // back wall: a low red sun cut by wind streaks, as in the logo (it used to be nine thin red sticks that
+    // read as stray lines behind the car)
+    const sun = new THREE.Mesh(new THREE.CircleGeometry(4.6, 72), new THREE.MeshBasicMaterial({ color: 0xc02a1e }));
+    sun.position.set(0.6, 2.9, -12); this.scene.add(sun);
+    const cut = new THREE.MeshBasicMaterial({ color: 0x07080a });
+    for (const [y, hgt] of [[1.75, 0.2], [1.2, 0.16], [0.72, 0.12]] as const) {
+      const b = new THREE.Mesh(new THREE.PlaneGeometry(11, hgt), cut); b.position.set(0.6, y, -11.95); this.scene.add(b);
     }
     const key = new THREE.SpotLight(0xffffff, 260, 30, 0.6, 0.6, 1.6); key.position.set(3, 7, 4); key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024); key.shadow.bias = -0.0002; key.target.position.set(0, 0, 0);

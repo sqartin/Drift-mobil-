@@ -33,7 +33,10 @@ export class PhotoMode {
       const name = `kaze-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`;
       try {
         if (Capacitor.isNativePlatform()) {
+          // the previous photo's temporary file goes first (they used to pile up in the app's cache, several MB each)
+          try { const old = localStorage.getItem('kaze-last-photo'); if (old) await Filesystem.deleteFile({ path: old, directory: Directory.Cache }); } catch { /* already gone */ }
           const r = await Filesystem.writeFile({ path: name, data: url.split(',')[1], directory: Directory.Cache });
+          try { localStorage.setItem('kaze-last-photo', name); } catch { /* ignore */ }
           await Share.share({ title: 'KAZE drift', files: [r.uri] });
           return;
         }

@@ -103,6 +103,8 @@ export class Renderer {
   private env: TrackEnv | null = null;
   readonly canvas: HTMLCanvasElement;
   contextLost = false;
+  /** called once when the WebGL context is lost, before the page reloads (the game saves the run here) */
+  onContextLost: (() => void) | null = null;
   private basePixelRatio = 1;
   private tier: GraphicsPreset = preset(settings().quality);
 
@@ -144,6 +146,8 @@ export class Renderer {
     // again and again (the "keeps going black" loop on Ultra).
     this.canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault(); this.contextLost = true;
+      try { this.onContextLost?.(); } catch { /* the run could not be saved */ }
+      try { sessionStorage.setItem('kaze-gfx-reset', '1'); } catch { /* ignore */ }
       const s = settings(); const i = QUALITY_LEVELS.indexOf(s.quality);
       if (i > 0) updateSettings({ quality: QUALITY_LEVELS[i - 1], ...QUALITY_PRESETS[QUALITY_LEVELS[i - 1]], gpuSafe: Math.max(s.gpuSafe, 1) });
       setTimeout(() => location.reload(), 2500);

@@ -708,3 +708,58 @@ button.chip.carchip { display: flex; align-items: center; gap: 4px; min-height: 
   #results .big { font-size: 60px; }
   .rstamp { width: 80px; height: 80px; font-size: 56px; left: calc(50% - 108px); }
 }
+
+
+/* ================= v1.28: review fixes ================= */
+/* HUD: one centre column (score, combo, angle, zone, messages) - nothing can lie on anything else; the
+   figures keep a dark edge so they read against a bright sky */
+#hud .top .angle-gauge { position: relative; top: auto; left: auto; transform: none; width: 150px; height: 44px; margin-top: 2px; }
+#hud .top .popups { position: relative; top: auto; left: auto; transform: none; height: 0; margin-top: 8px; overflow: visible; }
+.score-total, .combo .val, .popup, .angle-gauge .deg, .chbar, .racebar { text-shadow: 0 0 2px rgba(11,10,13,.95), 0 1px 3px rgba(11,10,13,.9), 0 2px 14px rgba(11,10,13,.6); }
+.score-total { padding: 2px 16px 3px; color: var(--bone); background: linear-gradient(90deg, rgba(11,10,13,0), rgba(11,10,13,.45) 24%, rgba(11,10,13,.45) 76%, rgba(11,10,13,0)); }
+/* the zone chip sits left of the angle dial and the tandem chip right of it: the column stays short, so
+   the messages under it stay above the car */
+#hud .midrow { display: grid; grid-template-columns: 1fr 150px 1fr; align-items: center; column-gap: 8px; width: min(540px, 100vw - 250px); margin-top: 2px; }
+#hud .midrow .angle-gauge { grid-column: 2; grid-row: 1; margin-top: 0; }
+#hud .midrow .zonebar { grid-column: 1; grid-row: 1; justify-self: end; margin-top: 0; gap: 7px; padding: 3px 10px; font-size: 13px; white-space: nowrap; background: rgba(52,31,4,.78); }
+#hud .midrow .zonebar .zs { font-size: 15px; letter-spacing: 1px; }
+#hud .midrow .tandembar { grid-column: 3; grid-row: 1; justify-self: start; margin-top: 0; white-space: nowrap; }
+.wrongway.on ~ .popups { display: none; }
+.wrongway { display: none; align-items: center; gap: 10px; margin-top: 8px; padding: 4px 16px 5px; background: var(--red); color: var(--bone); font-family: var(--display); font-size: 22px; letter-spacing: .04em; white-space: nowrap; animation: wrongway .7s steps(2, jump-none) infinite; }
+.wrongway.on { display: flex; }
+.wrongway .kanji { font-size: 20px; }
+@keyframes wrongway { 50% { background: var(--red-deep); } }
+/* the speed is the big figure of the dial, the gear sits in a small plate under it */
+.tach .spd { top: 39px; font-family: var(--display); font-weight: 400; font-size: 40px; line-height: 1; }
+.tach .unit { top: 83px; }
+.tach .gear { top: 99px; left: 50%; right: auto; transform: translateX(-50%); min-width: 22px; padding: 0 6px 1px; font-size: 20px; line-height: 1.15; border: 1.5px solid rgba(243,236,221,.5); background: rgba(11,10,13,.6); }
+.tach.redline .gear { border-color: var(--red); }
+@media (max-height: 430px) {
+  .tach .spd { top: 33px; font-size: 34px; }
+  .tach .unit { top: 70px; }
+  .tach .gear { top: 84px; font-size: 17px; }
+}
+/* messages: one bar at the top, over every screen */
+.toast { position: fixed; top: calc(12px + var(--safe-t)); bottom: auto; left: 50%; z-index: 45; max-width: min(560px, 80vw); text-align: center; transform: translate(-50%, -16px); font-size: 15px; }
+.toast.on { transform: translate(-50%, 0); }
+/* course loading: the course's name and a driving tip */
+#boot .loadcard, #boot .loadtip { display: none; }
+#boot.course .loadcard { display: block; text-align: center; margin-top: 10px; }
+#boot.course .loadtip { display: block; margin-top: 14px; max-width: min(520px, 80vw); text-align: center; font-family: var(--text); font-weight: 500; font-size: 13px; line-height: 1.45; color: var(--bone-dim); }
+#boot.course .logo .mark { height: 46px; }
+.loadcard .jp { font-family: var(--brush); font-size: 50px; line-height: 1.15; color: var(--bone); }
+.loadcard .nm { font-family: var(--display); font-size: 21px; letter-spacing: .03em; }
+.loadcard .meta { margin-top: 2px; font-family: var(--text); font-weight: 700; font-size: 12px; color: var(--bone-faint); }
+.loadtip b { margin-right: 8px; padding: 1px 7px 2px; background: var(--red); color: var(--bone); font-family: var(--display); font-weight: 400; font-size: 11px; letter-spacing: .08em; }
+/* results: where you stand after the run */
+.rprog { margin-top: 2px; max-width: 560px; font-family: var(--text); font-weight: 700; font-size: 12px; color: var(--bone-dim); }
+.rprog .rlvl { display: flex; align-items: center; gap: 10px; }
+.rprog .lvl { padding: 1px 7px; background: #ffb21a; color: var(--ink); }
+.rprog .xpbar { flex: 0 1 150px; height: 4px; background: rgba(255,255,255,.15); }
+.rprog .xpbar i { display: block; height: 100%; background: #ffb21a; }
+.rprog .money { margin-left: auto; color: #7fe08a; }
+.rprog .rgoal { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.rprog .rgoal .kanji { display: grid; place-items: center; width: 20px; height: 20px; background: var(--red); color: var(--bone); font-size: 13px; }
+#results .rbtns { margin-top: 14px; }
+/* narrow phones: the standings go under the race bar instead of beside it */
+@media (max-width: 880px) { #hud .raceboard { top: calc(90px + var(--safe-t)); } }

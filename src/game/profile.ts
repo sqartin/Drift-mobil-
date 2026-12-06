@@ -34,7 +34,14 @@ export function applyUpgrades(base: CarSpec, up: Partial<Record<PartId, number>>
   const s: CarSpec = { ...base, torqueCurve: base.torqueCurve.map((p) => ({ ...p })), diff: { ...base.diff }, turbo: base.turbo ? { ...base.turbo } : null };
   const eng = 1 + 0.06 * L('engine') + (base.turbo ? 0 : 0.04 * L('turbo'));
   s.torqueCurve = s.torqueCurve.map((p) => ({ rpm: p.rpm, nm: p.nm * eng }));
-  if (s.turbo) { s.turbo.maxBoost *= 1 + 0.12 * L('turbo'); s.turbo.spoolRate *= 1 + 0.1 * L('turbo'); }
+  if (s.turbo && base.turbo) {
+    s.turbo.maxBoost *= 1 + 0.12 * L('turbo'); s.turbo.spoolRate *= 1 + 0.1 * L('turbo');
+    // The torque curve is the torque at full boost; off boost the engine gives curve / (1 + maxBoost). More
+    // boost therefore lifts the curve and leaves the off-boost torque where it was. (The part used to raise
+    // only the boost figure: no extra torque at all, and less torque while the turbo was still spooling.)
+    const g = (1 + s.turbo.maxBoost) / (1 + base.turbo.maxBoost);
+    s.torqueCurve = s.torqueCurve.map((p) => ({ rpm: p.rpm, nm: p.nm * g }));
+  }
   s.gripFront *= 1 + 0.03 * L('tires'); s.gripRear *= 1 + 0.03 * L('tires');
   s.diff.preload += 40 * L('diff'); s.diff.power = Math.min(0.9, s.diff.power + 0.08 * L('diff')); s.diff.coast = Math.min(0.8, s.diff.coast + 0.06 * L('diff'));
   const k = 1 + 0.08 * L('suspension');
@@ -51,6 +58,8 @@ export function levelFromXp(xp: number) { let l = 1; while (l < 60 && xp >= xpFo
 export interface RunResult {
   map: string; car: string; score: number; bestCombo: number; maxAngle: number; driftKm: number; time: number;
   stars: number[]; conesHit: number; tandemSec: number; transitions: number; zonesDone: number; quit: boolean;
+  /** play mode of the run; the course records and the personal best count free and medal runs only */
+  mode?: 'free' | 'tandem' | 'challenge' | 'race' | 'battle';
   /** medal challenge outcome (challenge mode only); value = points or lap seconds, null = not finished */
   challenge?: { map: string; cls: CarClass; kind: 'score' | 'time'; value: number | null; medal: number; targets: [number, number, number] };
   /** race / drift battle against bots */
@@ -202,13 +211,44 @@ function fresh(): Profile {
     records: {}, medals: {}, stats: { runs: 0, driftKm: 0, cones: 0, tandemSec: 0, totalScore: 0, maps: [] }, race: { starts: 0, wins: {} }, tutorialDone: false,
   };
 }
+// (declared before the load below: load() writes it)
+/** what the last start found: 'backup' = the save was unreadable and yesterday's copy was used */
+export let loadedFrom: 'save' | 'backup' | 'new' = 'new';
 let P: Profile = load();
+/** a saved profile over the defaults: nested blocks are merged too, so a save from an older version that
+ *  lacks a newer field (a stat, the race block) never leaves it undefined */
+export function mergeProfile(saved: any): Profile {
+  const f = fresh() as any, out: any = { ...f, ...saved };
+  for (const k of ['daily', 'weekly', 'stats', 'race']) out[k] = { ...f[k], ...(saved?.[k] && typeof saved[k] === 'object' ? saved[k] : {}) };
+  for (const k of ['upgrades', 'stars', 'missions', 'achievements', 'records', 'medals']) if (!out[k] || typeof out[k] !== 'object') out[k] = f[k];
+  if (!Array.isArray(out.owned) || !out.owned.length) out.owned = f.owned;
+  if (!Array.isArray(out.stats.maps)) out.stats.maps = [];
+  if (!Array.isArray(out.daily.tasks)) out.daily.tasks = [];
+  if (!Array.isArray(out.weekly.claimed)) out.weekly.claimed = [];
+  if (!out.race.wins || typeof out.race.wins !== 'object') out.race.wins = {};
+  for (const k of ['xp', 'money', 'level']) if (!Number.isFinite(out[k])) out[k] = f[k];
+  return out;
+}
 function load(): Profile {
-  try { const raw = localStorage.getItem(KEY); if (raw) return { ...fresh(), ...JSON.parse(raw) }; } catch { /* ignore */ }
+  const read = (k: string) => { const raw = localStorage.getItem(k); if (!raw) return null; const o = JSON.parse(raw); if (!o || typeof o !== 'object') throw new Error('not a profile'); return mergeProfile(o); };
+  try {
+    const p = read(KEY);
+    if (p) {
+      // a readable save: keep a copy of it as the backup for the day a write is cut short
+      try { localStorage.setItem(KEY + '-bak', localStorage.getItem(KEY)!); } catch { /* storage full */ }
+      loadedFrom = 'save'; return p;
+    }
+  } catch {
+    // the save is damaged: keep it aside (never overwrite it silently) and fall back to the backup
+    try { localStorage.setItem(KEY + '-corrupt', localStorage.getItem(KEY) ?? ''); } catch { /* ignore */ }
+    try { const b = read(KEY + '-bak'); if (b) { loadedFrom = 'backup'; return b; } } catch { /* backup damaged too */ }
+  }
   return fresh();
 }
 export function profile() { return P; }
-export function saveProfile() { try { localStorage.setItem(KEY, JSON.stringify(P)); } catch { /* ignore */ } listeners.forEach((l) => l(P)); }
+/** false after a failed write (storage full / private mode): the menus tell the player once */
+export let saveFailed = false;
+export function saveProfile() { try { localStorage.setItem(KEY, JSON.stringify(P)); saveFailed = false; } catch { saveFailed = true; } listeners.forEach((l) => l(P)); }
 const listeners = new Set<(p: Profile) => void>();
 export function onProfile(fn: (p: Profile) => void) { listeners.add(fn); return () => listeners.delete(fn); }
 export const owns = (car: string) => P.owned.includes(car);
@@ -239,7 +279,7 @@ export function dailyCheck(): { loginReward: number; streak: number } | null {
   return res;
 }
 
-export interface RunRewards { race?: RaceResult & { prize: number; bonus: number; win: number }; medal?: { cls: CarClass; kind: 'score' | 'time'; value: number | null; medal: number; prev: number; reward: number; targets: [number, number, number] }; xp: number; money: number; levelUps: number; newLevel: number; missions: Mission[]; achievements: string[]; daily: DailyTask[]; weeklyTiers: number[]; record: boolean }
+export interface RunRewards { race?: RaceResult & { prize: number; bonus: number; win: number }; medal?: { cls: CarClass; kind: 'score' | 'time'; value: number | null; medal: number; prev: number; reward: number; targets: [number, number, number]; improved: boolean }; xp: number; money: number; levelUps: number; newLevel: number; missions: Mission[]; achievements: string[]; daily: DailyTask[]; weeklyTiers: number[]; record: boolean }
 /** apply a finished run: XP, money, stars already recorded by the zone system, missions, tasks, records */
 export function finishRun(r: RunResult): RunRewards {
   const lvl0 = P.level;
@@ -250,13 +290,14 @@ export function finishRun(r: RunResult): RunRewards {
   let medal: RunRewards['medal'];
   if (r.challenge) {
     const c = r.challenge, slot = ((P.medals[c.map] ??= {})[c.cls] ??= { medal: 0, best: 0 });
-    const prev = slot.medal;
+    const prev = slot.medal, bestBefore = slot.best;
+    const improved = c.value !== null && (bestBefore === 0 || (c.kind === 'score' ? c.value > bestBefore : c.value < bestBefore));
     const PAY = [0, 1500, 4000, 8000], k = { D: 1, C: 1.2, B: 1.4, A: 1.6, S: 1.8 }[c.cls];
     const reward = c.medal > prev ? Math.round((PAY[c.medal] - PAY[prev]) * k) : 0;
     if (c.value !== null) slot.best = slot.best === 0 ? c.value : c.kind === 'score' ? Math.max(slot.best, c.value) : Math.min(slot.best, c.value);
     slot.medal = Math.max(prev, c.medal);
     money += reward; xp += reward / 4;
-    medal = { cls: c.cls, kind: c.kind, value: c.value, medal: c.medal, prev, reward, targets: c.targets };
+    medal = { cls: c.cls, kind: c.kind, value: c.value, medal: c.medal, prev, reward, targets: c.targets, improved };
   }
   // race / drift battle: prize by position and difficulty, a bonus for the first win of each course + level
   let race: RunRewards['race'];
@@ -273,8 +314,12 @@ export function finishRun(r: RunResult): RunRewards {
   xp = Math.round(xp);
   P.xp += xp; P.money += money; P.level = levelFromXp(P.xp);
   const st = P.stats;
-  st.runs++; st.driftKm += r.driftKm; st.cones += r.conesHit; st.tandemSec += r.tandemSec; st.totalScore += r.score;
-  if (!st.maps.includes(r.map)) st.maps.push(r.map);
+  // a run counts as driven after 20 s or any points: starting and quitting at once used to finish the "3 runs
+  // today" task, "First slide" and "Drive on every course"
+  const real = r.time >= 20 || r.score > 0;
+  if (real) st.runs++;
+  st.driftKm += r.driftKm; st.cones += r.conesHit; st.tandemSec += r.tandemSec; st.totalScore += r.score;
+  if (real && !st.maps.includes(r.map)) st.maps.push(r.map);
   // missions
   const missions: Mission[] = [];
   for (const m of MAP_MISSIONS[r.map] ?? []) if (!P.missions[m.id] && m.check(r, P)) { P.missions[m.id] = true; P.money += m.reward; missions.push(m); }
@@ -287,7 +332,7 @@ export function finishRun(r: RunResult): RunRewards {
     else if (t.kind === 'driftKm') t.progress += r.driftKm;
     else if (t.kind === 'stars') t.progress += starsEarned;
     else if (t.kind === 'tandem') t.progress += r.tandemSec;
-    else if (t.kind === 'runs') t.progress += 1;
+    else if (t.kind === 'runs') t.progress += real ? 1 : 0;
     if (t.progress >= t.target) { t.done = true; daily.push(t); }
   }
   // weekly challenge
@@ -299,7 +344,9 @@ export function finishRun(r: RunResult): RunRewards {
   // records (top 10 per map)
   const recs = (P.records[r.map] ??= []);
   let record = false;
-  if (r.score > 0) {
+  // the course records are drift scores of your own runs: no tandem / battle points (doubled next to a car),
+  // no race
+  if (r.score > 0 && (!r.mode || r.mode === 'free' || r.mode === 'challenge')) {
     recs.push({ score: r.score, car: r.car, date: Date.now() }); recs.sort((a, b) => b.score - a.score);
     record = recs[0].score === r.score && recs.filter((x) => x.score === r.score).length === 1;
     recs.length = Math.min(recs.length, 10);
@@ -319,10 +366,16 @@ export function recordStars(map: string, zone: number, stars: number) {
 
 export function checkAchievements(r?: RunResult): string[] {
   const out: string[] = [];
-  for (const a of ACHIEVEMENTS) if (!P.achievements[a.id] && a.check(P, r)) { P.achievements[a.id] = Date.now(); P.money += 1500; out.push(a.name); }
+  for (const a of ACHIEVEMENTS) if (!P.achievements[a.id] && a.check(P, r)) { P.achievements[a.id] = Date.now(); P.money += ACHIEVEMENT_REWARD; out.push(a.name); }
+  // unlocked outside a run (buying a car or a part, the login streak): the menus show it
+  if (!r && out.length) achListener?.(out);
   return out;
 }
-export function completeTutorial() { if (!P.tutorialDone) { P.tutorialDone = true; P.money += 2000; saveProfile(); } }
+export const ACHIEVEMENT_REWARD = 1500;
+let achListener: ((names: string[]) => void) | null = null;
+export function onAchievements(fn: (names: string[]) => void) { achListener = fn; }
+/** the first-run lesson is over; the starter bonus is for finishing it, not for skipping */
+export function completeTutorial(pay = true) { if (!P.tutorialDone) { P.tutorialDone = true; if (pay) P.money += 2000; saveProfile(); } }
 
 // ---------------- developer options ----------------
 export const dev = {

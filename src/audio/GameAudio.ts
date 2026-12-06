@@ -11,6 +11,7 @@
 // one-shot events (Web Audio source nodes are single-use by design).
 
 import type { EngineSoundProfile } from '../sim/specs';
+import { renderTheme, MUSIC_RATE } from './music';
 import workletUrl from './engine-worklet.js?url';
 
 export interface AudioFrame {
@@ -23,7 +24,7 @@ export interface AudioFrame {
   handbrake: boolean;       // edge event (pulled this frame)
   impact: number;           // m/s impact speed edge event, 0 if none
 }
-export interface AudioVolumes { master: number; engine: number; sfx: number; ambience: number; ui: number }
+export interface AudioVolumes { master: number; engine: number; sfx: number; ambience: number; ui: number; music: number }
 export type AmbienceName = 'forest' | 'night' | 'industrial' | 'city';
 
 type SampleName =
@@ -69,6 +70,12 @@ export class GameAudio {
   private engineBus!: GainNode;
   private sfxBus!: GainNode;
   private ambBus!: GainNode;
+  private musicBus!: GainNode;
+  private musicGate!: GainNode;
+  private musicSrc: AudioBufferSourceNode | null = null;
+  private musicBuf: AudioBuffer | null = null;
+  private musicOn = false;
+  private musicStop: ReturnType<typeof setTimeout> | null = null;
   private uiBus!: GainNode;
   private engineGate!: GainNode;
 
@@ -99,7 +106,7 @@ export class GameAudio {
   private bovRate = 1;
   private engineOn = false;
   private idleTexture = 0.12;
-  private vol: AudioVolumes = { master: 0.9, engine: 0.8, sfx: 0.8, ambience: 0.5, ui: 0.7 };
+  private vol: AudioVolumes = { master: 0.9, engine: 0.8, sfx: 0.8, ambience: 0.5, ui: 0.7, music: 0.6 };
   private muted = false;
   private userPaused = false;
   private shiftAlt = false;
@@ -309,10 +316,56 @@ export class GameAudio {
     if (v.sfx !== undefined) this.vol.sfx = clamp(v.sfx, 0, 1);
     if (v.ambience !== undefined) this.vol.ambience = clamp(v.ambience, 0, 1);
     if (v.ui !== undefined) this.vol.ui = clamp(v.ui, 0, 1);
+    if (v.music !== undefined) this.vol.music = clamp(v.music, 0, 1);
     this.applyVolumes();
   }
 
   getVolumes(): AudioVolumes { return { ...this.vol }; }
+
+  /** The menu theme (made at start-up, see music.ts): on in the menus and on the results, faded out for a
+   *  run - on the road the engine and the tyres are the soundtrack. */
+  setMusic(on: boolean): void {
+    this.musicOn = on;
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    if (this.musicStop) { clearTimeout(this.musicStop); this.musicStop = null; }
+    this.musicGate.gain.cancelScheduledValues(t);
+    if (!on) {
+      this.musicGate.gain.setTargetAtTime(0, t, 0.25);
+      // silent after a second and a half: stop the loop instead of mixing zeros through the whole run
+      this.musicStop = setTimeout(() => { this.musicStop = null; try { this.musicSrc?.stop(); } catch { /* not started */ } this.musicSrc?.disconnect(); this.musicSrc = null; }, 1500);
+      return;
+    }
+    const start = () => {
+      if (!this.musicOn || this.musicSrc || !this.musicBuf) return;
+      const src = ctx.createBufferSource(); src.buffer = this.musicBuf; src.loop = true; src.connect(this.musicGate); src.start();
+      this.musicSrc = src;
+      this.musicGate.gain.setTargetAtTime(1, ctx.currentTime, 0.6);
+    };
+    if (this.musicBuf) { if (this.musicSrc) this.musicGate.gain.setTargetAtTime(1, t, 0.6); else start(); return; }
+    if (this.musicLoading) return;
+    this.musicLoading = true;
+    const ready = (left: Float32Array, right: Float32Array) => {
+      const b = ctx.createBuffer(2, left.length, MUSIC_RATE);
+      b.getChannelData(0).set(left); b.getChannelData(1).set(right);
+      this.musicBuf = b; start();
+    };
+    // last resort when the worker cannot be made: on the main thread, after the menu has appeared
+    const here = () => setTimeout(() => { try { const r = renderTheme(); ready(r.left, r.right); } catch (e) { console.warn('[audio] music', e); } }, 350);
+    // rendered in a worker (about a second of work on a phone), so the menu never stands still for it
+    try {
+      const w = new Worker(new URL('./music-worker.ts', import.meta.url), { type: 'module' });
+      w.onmessage = (e: MessageEvent<{ left: Float32Array; right: Float32Array }>) => { w.terminate(); ready(e.data.left, e.data.right); };
+      w.onerror = () => { w.terminate(); here(); };
+      w.postMessage(0);
+    } catch { here(); }
+  }
+  private musicLoading = false;
+
+  /** the pause screen: the course ambience drops to a murmur (birds and gulls used to carry on at full level) */
+  private pauseDuck = 1;
+  setPaused(p: boolean): void { this.pauseDuck = p ? 0.3 : 1; this.applyVolumes(); }
 
   setMuted(m: boolean): void {
     this.muted = m;
@@ -357,6 +410,8 @@ export class GameAudio {
     this.sfxBus = ctx.createGain(); this.sfxBus.connect(this.master);
     this.ambBus = ctx.createGain(); this.ambBus.connect(this.master);
     this.uiBus = ctx.createGain(); this.uiBus.connect(this.master);
+    this.musicBus = ctx.createGain(); this.musicBus.connect(this.master);
+    this.musicGate = ctx.createGain(); this.musicGate.gain.value = 0; this.musicGate.connect(this.musicBus);
     this.engineGate = ctx.createGain(); this.engineGate.gain.value = this.engineOn ? 1 : 0; this.engineGate.connect(this.engineBus);
     this.applyVolumes();
 
@@ -512,8 +567,9 @@ export class GameAudio {
     this.master.gain.setTargetAtTime(this.muted ? 0 : v.master, t, 0.02);
     this.engineBus.gain.setTargetAtTime(v.engine, t, 0.02);
     this.sfxBus.gain.setTargetAtTime(v.sfx, t, 0.02);
-    this.ambBus.gain.setTargetAtTime(v.ambience, t, 0.02);
+    this.ambBus.gain.setTargetAtTime(v.ambience * this.pauseDuck, t, 0.08);
     this.uiBus.gain.setTargetAtTime(v.ui, t, 0.02);
+    this.musicBus.gain.setTargetAtTime(v.music * 0.8, t, 0.05);
   }
 
   private async loadOne(ctx: AudioContext, name: SampleName): Promise<void> {

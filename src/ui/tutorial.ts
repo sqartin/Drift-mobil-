@@ -21,15 +21,29 @@ export class Tutorial {
   private i = -1;
   private st: StepState = { t: 0, yaw: 0, lastHeading: null };
   private doneT = 0;
-  constructor(root: HTMLElement, private onComplete: () => void) {
+  private placeT = 0;
+  constructor(root: HTMLElement, private onComplete: (finished: boolean) => void) {
     this.el = document.createElement('div');
     this.el.className = 'tutorial';
     this.el.innerHTML = `<div class="tstep"><span class="tn"></span><b class="tt"></b></div><p class="tx"></p><div class="tdots"></div><button class="tskip">${t('Skip tutorial')}</button>`;
     root.appendChild(this.el);
-    this.el.querySelector('.tskip')!.addEventListener('click', () => { this.onComplete(); this.stop(); });
+    this.el.querySelector('.tskip')!.addEventListener('click', () => { this.onComplete(false); this.stop(); });
   }
   get active() { return this.i >= 0; }
-  start() { this.i = 0; this.doneT = 0; this.st = { t: 0, yaw: 0, lastHeading: null }; this.render(); this.el.classList.add('on'); }
+  start() { this.i = 0; this.doneT = 0; this.st = { t: 0, yaw: 0, lastHeading: null }; this.render(); this.el.classList.add('on'); this.place(); }
+  /** Put the card in the widest free stretch of the bottom edge, between the on-screen controls (it used to
+   *  lie over the brake pedal). No stretch wide enough: under the score at the top. */
+  private place() {
+    const W = innerWidth, H = innerHeight, st = this.el.style;
+    const boxes = [...document.querySelectorAll<HTMLElement>('#controls.shown .ctl')].map((e) => e.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.bottom > H - 96).map((r) => [r.left, r.right] as [number, number]).sort((a, b) => a[0] - b[0]);
+    let x = 10, best: [number, number] = [0, 0];
+    for (const [l, r] of [...boxes, [W - 10, W] as [number, number]]) { if (l - x > best[1] - best[0]) best = [x, l]; x = Math.max(x, r); }
+    const gap = best[1] - best[0] - 16;
+    st.transform = 'none'; st.right = 'auto';
+    if (gap >= 230) { const w = Math.min(340, gap); st.width = w + 'px'; st.left = (best[0] + best[1]) / 2 - w / 2 + 'px'; st.top = 'auto'; st.bottom = ''; }
+    else { const w = Math.min(340, W * 0.4); st.width = w + 'px'; st.left = (W - w) / 2 + 'px'; st.bottom = 'auto'; st.top = '34%'; }
+  }
   stop() { this.i = -1; this.el.classList.remove('on'); }
   private render() {
     if (this.i >= STEPS.length) {
@@ -48,13 +62,14 @@ export class Tutorial {
     if (this.i < 0) return;
     this.el.style.visibility = g.paused ? 'hidden' : '';
     if (g.paused) return;
+    if ((this.placeT -= dt) < 0) { this.placeT = 1; this.place(); } // rotation / a changed control layout
     if (this.i >= STEPS.length) { this.doneT += dt; if (this.doneT > 4) this.stop(); return; }
     const h = heading(g);
     if (this.st.lastHeading !== null) { let d = h - this.st.lastHeading; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; if (Math.abs(g.vehicle.speed) > 3) this.st.yaw += Math.abs(d); }
     this.st.lastHeading = h; this.st.t += dt;
     if (STEPS[this.i].done(g, this.st)) {
       this.i++; this.st = { t: 0, yaw: 0, lastHeading: null };
-      if (this.i >= STEPS.length) this.onComplete();
+      if (this.i >= STEPS.length) this.onComplete(true);
       this.render();
       this.el.classList.remove('pop'); void this.el.offsetWidth; this.el.classList.add('pop');
     }

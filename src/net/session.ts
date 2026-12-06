@@ -94,6 +94,8 @@ export class NetSession {
           if (e.type === 'unavailable-id' && left > 0) { peer.destroy(); attempt(left - 1); return; }
           const msg = this.describe(e);
           if (this.status === 'connecting') reject(new Error(msg));
+          // a broker hiccup once the friend is connected does not end the run: the cars talk directly
+          if (this.status === 'connected') { console.warn('[net]', msg); return; }
           this.set('error', msg);
         });
       };
@@ -109,7 +111,8 @@ export class NetSession {
     return new Promise((resolve, reject) => {
       const peer = new Peer(brokerOptions());
       this.peer = peer;
-      const fail = (msg: string) => { this.set('error', msg); reject(new Error(msg)); };
+      // a failed join also ends the attempt: a late answer used to flip the screen to "connected" after the error
+      const fail = (msg: string) => { if (this.status === 'connected') { console.warn('[net]', msg); return; } try { peer.destroy(); } catch { /* gone */ } if (this.peer === peer) this.peer = null; this.set('error', msg); reject(new Error(msg)); };
       const timer = setTimeout(() => { if (this.status !== 'connected') fail(t('No answer from that room. Check the code and that your friend is still on the room screen.')); }, 15000);
       peer.on('open', () => {
         const ctrl = peer.connect(PREFIX + code, { label: 'ctrl', reliable: true, serialization: 'json' });
@@ -151,7 +154,7 @@ export class NetSession {
     if (this.status === 'closed' || this.status === 'idle') return;
     if (this.status === 'connected') { this.remote = null; this.onLeave(); }
     // the host keeps its room open so the friend can rejoin
-    this.set(this.role === 'host' ? 'waiting' : 'closed');
+    if (this.role === 'host') this.set('waiting'); else this.set('closed', t('The connection to your friend was lost'));
   }
 
   private handleCtrl(m: Ctrl) {

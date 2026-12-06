@@ -41,6 +41,8 @@ export interface HudState {
   bestCombo: number; driftQuality: number; fps: number; autoShift: boolean; camera: string;
   /** drift zone the car is in: number (1-based), points so far, star thresholds; null outside */
   zone: { n: number; pts: number; t: [number, number, number] } | null;
+  /** driving against the course direction in a race / medal run */
+  wrongWay: boolean;
   /** tandem with the AI leader: distance (m) and tandem seconds this run; null when no AI */
   tandem: { dist: number; sec: number } | null;
   /** medal challenge: clock (s left for score, elapsed for time attack), current value, targets, medal reached */
@@ -89,7 +91,7 @@ export class Game {
   private aiEmit = new Float32Array(16);
   private prevHandbrake = 0;
   private bovCooldown = 0;
-  readonly hud: HudState = { kmh: 0, rpm: 0, redline: 8000, limiter: 8200, gear: 1, boost: 0, turbo: false, angle: 0, score: 0, combo: 0, multiplier: 1, comboTimer: 0, drifting: false, bestCombo: 0, driftQuality: 0, fps: 60, autoShift: true, camera: 'chase', friend: null, zone: null, tandem: null, challenge: null, countdown: 0, race: null };
+  readonly hud: HudState = { kmh: 0, rpm: 0, redline: 8000, limiter: 8200, gear: 1, boost: 0, turbo: false, angle: 0, score: 0, combo: 0, multiplier: 1, comboTimer: 0, drifting: false, bestCombo: 0, driftQuality: 0, fps: 60, autoShift: true, camera: 'chase', friend: null, zone: null, tandem: null, challenge: null, countdown: 0, race: null, wrongWay: false };
   onEvent: (e: DriftEvent) => void = () => {};
   private audioFrame: AudioFrame = { rpm: 0, throttle: 0, load: 0, boost: 0, limiter: false, speed: 0, slip: 0, surface: 'asphalt', shift: 0, bov: false, handbrake: false, impact: 0 };
   private lightsOn = false;
@@ -130,6 +132,13 @@ export class Game {
   private chT = 0; private lapProg = 0; private lapIdx = -1; private lapTime: number | null = null; private chDone = false;
   /** called once when the challenge is over (time up / lap done / DNF) */
   onChallengeEnd: () => void = () => {};
+  /** set before load(): an online run (no ghost) */
+  online = false;
+  private timeAttack = false;
+  /** the pending "show the results" timer and the score frozen at the buzzer / the flag */
+  private endTimer: ReturnType<typeof setTimeout> | null = null;
+  private endScore: number | null = null;
+  private wrongT = 0;
   zones: ZoneSystem | null = null;
   private ghostRec = new GhostRecorder();
   ghost: GhostCar | null = null;
@@ -182,7 +191,10 @@ export class Game {
       this.onEvent({ kind: e.stars > 0 ? 'banked' : 'lost', text: t('ZONE {0}', e.zone + 1) + (e.stars > 0 ? `  ${'★'.repeat(e.stars)}${'☆'.repeat(3 - e.stars)}` : '  ☆☆☆'), value: 0 } as DriftEvent);
     };
     const racing = isRaceMode(this.mode) && track.path.length > 0;
-    const gd = settings().showGhost && !racing ? loadGhost(mapId) : null;
+    // the ghost: your best free run - or, in a time attack, your fastest lap. Not next to the AI leader or a
+    // friend (it used to load there too, with no way to switch it off)
+    this.timeAttack = this.mode === 'challenge' && challengeFor(mapId, classOf(perfIndex(tunedSpec(carId))))?.kind === 'time';
+    const gd = settings().showGhost && !racing && this.mode !== 'tandem' && !this.online ? loadGhost(mapId, this.timeAttack) : null;
     if (gd) { this.ghost = new GhostCar(gd); await this.ghost.load(); this.r.litEnv(this.ghost.view.root); this.r.scene.add(this.ghost.view.root); }
     if (this.mode === 'tandem' && track.path.length) {
       const owned = profile().owned.filter((c) => c !== carId);
@@ -337,6 +349,9 @@ export class Game {
     this.zones?.reset(); this.ghost?.reset(); this.ghostRec.reset();
     this.tandemSec = 0; this.transitions = 0;
     this.chT = 0; this.lapProg = 0; this.lapIdx = -1; this.lapTime = null; this.chDone = false;
+    // a results timer from the run just ended must not end the new one
+    if (this.endTimer) { clearTimeout(this.endTimer); this.endTimer = null; }
+    this.endScore = null; this.wrongT = 0; this.hud.wrongWay = false;
     if (this.ai) { this.distanceToRoad(); this.ai.placeAt(this.pathIdx, 9); }
     this.scorer.proximityTargets = this.ai ? [{ label: 'TANDEM', distanceTo: (x, z) => Math.hypot(this.ai!.vehicle.position.x - x, this.ai!.vehicle.position.z - z) - 2.2 }] : this.scorer.proximityTargets;
     if (this.bots.length) this.gridStart();
@@ -348,7 +363,9 @@ export class Game {
   }
   private lastCount = 0;
 
-  respawn() {
+  /** back onto the road at the nearest point; auto = the game did it (off the road, on the roof, stuck) */
+  respawn(auto = false) {
+    if (auto) this.onEvent({ kind: 'lost', text: t('BACK ON THE ROAD') });
     this.offTimer = 0;
     const sp = this.track.nearestRespawn(this.vehicle.position);
     this.vehicle.reset(sp.pos, sp.heading);
@@ -427,14 +444,22 @@ export class Game {
       tPhys = performance.now() - tp0; this.perf.steps += steps;
       if (!holding) this.sessionTime += dt;
       // auto-recover
-      if (v.upsideDown && v.velocity.length() < 3) { this.flipTimer += dt; if (this.flipTimer > 1.8) { this.respawn(); this.flipTimer = 0; } } else this.flipTimer = 0;
-      if (v.position.y < this.track.bounds.min.y - 40) this.respawn();
+      if (v.upsideDown && v.velocity.length() < 3) { this.flipTimer += dt; if (this.flipTimer > 1.8) { this.respawn(true); this.flipTimer = 0; } } else this.flipTimer = 0;
+      if (v.position.y < this.track.bounds.min.y - 40) this.respawn(true);
       // stuck (nose in a wall, beached): gas held but not moving for 3 s -> recover
-      if (inp.throttle > 0.5 && Math.abs(v.speed) < 0.8 && this.sessionTime > 2) { this.stuckTimer += dt; if (this.stuckTimer > 3) { this.respawn(); this.stuckTimer = 0; } } else this.stuckTimer = 0;
+      if (inp.throttle > 0.5 && Math.abs(v.speed) < 0.8 && this.sessionTime > 2) { this.stuckTimer += dt; if (this.stuckTimer > 3) { this.respawn(true); this.stuckTimer = 0; } } else this.stuckTimer = 0;
       // left the road (e.g. jumped a barrier onto the hillside): bring the car back after a moment
       if (this.track.path.length) {
         const d = this.distanceToRoad();
-        if (d > this.track.roadHalfWidth + 4) { this.offTimer += dt; if (this.offTimer > 2.5 || d > this.track.roadHalfWidth + 25) { this.respawn(); this.offTimer = 0; } } else this.offTimer = 0;
+        if (d > this.track.roadHalfWidth + 4) { this.offTimer += dt; if (this.offTimer > 2.5 || d > this.track.roadHalfWidth + 25) { this.respawn(true); this.offTimer = 0; } } else this.offTimer = 0;
+        // wrong way (races and medal runs only - a free run may go wherever it likes): moving against the
+        // course direction for over a second
+        if (this.race || this.challenge) {
+          const P = this.track.path, n = P.length, a = P[this.pathIdx], b = P[(this.pathIdx + 2) % n];
+          const along = v.velocity.x * (b.x - a.x) + v.velocity.z * (b.z - a.z);
+          this.wrongT = along < 0 && Math.hypot(v.velocity.x, v.velocity.z) > 5 ? this.wrongT + dt : 0;
+          this.hud.wrongWay = this.wrongT > 1.2;
+        }
       }
 
       // Draw the car interpolated between the last two physics steps (fixed 240 Hz) by the time left in the
@@ -453,7 +478,7 @@ export class Game {
       if (this.remote) this.remote.view.blob.visible = blob && this.remote.visible;
       this.view.sync(v, this.renderPos, this.renderQuat, dt);
       for (const c of this.cars) c.sync(alpha, dt);
-      if (!holding) { this.ghost?.update(dt); this.ghostRec.update(dt, this.renderPos, this.renderQuat); }
+      if (!holding) { this.ghost?.update(dt); this.ghostRec.update(dt, this.renderPos, this.renderQuat, this.scorer.total); }
       this.view.setLights(this.lightsOn, inp.brake > 0.1 && v.gear !== -1 ? 1 : 0);
       this.updateFx(dt);
       const showLine = settings().guideLine && this.track.path.length > 0;
@@ -671,13 +696,17 @@ export class Game {
       if (!this.chDone && this.chT >= c.seconds) this.finishChallenge();
       value = this.lapTime ?? this.chT;
     } else {
-      value = this.scorer.total + (this.chDone ? 0 : this.scorer.comboValue);
-      if (!this.chDone && this.chT >= c.seconds) { this.scorer.finalize(); this.chScore = this.scorer.total; this.finishChallenge(); value = this.scorer.total; }
+      value = this.chDone ? this.chScore : this.scorer.total + this.scorer.comboValue;
+      if (!this.chDone && this.chT >= c.seconds) { this.scorer.finalize(); this.chScore = this.scorer.total; this.finishChallenge(); value = this.chScore; }
     }
     const medal = c.kind === 'score' ? medalFor(c, value) : this.lapTime !== null ? medalFor(c, this.lapTime) : 0;
     this.hud.challenge = { kind: c.kind, clock: c.kind === 'score' ? Math.max(0, c.seconds - this.chT) : (this.lapTime ?? this.chT), value, targets: c.targets, medal, cls: this.carClass, lapPct };
   }
-  private finishChallenge() { this.chDone = true; setTimeout(() => this.onChallengeEnd(), 1200); }
+  private finishChallenge() {
+    this.chDone = true; this.zones?.leave();
+    if (this.challenge?.kind === 'score') this.endScore = this.chScore;
+    this.endTimer = setTimeout(() => { this.endTimer = null; this.onChallengeEnd(); }, 1200);
+  }
 
   // ---------------- race / drift battle ----------------
   /** opponents' driver input for this frame: pace with a rubber band around the player */
@@ -728,7 +757,9 @@ export class Game {
         const p = R.playerPos();
         this.onEvent({ kind: p === 1 ? 'banked' : 'tier', text: (battle ? t('TIME UP') : R.racers[0].finish !== null ? t('FINISH') : t('RACE OVER')) + '  ·  ' + t('POSITION {0}', p) } as DriftEvent);
         this.audio?.ui('confirm');
-        setTimeout(() => this.onChallengeEnd(), 1800);
+        this.zones?.leave();
+        if (battle) this.endScore = this.scorer.total;
+        this.endTimer = setTimeout(() => { this.endTimer = null; this.onChallengeEnd(); }, 1800);
       }
     }
     // HUD: position / lap / clock every frame, the board 4 times a second
@@ -752,7 +783,10 @@ export class Game {
     const R = this.race;
     if (!R) return undefined;
     return {
-      kind: R.kind, difficulty: R.difficulty, map: this.mapId, pos: R.over ? R.playerPos() : R.racers.length, racers: R.racers.length, finished: R.over,
+      kind: R.kind, difficulty: R.difficulty, map: this.mapId, pos: R.over ? R.playerPos() : R.racers.length, racers: R.racers.length,
+      // a race is finished by crossing the line - not by the clock running out on the stragglers (that paid a
+      // consolation prize and showed "4/4" for a DNF); a battle is finished when its time is up
+      finished: R.kind === 'battle' ? R.over : R.racers[0].finish !== null,
       km: R.kind === 'race' ? R.length * this.lapKm() : 0, seconds: R.kind === 'battle' ? R.length : 0, time: R.time, standings: R.standings(),
     };
   }
@@ -771,15 +805,21 @@ export class Game {
   /** summary of the run for the profile (XP, money, missions, tasks, records) */
   runResult(quit: boolean): RunResult {
     const sc = this.scorer;
+    this.zones?.leave(); // a zone the run ends in still pays its stars
     return {
-      map: this.mapId, car: this.spec.id, score: sc.total, bestCombo: sc.bestCombo, maxAngle: sc.maxAngle, driftKm: sc.driftDistance / 1000,
+      // points made after the buzzer / the flag do not count (the medal already ignored them)
+      map: this.mapId, car: this.spec.id, mode: this.mode, score: this.endScore ?? sc.total, bestCombo: sc.bestCombo, maxAngle: sc.maxAngle, driftKm: sc.driftDistance / 1000,
       time: this.sessionTime, stars: this.zones ? this.zones.runStars.slice() : [], conesHit: (this.track.cones?.hits ?? 0) - this.conesAtStart,
       tandemSec: this.tandemSec, transitions: this.transitions, zonesDone: this.zones ? this.zones.runStars.filter((x) => x > 0).length : 0, quit,
       challenge: this.challengeResult(), race: this.raceResult(),
     };
   }
   /** keep this run as the course ghost when it is the best */
-  saveGhost(paint: string) { return this.race ? false : this.ghostRec.saveIfBest(this.mapId, this.spec.id, paint, this.scorer.total); }
+  saveGhost(paint: string) {
+    if (this.race || this.mode === 'tandem' || this.online) return false;
+    if (this.timeAttack) return this.lapTime !== null && this.ghostRec.saveIfFastest(this.mapId, this.spec.id, paint, this.lapTime, this.scorer.total);
+    return this.ghostRec.saveIfBest(this.mapId, this.spec.id, paint, this.endScore ?? this.scorer.total);
+  }
 
   /** network only (while paused) */
   netTick(dt: number) { this.updateOnline(dt, 0); }
@@ -877,6 +917,7 @@ export class Game {
   }
 
   dispose() {
+    if (this.endTimer) { clearTimeout(this.endTimer); this.endTimer = null; }
     this.remote?.dispose(this.r.scene); this.remote = null;
     this.zones?.dispose(); this.zones = null; this.ghost?.dispose(); this.ghost = null; this.ai?.dispose(); this.ai = null;
     // the opponents' car models are only needed during the race: free them (not the player's / the menu's car)
