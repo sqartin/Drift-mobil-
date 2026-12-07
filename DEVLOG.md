@@ -962,3 +962,12 @@ both sides) - 118 in all. `tools/ads-music-e2e.cjs` (new): free yen pays once, t
 leaving the results and not again right after nor with Remove ads, menu / driving music and the preview, the
 now-playing line - 0 errors. store-e2e, progress-e2e and the i18n check pass. The real AdMob SDK compiles into the
 APK (AD_ID permission, app id in the manifest) but was not run on a phone here.
+
+## v1.36 — KAZE Drift's own AdMob ads (the public release)
+- Real AdMob units in `src/ads/config.ts`: interstitial `ca-app-pub-9973251724023580/3509415766`, rewarded
+  `ca-app-pub-9973251724023580/1119443181`; the app id `ca-app-pub-9973251724023580~4759305291` goes into the
+  manifest through `android/app/build.gradle` (`manifestPlaceholders admobAppId`). Test mode is off by itself (the
+  units are not Google's sample ones); the sample ids for a test build are listed in the config's header.
+- `release/app-ads.txt` (pub-9973251724023580) for the developer website, PLAY_CONSOLE.md 4b updated.
+- versionCode 37, versionName 1.36. No gameplay change; 118 tests pass. Checked in the APK: the manifest carries the
+  real app id and the game code the two real units. Real ads were not shown on a phone here.

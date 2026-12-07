@@ -1,13 +1,13 @@
 // AdMob ad units and the rules for when the game shows an ad.
 //
-// The ids below are Google's own sample units: they always show TEST ads and pay nothing. Before the game goes
-// live, create the app and two ad units in AdMob (apps.admob.com) and put your ids here, and the app id in
-// android/app/build.gradle (manifestPlaceholders admobAppId). See PLAY_CONSOLE.md, "Reklamlar (AdMob)".
+// KAZE Drift's own AdMob units (v1.36). The app id is in android/app/build.gradle (manifestPlaceholders admobAppId).
+// For a build with Google's test ads put back the sample units: interstitial ca-app-pub-3940256099942544/1033173712,
+// rewarded ca-app-pub-3940256099942544/5224354917, app ca-app-pub-3940256099942544~3347511713. PLAY_CONSOLE.md 4b.
 export const ADMOB_UNITS = {
   /** full-screen ad between runs (Interstitial) */
-  interstitial: 'ca-app-pub-3940256099942544/1033173712',
+  interstitial: 'ca-app-pub-9973251724023580/3509415766',
   /** "watch an ad for a reward" (Rewarded) */
-  rewarded: 'ca-app-pub-3940256099942544/5224354917',
+  rewarded: 'ca-app-pub-9973251724023580/1119443181',
 };
 /** Google's sample publisher: these units only ever serve test ads */
 export const SAMPLE_UNITS = ADMOB_UNITS.interstitial.startsWith('ca-app-pub-3940256099942544/');

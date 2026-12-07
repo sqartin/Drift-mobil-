@@ -8,8 +8,8 @@ ve AdMob'da sen yapacaksın.
 
 | Dosya | Ne için |
 |---|---|
-| `KAZE-Drift-v1.35-play.aab` | **Play Console'a yüklenecek paket.** Yükleme anahtarıyla imzalı. |
-| `KAZE-Drift-v1.35.apk` | Telefona elle kurmak için (eski APK'larla aynı imzalı, üstüne kurulur). Play'e **yüklenmez**. |
+| `KAZE-Drift-v1.36-play.aab` | **Play Console'a yüklenecek paket.** Yükleme anahtarıyla imzalı. |
+| `KAZE-Drift-v1.36.apk` | Telefona elle kurmak için (eski APK'larla aynı imzalı, üstüne kurulur). Play'e **yüklenmez**. |
 | `app-ads.txt` | AdMob için web sitene konacak dosya (yayıncı kimliğini yazınca). |
 | `kaze-upload.jks` + `UPLOAD-KEY.txt` | **Yükleme anahtarı ve şifresi.** Güvenli bir yerde sakla (bulut + yedek). Her güncellemede bu anahtar gerekir. |
 | `play-listing/` | Mağaza sayfası: tanıtım görseli 1024x500, 5 ekran görüntüsü 1920x1080. |
@@ -32,7 +32,7 @@ Uygulama simgesi (512x512): `public/icons/icon-512.png`.
   `SHA-256 0D:8E:4C:25:F6:A3:F5:5A:33:A8:EA:E7:A3:5A:B0:31:29:11:23:D4:0B:99:C5:A1:0A:A1:98:BC:E7:6C:5B:56`
 
 ## 3. İlk paketi yükle (dahili test)
-1. Test ve yayınlama > **Dahili test** > Yeni sürüm > `KAZE-Drift-v1.35-play.aab` yükle.
+1. Test ve yayınlama > **Dahili test** > Yeni sürüm > `KAZE-Drift-v1.36-play.aab` yükle.
 2. Test kullanıcılarına kendi Gmail adresini ekle, sürümü yayınla, katılım linkini telefonda aç ve oyunu
    **Play Store'dan** kur. Elle kurulan APK varsa önce onu kaldır: imzalar farklı olduğu için üstüne kurulmaz.
    Not: Kaldırınca o telefondaki oyun ilerlemesi silinir.
@@ -65,8 +65,11 @@ Oyunda iki tür reklam var:
 - **Ödüllü reklam (Rewarded)**, oyuncu isterse: sonuç ekranında "Reklam izle: +¥ …" (sürüşün parasını bir kez
   daha verir, en fazla ¥ 60.000) ve mağazada "Ücretsiz ¥ 5.000" (günde 5 kez). Herkese açık (Premium'a da).
 
-Şu an oyunda **Google'ın test reklam kimlikleri** var: telefonda "Test Ad" yazan reklamlar çıkar, para kazanmaz.
-Gerçek reklam için:
+**v1.36'dan itibaren oyunda KAZE Drift'in kendi AdMob kimlikleri var** (gerçek reklamlar):
+uygulama `ca-app-pub-9973251724023580~4759305291`, geçiş birimi `ca-app-pub-9973251724023580/3509415766`,
+ödüllü birim `ca-app-pub-9973251724023580/1119443181`. (v1.35 Google'ın test kimlikleriyle "Test Ad" gösterir.)
+Yeni bir hesapta reklamların gelmeye başlaması birkaç saat - birkaç gün sürebilir; o arada reklam düğmeleri
+pasif kalır, oyun normal çalışır. Kurulum adımları:
 1. https://admob.google.com adresinde AdMob hesabı aç (aynı Google hesabıyla), **Ödemeler**'de banka/vergi bilgisi gir.
 2. **Uygulamalar > Uygulama ekle** > Android > "Uygulama Google Play'de yayında mı?": yayınlandıysa ara ve bağla,
    değilse "Hayır" deyip sonra bağla. Adı: KAZE Drift. Çıkan **Uygulama kimliği** `ca-app-pub-XXXX~YYYY` biçimindedir.
@@ -78,8 +81,7 @@ Gerçek reklam için:
    oyuncular ilk açılışta Google'ın onay formunu görür; oyun bunu kendisi gösterir (Ayarlar > Oyun & Dil >
    "Reklam gizlilik seçenekleri" ile sonradan değiştirilebilir). Bu mesaj olmadan Avrupa'da reklam çıkmaz.
 6. **app-ads.txt**: Play Console'daki mağaza girişinde bir **web sitesi** adresi olmalı (GitHub Pages olur).
-   `app-ads.txt` dosyasındaki `pub-XXXXXXXXXXXXXXXX` yerine AdMob yayıncı kimliğini yaz (AdMob > Ayarlar >
-   Hesap bilgileri) ve dosyayı sitenin köküne koy (`https://siten/app-ads.txt`).
+   `app-ads.txt` dosyası hazır (yayıncı kimliği `pub-9973251724023580`); dosyayı sitenin köküne koy (`https://siten/app-ads.txt`).
 7. Kendi gerçek reklamlarına **tıklama**: AdMob hesabı kapatılabilir. Test için AdMob > Ayarlar > Test cihazları'na
    telefonunu ekle.
 
@@ -117,7 +119,7 @@ Reklamlar: mağazada "Ücretsiz ¥ 5.000 > İzle" bir test reklamı açmalı, ka
 sonuç ekranından çıkarken geçiş reklamı çıkmalı; "Reklamları kaldır" alındıktan sonra çıkmamalı.
 
 ## 7. Sonraki güncellemeler
-- Her sürümde `android/app/build.gradle` içindeki `versionCode` bir artar (şu an 36).
+- Her sürümde `android/app/build.gradle` içindeki `versionCode` bir artar (şu an 37).
 - AAB yeniden derlemek için `android/kaze-upload.jks` dosyası ve `android/keystore.properties` gerekir:
   ```
   storeFile=kaze-upload.jks
