@@ -1,11 +1,11 @@
 // AdMob ad units and the rules for when the game shows an ad.
 //
-// KAZE Drift's own AdMob units (v1.36). The app id is in android/app/build.gradle (manifestPlaceholders admobAppId).
+// KAZE Drift's own AdMob units (v1.37). The app id is in android/app/build.gradle (manifestPlaceholders admobAppId).
 // For a build with Google's test ads put back the sample units: interstitial ca-app-pub-3940256099942544/1033173712,
 // rewarded ca-app-pub-3940256099942544/5224354917, app ca-app-pub-3940256099942544~3347511713. PLAY_CONSOLE.md 4b.
 export const ADMOB_UNITS = {
   /** full-screen ad between runs (Interstitial) */
-  interstitial: 'ca-app-pub-9973251724023580/3509415766',
+  interstitial: 'ca-app-pub-9973251724023580/8786180218',
   /** "watch an ad for a reward" (Rewarded) */
   rewarded: 'ca-app-pub-9973251724023580/1119443181',
 };

@@ -14,8 +14,8 @@ android {
         applicationId "com.kazedrift.game"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 37
-        versionName "1.36"
+        versionCode 38
+        versionName "1.37"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // AdMob app id (AdMob > Apps > App settings), together with the ad unit ids in src/ads/config.ts.
         // Google's sample app (test ads only) is ca-app-pub-3940256099942544~3347511713 - see PLAY_CONSOLE.md

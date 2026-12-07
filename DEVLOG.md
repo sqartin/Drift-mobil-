@@ -971,3 +971,7 @@ APK (AD_ID permission, app id in the manifest) but was not run on a phone here.
 - `release/app-ads.txt` (pub-9973251724023580) for the developer website, PLAY_CONSOLE.md 4b updated.
 - versionCode 37, versionName 1.36. No gameplay change; 118 tests pass. Checked in the APK: the manifest carries the
   real app id and the game code the two real units. Real ads were not shown on a phone here.
+
+## v1.37 — new interstitial unit
+- Interstitial unit changed to `ca-app-pub-9973251724023580/8786180218` (the rewarded unit and the app id stay).
+  versionCode 38, versionName 1.37. Nothing else changed.
