@@ -4,6 +4,7 @@
 import { CAR_SPECS, CarSpec, specById } from '../sim/specs';
 import type { CarClass } from './challenge';
 import { RaceResult, winPrize, placePrize, firstWinBonus } from './race';
+import { productById, PREMIUM_RUN_BONUS, PREMIUM_LOGIN_BONUS } from '../store/catalog';
 
 /** every course id (kept here so the profile doesn't import the map builders) */
 export const ALL_MAPS = ['touge', 'usui', 'night', 'akagi', 'canyon', 'circuit', 'industrial', 'parking'];
@@ -196,6 +197,9 @@ export interface Profile {
   /** races against bots: starts and wins per "kind:course:difficulty" */
   race: { starts: number; wins: Record<string, number> };
   tutorialDone: boolean;
+  /** store purchases: what the player owns, and every purchase token already paid out (a purchase that
+   *  comes back after a crash or a reinstall is never paid twice) */
+  iap: { premium: boolean; noAds: boolean; starter: boolean; granted: string[] };
 }
 /** wins against the bots, optionally only one mode ('race' / 'battle') and / or one difficulty */
 export function raceWins(p: Profile, kind = '', difficulty = '', map = '') {
@@ -209,6 +213,7 @@ function fresh(): Profile {
     v: 1, xp: 0, level: 1, money: 5000, owned: ['ae86', 's13'], upgrades: {}, stars: {}, missions: {}, achievements: {},
     daily: { date: '', tasks: [], streak: 0, lastLogin: '', loginClaimed: false }, weekly: { week: 0, best: 0, claimed: [] },
     records: {}, medals: {}, stats: { runs: 0, driftKm: 0, cones: 0, tandemSec: 0, totalScore: 0, maps: [] }, race: { starts: 0, wins: {} }, tutorialDone: false,
+    iap: { premium: false, noAds: false, starter: false, granted: [] },
   };
 }
 // (declared before the load below: load() writes it)
@@ -219,7 +224,7 @@ let P: Profile = load();
  *  lacks a newer field (a stat, the race block) never leaves it undefined */
 export function mergeProfile(saved: any): Profile {
   const f = fresh() as any, out: any = { ...f, ...saved };
-  for (const k of ['daily', 'weekly', 'stats', 'race']) out[k] = { ...f[k], ...(saved?.[k] && typeof saved[k] === 'object' ? saved[k] : {}) };
+  for (const k of ['daily', 'weekly', 'stats', 'race', 'iap']) out[k] = { ...f[k], ...(saved?.[k] && typeof saved[k] === 'object' ? saved[k] : {}) };
   for (const k of ['upgrades', 'stars', 'missions', 'achievements', 'records', 'medals']) if (!out[k] || typeof out[k] !== 'object') out[k] = f[k];
   if (!Array.isArray(out.owned) || !out.owned.length) out.owned = f.owned;
   if (!Array.isArray(out.stats.maps)) out.stats.maps = [];
@@ -252,7 +257,9 @@ export function saveProfile() { try { localStorage.setItem(KEY, JSON.stringify(P
 const listeners = new Set<(p: Profile) => void>();
 export function onProfile(fn: (p: Profile) => void) { listeners.add(fn); return () => listeners.delete(fn); }
 export const owns = (car: string) => P.owned.includes(car);
-export const canBuyCar = (car: string) => !owns(car) && P.level >= (CAR_SHOP[car]?.level ?? 99) && P.money >= (CAR_SHOP[car]?.price ?? Infinity);
+/** level a car unlocks at (Premium: every car from level 1, it still has to be bought) */
+export const carLevel = (car: string) => (isPremium() ? 1 : CAR_SHOP[car]?.level ?? 99);
+export const canBuyCar = (car: string) => !owns(car) && P.level >= carLevel(car) && P.money >= (CAR_SHOP[car]?.price ?? Infinity);
 export function buyCar(car: string) { if (!canBuyCar(car)) return false; P.money -= CAR_SHOP[car].price; P.owned.push(car); checkAchievements(); saveProfile(); return true; }
 export const partLevel = (car: string, part: PartId) => P.upgrades[car]?.[part] ?? 0;
 export function buyPart(car: string, part: PartId) {
@@ -270,7 +277,7 @@ export function dailyCheck(): { loginReward: number; streak: number } | null {
     const y = new Date(Date.now() - 86400000); const yesterday = `${y.getFullYear()}-${y.getMonth() + 1}-${y.getDate()}`;
     P.daily.streak = P.daily.lastLogin === yesterday ? P.daily.streak + 1 : 1;
     P.daily.lastLogin = d; P.daily.date = d; P.daily.tasks = makeDaily(d, P.owned);
-    const reward = 1000 * Math.min(7, P.daily.streak);
+    const reward = 1000 * Math.min(7, P.daily.streak) * (isPremium() ? PREMIUM_LOGIN_BONUS : 1);
     P.money += reward; res = { loginReward: reward, streak: P.daily.streak };
   }
   const w = weeklyChallenge().week;
@@ -279,7 +286,7 @@ export function dailyCheck(): { loginReward: number; streak: number } | null {
   return res;
 }
 
-export interface RunRewards { race?: RaceResult & { prize: number; bonus: number; win: number }; medal?: { cls: CarClass; kind: 'score' | 'time'; value: number | null; medal: number; prev: number; reward: number; targets: [number, number, number]; improved: boolean }; xp: number; money: number; levelUps: number; newLevel: number; missions: Mission[]; achievements: string[]; daily: DailyTask[]; weeklyTiers: number[]; record: boolean }
+export interface RunRewards { race?: RaceResult & { prize: number; bonus: number; win: number }; medal?: { cls: CarClass; kind: 'score' | 'time'; value: number | null; medal: number; prev: number; reward: number; targets: [number, number, number]; improved: boolean }; xp: number; money: number; /** the part of `money` that Premium added */ premiumBonus: number; levelUps: number; newLevel: number; missions: Mission[]; achievements: string[]; daily: DailyTask[]; weeklyTiers: number[]; record: boolean }
 /** apply a finished run: XP, money, stars already recorded by the zone system, missions, tasks, records */
 export function finishRun(r: RunResult): RunRewards {
   const lvl0 = P.level;
@@ -313,6 +320,10 @@ export function finishRun(r: RunResult): RunRewards {
     money += prize + bonus; xp += (prize + bonus) / 3;
     race = { ...c, prize, bonus, win };
   }
+  // Premium: x1.5 money and XP for the run (missions, tasks and achievements pay their fixed rewards)
+  let premiumBonus = 0;
+  if (isPremium()) { premiumBonus = Math.round(money * (PREMIUM_RUN_BONUS - 1)); money += premiumBonus; xp *= PREMIUM_RUN_BONUS; }
+  money = Math.round(money);
   xp = Math.round(xp);
   P.xp += xp; P.money += money; P.level = levelFromXp(P.xp);
   const st = P.stats;
@@ -355,7 +366,7 @@ export function finishRun(r: RunResult): RunRewards {
   }
   const achievements = checkAchievements(r);
   saveProfile();
-  return { race, medal, xp, money, levelUps: P.level - lvl0, newLevel: P.level, missions, achievements, daily, weeklyTiers, record };
+  return { race, medal, xp, money, premiumBonus, levelUps: P.level - lvl0, newLevel: P.level, missions, achievements, daily, weeklyTiers, record };
 }
 export function claimDaily(t: DailyTask) { if (!t.done || t.claimed) return false; t.claimed = true; P.money += t.reward; saveProfile(); return true; }
 
@@ -379,7 +390,53 @@ export function onAchievements(fn: (names: string[]) => void) { achListener = fn
 /** the first-run lesson is over; the starter bonus is for finishing it, not for skipping */
 export function completeTutorial(pay = true) { if (!P.tutorialDone) { P.tutorialDone = true; if (pay) P.money += 2000; saveProfile(); } }
 
-// ---------------- developer options ----------------
+// ---------------- store purchases ----------------
+export const isPremium = () => !!P.iap?.premium;
+/** no ads: bought on its own or as part of Premium */
+export const adsRemoved = () => !!(P.iap?.premium || P.iap?.noAds);
+/** does the player own this one-time product */
+export function ownsProduct(id: string) {
+  const pr = productById(id); if (!pr || pr.consumable) return false;
+  return pr.kind === 'premium' ? !!P.iap.premium : pr.kind === 'noads' ? adsRemoved() : pr.kind === 'starter' ? !!P.iap.starter : false;
+}
+export interface Grant { id: string; yen: number; car?: string; unlocked?: 'premium' | 'noads' | 'starter' }
+/** pay out a completed purchase once per purchase token. Returns what was given, or null when this token was
+ *  paid out before (the store then only finishes it with Google Play) or the product is unknown. */
+export function grantPurchase(id: string, token: string): Grant | null {
+  const pr = productById(id);
+  if (!pr || !token) return null;
+  const iap = P.iap;
+  if (iap.granted.includes(token)) return null;
+  const g: Grant = { id, yen: 0 };
+  if (pr.kind === 'premium') { iap.premium = true; g.unlocked = 'premium'; }
+  else if (pr.kind === 'noads') { iap.noAds = true; g.unlocked = 'noads'; }
+  else if (pr.kind === 'starter') {
+    // one-time: a second starter pack (only possible with a broken store state) gives nothing
+    if (iap.starter) { iap.granted.push(token); saveProfile(); return null; }
+    iap.starter = true; g.unlocked = 'starter';
+  }
+  if (pr.yen) { P.money += pr.yen; g.yen = pr.yen; }
+  if (pr.car && !P.owned.includes(pr.car)) { P.owned.push(pr.car); g.car = pr.car; }
+  iap.granted.push(token);
+  // tokens are long: keep the last 200 (a consumable token never comes back once it is consumed)
+  if (iap.granted.length > 200) iap.granted.splice(0, iap.granted.length - 200);
+  checkAchievements(); saveProfile();
+  return g;
+}
+/** the one-time products Google Play says the player owns (on start and "Restore purchases"): they come back
+ *  after a reinstall or on a new phone with the same account. A refunded product is no longer in the list
+ *  and is taken away again. */
+export function syncOwned(ownedIds: string[]) {
+  const has = (k: string) => ownedIds.some((id) => productById(id)?.kind === k);
+  const iap = P.iap, before = JSON.stringify(iap);
+  iap.premium = has('premium'); iap.noAds = has('noads');
+  // the starter pack was paid out (money, car) when it was bought: owning it only blocks a second one
+  if (has('starter')) iap.starter = true;
+  if (JSON.stringify(iap) !== before) saveProfile();
+  return { premium: iap.premium, noAds: iap.noAds };
+}
+
+// ---------------- developer options (dev server / tests only: the game has no developer menu) ----------------
 export const dev = {
   addMoney(n: number) { P.money += n; saveProfile(); },
   addLevel(n: number) { P.level = Math.min(60, P.level + n); P.xp = Math.max(P.xp, xpForLevel(P.level)); checkAchievements(); saveProfile(); },

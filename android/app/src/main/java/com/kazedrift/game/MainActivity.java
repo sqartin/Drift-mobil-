@@ -18,6 +18,8 @@ import java.util.Arrays;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // the in-game store (Google Play Billing); plugins are registered before the bridge starts
+        registerPlugin(BillingPlugin.class);
         super.onCreate(savedInstanceState);
         // let the game draw behind the display cutout (Android 9+; older phones have no such setting)
         if (Build.VERSION.SDK_INT >= 28) {

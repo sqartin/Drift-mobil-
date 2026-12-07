@@ -882,3 +882,42 @@ bring back the old lettering and make the logo something minimal".
 - Checked as screenshots at 915x412 (Turkish) and 780x360 (English): boot, main menu, mode page, courses,
   garage, cars, settings, events, online, countdown, HUD in a race, pause, results - nothing overflows.
   92 unit tests (the font test now checks Barlow Condensed / JetBrains Mono / KAZE JP). Gameplay untouched.
+
+## v1.34 — store (Google Play in-app purchases), Premium, no developer menu, ready for Play Console
+Player request: "add a store to the game, remove the dev menu; in the store: remove ads, premium features,
+money and so on - I will connect it to Play Console later, do what is needed for that".
+
+- **Store** (main menu 04, the wallet chip, "Store" in the garage's parts tab, and the buy button of a car you
+  cannot afford): KAZE Premium, Remove ads, a one-time starter pack (¥ 75,000 + RX-7 FD3S) and four yen packs
+  (¥ 50k / 150k / 400k / 1M, the bigger ones with more yen per dollar). "Restore" asks Google Play what the
+  account owns. Product ids, kinds and suggested prices: `src/store/catalog.ts`, PLAY_CONSOLE.md.
+- **Premium**: no ads, x1.5 money and XP from every run (shown on the result as "Premium +¥ …"; missions, tasks
+  and achievements keep their fixed rewards), every car from level 1 (still bought with yen), double daily login
+  bonus, a PREMIUM badge on the wallet chip.
+- **Ads**: the game has none. "Remove ads" says so on its card ("no ads today - with this, never for you");
+  `ADS_LIVE` in the catalog and `adsRemoved()` are the switch for when an ad network is added.
+- **Google Play Billing**: a small Capacitor plugin of our own (`BillingPlugin.java`, Billing Library 8.3.0 - Play
+  requires 8+), no third-party service. The page (`src/store/billing.ts`) pays a purchase out first and then
+  finishes it with Google Play (yen packs consumed, one-time products acknowledged - Google refunds what is not
+  acknowledged within 3 days). Every purchase token is paid once (`profile.iap.granted`), so a purchase that comes
+  back after a crash, a pending card payment or a reinstall is finished but never paid twice; open purchases are
+  picked up at every start and when the app comes back to the front. Restore gives one-time products back and
+  takes a refunded one away (only on a successful answer from Google Play). Pending payments are added when
+  confirmed. Checked on the phone only (a server check with the Play Developer API can come later).
+- **Test store**: on the dev server (or with `?iap=mock`) purchases are free and instant; the browser / PWA build
+  says purchases are in the Google Play version.
+- **Developer menu removed** from the settings. The tools (money, levels, cars) are only on the dev server, for
+  the tests (`window.__app.dev`), and are left out of the release build.
+- **Play Console**: target and compile SDK 36 (Android 16 - required for new apps and updates since Aug 2026),
+  a signed **AAB** (`./gradlew bundleRelease`) with a new upload key (`android/keystore.properties` +
+  `kaze-upload.jks`, both kept out of git), the side-loading APK still signed with the old key so it installs over
+  earlier versions. PLAY_CONSOLE.md (Turkish): account, app, internal test, the seven products, listing, content
+  rating, data safety, testing purchases, later updates. `docs/privacy-policy.md` (TR/EN). Listing images from
+  the game: `tools/store-listing.cjs` (feature graphic 1024x500, five 1920x1080 screenshots).
+- Tests: 12 new unit tests (`src/store/store.test.ts`: catalog ids, paid once per token, starter once, Premium /
+  no-ads, restore and refund, old saves, x1.5, level lock, double login) - 104 in all. `tools/store-e2e.cjs`
+  (new): store from the main menu, a yen pack pays 150,000 once, Premium owned with the badge, restore after the
+  flag is lost, no developer tab, the browser build disables the prices - 0 errors at 915x412 TR and 780x360 EN.
+  `progress-e2e` passes with the dev tools from the page; i18n check: nothing untranslated but numbers.
+- Not tested here: real purchases. They need the app installed from a Play test track with the products active
+  in Play Console; the native code compiles against Billing 8.3 and SDK 36.

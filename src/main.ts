@@ -14,7 +14,8 @@ import { settings, updateSettings, onSettings, Settings } from './settings';
 import { trackProgress } from './render/assets';
 import { specById } from './sim/specs';
 import { NetSession, type RunPlan } from './net/session';
-import { profile, finishRun, dailyCheck, owns, completeTutorial, onProfile, onAchievements, loadedFrom } from './game/profile';
+import { profile, finishRun, dailyCheck, owns, completeTutorial, onProfile, onAchievements, loadedFrom, dev } from './game/profile';
+import { store } from './store/billing';
 import { Tutorial } from './ui/tutorial';
 import { PhotoMode } from './ui/photo';
 import { t, num } from './i18n';
@@ -304,7 +305,11 @@ hud.perfSource = () => {
 };
 // leaving the game in any way pauses it: app switch, screen lock, a call, the notification shade
 const autoPause = () => { if (mode === 'game') setPaused(true); };
-document.addEventListener('visibilitychange', () => { if (document.hidden) autoPause(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) autoPause();
+  // back in the app (perhaps from paying in Google Play or a bank app): pick up finished purchases
+  else if (store.mode === 'native' && store.state === 'ready') store.restore(true);
+});
 window.addEventListener('blur', autoPause);
 (window as any).__kazePause = autoPause;
 
@@ -404,12 +409,16 @@ requestAnimationFrame(loop);
     // daily login reward (once per day, streak bonus)
     const d = dailyCheck();
     if (d) setTimeout(() => menus.toast(t('Daily login  +¥ {0}  ·  streak {1}', num(d.loginReward), d.streak)), 600);
+    // the store: prices from Google Play, and purchases left open last time are paid out now
+    store.start();
   }, { once: true });
   (window as any).__ready = true;
 })();
 
 // expose for automated tests
-(window as any).__app = { get game() { return game; }, get mode() { return mode; }, menus, net, input, startGame, settings, updateSettings, audio, renderer, studio, endRun: () => endRun(), back: () => goBack(), setPaused };
+(window as any).__app = { get game() { return game; }, get mode() { return mode; }, menus, net, input, startGame, settings, updateSettings, audio, renderer, studio, endRun: () => endRun(), back: () => goBack(), setPaused, store, profile };
+// the developer tools (money, levels, cars) exist only on the dev server, for tests - the game has no developer menu
+if (import.meta.env.DEV) (window as any).__app.dev = dev;
 
 if ('serviceWorker' in navigator && import.meta.env.PROD && !(window as any).Capacitor) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));

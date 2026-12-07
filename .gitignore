@@ -3,3 +3,8 @@ dist
 *.log
 dist-artifact
 release/
+
+# signing keys and their passwords never go into git
+*.jks
+*.keystore
+keystore.properties

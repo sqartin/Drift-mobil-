@@ -1,7 +1,9 @@
 // Menu screens: main menu, map select, car select, garage, settings, pause, results.
 import { type NetSession, MAX_PLAYERS, PLAYER_COLORS } from '../net/session';
 import { CAR_SPECS, specById } from '../sim/specs';
-import { profile, CAR_SHOP, owns, canBuyCar, buyCar, PARTS, partLevel, buyPart, tunedSpec, xpForLevel, MAP_MISSIONS, ACHIEVEMENTS, ACHIEVEMENT_REWARD, weeklyChallenge, claimDaily, dev, RunRewards, RunResult } from '../game/profile';
+import { profile, CAR_SHOP, owns, canBuyCar, buyCar, PARTS, partLevel, buyPart, tunedSpec, xpForLevel, MAP_MISSIONS, ACHIEVEMENTS, ACHIEVEMENT_REWARD, weeklyChallenge, claimDaily, RunRewards, RunResult, carLevel, isPremium, ownsProduct, Grant } from '../game/profile';
+import { store, BuyOutcome } from '../store/billing';
+import { PRODUCTS, Product, ADS_LIVE } from '../store/catalog';
 import { MAPS, MAP_TYPE_NAME } from '../world/maps';
 import { LAYOUTS } from '../world/maps/layouts';
 import { CLASSES, CLASS_COLOR, CarClass, challengeFor, classOf, perfIndex, MEDAL_ICON, MEDAL_NAME, fmtTime, Challenge } from '../game/challenge';
@@ -38,7 +40,7 @@ const h = (html: string) => { const t = document.createElement('template'); t.in
 const BACK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5 8 12l7 7"/></svg>`;
 const fmt = (n: number) => num(Math.round(n));
 
-type ScreenId = 'menu' | 'events' | 'online' | 'modes' | 'maps' | 'cars' | 'garage' | 'settings' | 'pause' | 'results' | 'none';
+type ScreenId = 'menu' | 'store' | 'events' | 'online' | 'modes' | 'maps' | 'cars' | 'garage' | 'settings' | 'pause' | 'results' | 'none';
 
 export class Menus {
   private screens = new Map<ScreenId, HTMLElement>();
@@ -50,8 +52,15 @@ export class Menus {
   private settingsTab = 'controls';
 
   constructor(private root: HTMLElement, private api: MenuApi) {
-    this.buildMenu(); this.buildEvents(); this.buildOnline(); this.buildModes(); this.buildMaps(); this.buildCars(); this.buildGarage(); this.buildSettings(); this.buildPause(); this.buildResults();
+    this.buildMenu(); this.buildStore(); this.buildEvents(); this.buildOnline(); this.buildModes(); this.buildMaps(); this.buildCars(); this.buildGarage(); this.buildSettings(); this.buildPause(); this.buildResults();
     this.carIndex = Math.max(0, CAR_SPECS.findIndex((c) => c.id === settings().car));
+    // purchases can complete outside the store screen (a pending payment, one left open at the last start)
+    store.on((ev) => {
+      if (ev.type === 'granted') { this.toast(this.grantText(ev.grant), this.current === 'store'); this.api.refreshLook(); }
+      if (ev.type === 'pending') this.toast(T('Payment pending - it is added as soon as Google Play confirms it'));
+      if (this.current === 'store') this.renderStore();
+      if (this.current === 'menu') this.refreshMenu();
+    });
   }
 
   private add(id: ScreenId, el: HTMLElement) { el.classList.add('screen'); el.id = id; this.root.appendChild(el); this.screens.set(id, el); return el; }
@@ -66,6 +75,7 @@ export class Menus {
     if (id === 'modes') this.renderModes();
     if (id === 'maps') this.renderMaps();
     if (id === 'events') this.renderEvents();
+    if (id === 'store') this.renderStore();
     if (id === 'online') { this.api.studioMode('menu'); this.renderOnline(); }
     if (id !== 'maps' && id !== 'modes' && id !== 'garage' && id !== 'cars' && id !== 'online') this.onlineMaps = false;
     if (id === 'settings') this.renderSettings();
@@ -93,9 +103,10 @@ export class Menus {
           <button class="primary" data-go="modes"><span class="n">01</span>${T('Play')}<span class="kanji">走る</span></button>
           <button data-go="online"><span class="n">02</span>${T('Online · 2-5P')}<span class="kanji">対戦</span></button>
           <button data-go="events"><span class="n">03</span>${T('Events &amp; Missions')}<span class="kanji">挑戦</span></button>
-          <button data-go="garage"><span class="n">04</span>${T('Garage')}<span class="kanji">ガレージ</span></button>
-          <button data-go="cars"><span class="n">05</span>${T('Car Select')}<span class="kanji">車両</span></button>
-          <button data-go="settings" data-tab="controls"><span class="n">06</span>${T('Settings')}<span class="kanji">設定</span></button>
+          <button data-go="store"><span class="n">04</span>${T('Store')}<span class="kanji">ショップ</span></button>
+          <button data-go="garage"><span class="n">05</span>${T('Garage')}<span class="kanji">ガレージ</span></button>
+          <button data-go="cars"><span class="n">06</span>${T('Car Select')}<span class="kanji">車両</span></button>
+          <button data-go="settings" data-tab="controls"><span class="n">07</span>${T('Settings')}<span class="kanji">設定</span></button>
         </nav>
       </div>
       <div class="carline"><div class="name" data-m="name"></div><div class="sub" data-m="sub"></div></div>
@@ -109,6 +120,8 @@ export class Menus {
       this.show(b.dataset.go as ScreenId);
     }));
     el.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => b.addEventListener('click', () => this.setLanguage(b.dataset.lang as Lang)));
+    // the wallet opens the store
+    el.querySelector('[data-m=pchip]')!.addEventListener('click', () => { this.api.ui('click'); this.returnTo = 'menu'; this.show('store'); });
   }
   /** switch the UI language: saved, then the page reloads so every screen is rebuilt in it */
   private setLanguage(l: Lang) {
@@ -127,7 +140,7 @@ export class Menus {
   private profileChip() {
     const p = profile(); const a = xpForLevel(p.level), b = xpForLevel(p.level + 1);
     const f = Math.max(0, Math.min(1, (p.xp - a) / Math.max(1, b - a)));
-    return `<span class="lvl">LV ${p.level}</span><span class="xpbar"><i style="width:${(f * 100).toFixed(0)}%"></i></span><span class="money">¥ ${fmt(p.money)}</span>`;
+    return `${isPremium() ? '<span class="prem">PREMIUM</span>' : ''}<span class="lvl">LV ${p.level}</span><span class="xpbar"><i style="width:${(f * 100).toFixed(0)}%"></i></span><span class="money">¥ ${fmt(p.money)}</span>`;
   }
   /** short message over any screen; `now` = an answer to what the player just did (the back key): it
    *  replaces whatever is showing instead of waiting its turn */
@@ -157,6 +170,81 @@ export class Menus {
   }
 
   // ---------------- events & missions ----------------
+  // ---------------- store (Google Play in-app products) ----------------
+  private storeReturn: ScreenId = 'menu';
+  private buying = '';
+  openStore(from: ScreenId) { this.storeReturn = from; this.show('store'); }
+  private buildStore() {
+    const el = this.add('store', h(`<div style="background:var(--ink)">
+      <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Store')}${hanko('ショップ')}</div><div class="spacer"></div><button class="btn ghost sm" data-m="restore" title="${T('Restore purchases')}">${T('Restore')}</button><div class="pchip inline" data-m="pchip"></div></div>
+      <div class="shop"><div class="shop-prem" data-m="prem"></div><div class="shop-grid" data-m="grid"></div></div>
+      <div class="shop-note" data-m="note"></div>
+    </div>`));
+    el.querySelector('.back')!.addEventListener('click', () => {
+      this.api.ui('back');
+      const to = this.storeReturn; this.storeReturn = 'menu';
+      this.show(to);
+    });
+    el.querySelector('[data-m=restore]')!.addEventListener('click', async () => {
+      this.api.ui('click');
+      if (store.state !== 'ready') { await store.start(); }
+      const ok = await store.restore();
+      this.toast(ok ? T('Purchases restored') : T('Could not reach Google Play'), true);
+      this.renderStore();
+    });
+    // a click on a price: buy; the result comes back from Google Play
+    el.addEventListener('click', async (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-buy]');
+      if (!b || b.hasAttribute('disabled')) return;
+      const id = b.dataset.buy!;
+      if (store.state === 'offline') { this.api.ui('click'); await store.start(); this.renderStore(); if ((store.state as string) !== 'ready') return; }
+      this.api.ui('confirm');
+      this.buying = id; this.renderStore();
+      const out: BuyOutcome = await store.buy(id);
+      this.buying = ''; this.renderStore();
+      const msg: Partial<Record<BuyOutcome, string>> = {
+        pending: T('Payment pending - it is added as soon as Google Play confirms it'),
+        owned: T('You already own this - restored'),
+        error: T('The purchase did not go through (Google Play code {0})', store.lastCode),
+        unavailable: T('Not available right now'),
+      };
+      if (msg[out]) this.toast(msg[out]!, true);
+    });
+  }
+  /** what a completed purchase gave, for the toast */
+  private grantText(g: Grant) {
+    if (g.unlocked === 'premium') return T('KAZE Premium is on - thank you!');
+    if (g.unlocked === 'noads') return T('Ads removed - thank you!');
+    if (g.unlocked === 'starter') return T('Starter pack: +¥ {0} and the {1}', fmt(g.yen), g.car ? specById(g.car).name : '');
+    return T('+¥ {0} added to your wallet', fmt(g.yen));
+  }
+  private renderStore() {
+    const el = this.screens.get('store')!;
+    el.querySelector('[data-m=pchip]')!.innerHTML = this.profileChip();
+    const price = (pr: Product) => {
+      const owned = ownsProduct(pr.id);
+      if (owned) return `<button class="btn ghost sm owned" disabled>✓ ${T('Owned')}</button>`;
+      if (this.buying === pr.id) return `<button class="btn red sm" disabled>…</button>`;
+      const p = store.prices[pr.id];
+      const can = store.mode !== 'none' && !this.buying && (store.state === 'offline' || !!p);
+      return `<button class="btn red sm" data-buy="${pr.id}" ${can ? '' : 'disabled'}>${p ?? (store.state === 'loading' ? '…' : '—')}</button>`;
+    };
+    const prem = PRODUCTS.find((p) => p.kind === 'premium')!;
+    const perks = ['No ads', '+50 % money and XP from every run', 'Every car from level 1 (still bought with ¥)', 'Double daily login bonus', 'PREMIUM badge'];
+    el.querySelector('[data-m=prem]')!.innerHTML = `<div class="eyebrow">${T('One-time purchase')}</div><b class="nm">${prem.name}</b>
+      <ul>${perks.map((k) => `<li>${T(k)}</li>`).join('')}</ul>${price(prem)}`;
+    el.querySelector('[data-m=prem]')!.classList.toggle('on', ownsProduct(prem.id));
+    const desc = (pr: Product) => pr.kind === 'noads' && !ADS_LIVE ? T('The game has no ads today - with this it never will, for you') : T(pr.desc);
+    el.querySelector('[data-m=grid]')!.innerHTML = PRODUCTS.filter((p) => p.kind !== 'premium').map((pr) => `<div class="shop-card ${pr.kind}">
+      ${pr.tag ? `<span class="tag">${T(pr.tag)}</span>` : ''}<b class="nm">${T(pr.name)}</b><span class="d">${desc(pr)}</span>${price(pr)}</div>`).join('');
+    const note = el.querySelector('[data-m=note]')!;
+    note.textContent = store.mode === 'none' ? T('Purchases work in the Google Play version of the game.')
+      : store.state === 'loading' ? T('Connecting to Google Play…')
+      : store.state === 'offline' ? T('Google Play is not reachable or the products are not live yet - tap a price to try again.')
+      : store.mode === 'mock' ? T('Test store: purchases are free and instant (browser / dev build).')
+      : T('Prices from Google Play, in your currency. Purchases are tied to your Google account.');
+  }
+
   private eventsTab: 'daily' | 'medals' | 'weekly' | 'missions' | 'ach' | 'records' = 'daily';
   private buildEvents() {
     const el = this.add('events', h(`<div style="background:var(--ink)">
@@ -463,7 +551,13 @@ export class Menus {
     el.querySelector('[data-m=next]')!.addEventListener('click', () => this.stepCar(1));
     el.querySelector('[data-m=select]')!.addEventListener('click', () => {
       const id = CAR_SPECS[this.carIndex].id;
-      if (!owns(id)) { if (canBuyCar(id) && buyCar(id)) { this.api.ui('confirm'); this.renderCar(); } else this.api.ui('back'); return; }
+      if (!owns(id)) {
+        if (canBuyCar(id) && buyCar(id)) { this.api.ui('confirm'); this.renderCar(); }
+        // unlocked but not enough money: the store
+        else if (profile().level >= carLevel(id)) { this.api.ui('click'); this.openStore('cars'); }
+        else this.api.ui('back');
+        return;
+      }
       this.api.ui('confirm'); updateSettings({ car: id }); this.show(this.returnTo === 'cars' ? 'menu' : this.returnTo);
     });
     el.querySelector('[data-m=garage]')!.addEventListener('click', () => {
@@ -494,7 +588,7 @@ export class Menus {
     q('stats').innerHTML = rows.map(([k, v, t]) => `<div class="stat"><span>${k}</span><div class="bar"><i style="width:${Math.round(v * 100)}%"></i></div><span class="v">${t}</span></div>`).join('');
     const shop = CAR_SHOP[sp.id], p = profile(), sel = el.querySelector('[data-m=select]') as HTMLElement;
     if (owns(sp.id)) { q('lock').innerHTML = `<span class="ok">${T('OWNED')}</span>`; sel.textContent = T('Select'); sel.classList.remove('locked'); }
-    else if (p.level < shop.level) { q('lock').innerHTML = `<span class="no">🔒 ${T('Unlocks at level {0}', shop.level)}</span> · ¥ ${fmt(shop.price)}`; sel.textContent = T('Level {0}', shop.level); sel.classList.add('locked'); }
+    else if (p.level < carLevel(sp.id)) { q('lock').innerHTML = `<span class="no">🔒 ${T('Unlocks at level {0}', shop.level)}</span> · ¥ ${fmt(shop.price)}`; sel.textContent = T('Level {0}', shop.level); sel.classList.add('locked'); }
     else { q('lock').innerHTML = `${T('Price')} <b>¥ ${fmt(shop.price)}</b> · ${T('you have')} ¥ ${fmt(p.money)}`; sel.textContent = p.money >= shop.price ? T('Buy ¥ {0}', fmt(shop.price)) : T('Not enough ¥'); sel.classList.toggle('locked', p.money < shop.price); }
     this.api.showCar(sp.id);
   }
@@ -557,11 +651,12 @@ export class Menus {
       const p = profile(), ts = tunedSpec(id);
       if (!owns(id)) { body.innerHTML = `<p class="hint">${T('Buy this car in Car Select to upgrade it.')}</p>`; return; }
       const peak = (c: typeof sp) => Math.round(Math.max(...c.torqueCurve.map((x) => x.nm)));
-      body.innerHTML = `<div class="row"><div><label>${T('Wallet')}</label></div><span class="chip">¥ ${fmt(p.money)}</span></div>
+      body.innerHTML = `<div class="row"><div><label>${T('Wallet')}</label></div><span class="chip">¥ ${fmt(p.money)}</span><button class="btn ghost sm" data-m="toStore">${T('Store')}</button></div>
         ${PARTS.map((pt) => { const l = partLevel(id, pt.id); const price = l < 3 ? pt.prices[l] : 0;
           return `<div class="part"><div class="pinfo"><b>${T(pt.name)}</b><span class="dots">${[0, 1, 2].map((i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span><div class="hint">${T(pt.desc)}</div></div>
           <button class="btn ${l >= 3 ? 'ghost' : 'red'} sm" data-part="${pt.id}" ${l >= 3 || p.money < price ? 'disabled' : ''}>${l >= 3 ? 'MAX' : '¥ ' + fmt(price)}</button></div>`; }).join('')}
         <div class="hint" style="margin-top:10px">${T('Now: peak torque {0} Nm', peak(ts))}${ts.turbo ? ` · ${T('boost')} ${ts.turbo.maxBoost.toFixed(2)} bar` : ''} · ${T('grip')} F ${ts.gripFront.toFixed(2)} / R ${ts.gripRear.toFixed(2)} · ${Math.round(ts.mass)} kg</div>`;
+      body.querySelector('[data-m=toStore]')?.addEventListener('click', () => { this.api.ui('click'); this.openStore('garage'); });
       body.querySelectorAll<HTMLElement>('[data-part]').forEach((b) => b.addEventListener('click', () => { if (buyPart(id, b.dataset.part as any)) this.api.ui('confirm'); else this.api.ui('back'); this.renderGarage(); }));
     } else {
       const top = Math.round(sp.stats.topSpeed);
@@ -636,7 +731,7 @@ export class Menus {
   private renderSettings() {
     const el = this.screens.get('settings')!;
     const cats = el.querySelector('[data-m=cats]')!, pane = el.querySelector('[data-m=pane]') as HTMLElement;
-    const tabs: [string, string][] = [['controls', T('Controls')], ['camera', T('Camera')], ['graphics', T('Graphics')], ['audio', T('Audio')], ['gameplay', T('Game & language')], ['dev', T('Developer')], ['credits', T('Credits')]];
+    const tabs: [string, string][] = [['controls', T('Controls')], ['camera', T('Camera')], ['graphics', T('Graphics')], ['audio', T('Audio')], ['gameplay', T('Game & language')], ['credits', T('Credits')]];
     cats.innerHTML = tabs.map(([k, n]) => `<button class="${k === this.settingsTab ? 'on' : ''}" data-k="${k}">${n}</button>`).join('');
     cats.querySelectorAll<HTMLElement>('button').forEach((b) => b.addEventListener('click', () => { this.api.ui('click'); this.settingsTab = b.dataset.k!; this.renderSettings(); }));
     const s = settings();
@@ -695,13 +790,6 @@ export class Menus {
         slider('camShake', 'Camera shake', 0, 1.5, 0.05, 'Impacts and high-speed rumble. 0 = off');
         rows.push(`<div class="row"><div><label>${T('Defaults')}</label><div class="hint">${T('Restore the recommended camera tuning')}</div></div><button class="btn ghost" data-m="camReset" style="height:36px">${T('Reset')}</button></div>`);
         break;
-      case 'dev': {
-        const p = profile();
-        rows.push(`<div class="row"><div><label>${T('Profile')}</label><div class="hint">${T('Level {0}', p.level)} · ${fmt(p.xp)} XP · ¥ ${fmt(p.money)} · ${p.owned.length}/${CAR_SPECS.length} ${T('cars')} · ${Object.keys(p.achievements).length}/${ACHIEVEMENTS.length} ${T('achievements')}</div></div></div>`);
-        const devBtns: [string, string][] = [['m10k', '+¥ 10,000'], ['m100k', '+¥ 100,000'], ['m1m', '+¥ 1,000,000'], ['lvl1', '+1 level'], ['lvl5', '+5 levels'], ['cars', 'Unlock all cars'], ['parts', 'Max all parts'], ['stock', 'Stock parts'], ['day', 'New day (daily tasks)'], ['daily', 'Complete daily tasks'], ['tut', 'Replay tutorial'], ['reset', 'Reset profile']];
-        rows.push(`<div class="devgrid">${devBtns.map(([k, n]) => `<button class="btn ghost sm" data-dev="${k}">${T(n)}</button>`).join('')}</div><p class="hint">${T('Developer options for testing. They change your saved profile.')}</p>`);
-        break;
-      }
       case 'credits':
         rows.push(`<div class="credits"><h3 class="eyebrow">${T('Cars')} — CC BY 4.0 (Sketchfab), ${T('modified')}</h3>
           <p>S15: "Nissan Silvia Drift Tuned (S15)" by VuckyZ123 · R34: "Nissan Skyline R34 GT-R" by Lexyc16 · AE86: "Toyota Corolla AE86 Trueno" by Lexyc16 · FD3S: "Mazda RX-7 FD" by Lexyc16 · JZA80: "Toyota Supra MK4 (LowPoly)" by MikeFarrant · S13: "1992 Nissan Silvia S13" by lstance · 180SX: "Nissan 180SX Game Ready" by losson · FC3S: "Mazda RX-7 FC" by Lexyc16 · Z33: "Nissan 350Z" by Blueberry12. Licensed CC BY 4.0. Vehicle names are trademarks of their owners; no affiliation or endorsement (Nissan, Toyota, Mazda).</p>
@@ -719,12 +807,6 @@ export class Menus {
     pane.querySelectorAll<HTMLInputElement>('[data-slider]').forEach((i) => i.addEventListener('input', () => this.apply({ [i.dataset.slider!]: +i.value } as any, false)));
     pane.querySelectorAll<HTMLElement>('[data-lang]').forEach((b) => b.addEventListener('click', () => this.setLanguage(b.dataset.lang as Lang)));
     pane.querySelector('[data-m=editLayout]')?.addEventListener('click', () => { this.api.ui('confirm'); this.api.editControls(); });
-    pane.querySelectorAll<HTMLElement>('[data-dev]').forEach((b) => b.addEventListener('click', () => {
-      const k = b.dataset.dev!;
-      if (k === 'reset' && !confirm(T('Reset the whole profile (level, money, cars, parts, stars)?'))) return;
-      ({ m10k: () => dev.addMoney(10000), m100k: () => dev.addMoney(100000), m1m: () => dev.addMoney(1000000), lvl1: () => dev.addLevel(1), lvl5: () => dev.addLevel(5), cars: () => dev.unlockAllCars(), parts: () => dev.maxAllParts(), stock: () => dev.stockAllParts(), day: () => dev.newDay(), daily: () => dev.completeDaily(), tut: () => dev.resetTutorial(), reset: () => dev.reset() } as Record<string, () => void>)[k]();
-      this.api.ui('confirm'); this.api.refreshLook(); this.renderSettings();
-    }));
     pane.querySelector('[data-m=camReset]')?.addEventListener('click', () => this.apply({ camDistance: 1, camHeight: 1, camSensitivity: 1, camSmoothing: 1, camFov: 0, camRotation: 0.6, camDrift: 1, camShake: 1 }));
     pane.querySelector('[data-m=resetAll]')?.addEventListener('click', () => { if (confirm(T('Reset best scores and customisation?'))) this.apply({ best: {}, paints: {}, rims: {}, liveries: {} }); this.api.refreshLook(); });
   }
@@ -784,7 +866,7 @@ export class Menus {
     let goal = '';
     if (next) {
       const shop = CAR_SHOP[next.id];
-      goal = p.level < shop.level ? T('{0}: unlocks at level {1}', next.name, shop.level)
+      goal = p.level < carLevel(next.id) ? T('{0}: unlocks at level {1}', next.name, shop.level)
         : p.money < shop.price ? T('{0}: ¥ {1} to go', next.name, fmt(shop.price - p.money))
         : T('{0}: you can buy it now', next.name);
     }
@@ -830,7 +912,7 @@ export class Menus {
         if (m.reward) lines.push(`<span class="rw money">${T('New medal')} +¥ ${fmt(m.reward)}</span>`);
         else if (m.medal < 3) { const t = m.targets[m.medal]; lines.push(`<span class="rw">${T('Next')}: ${MEDAL_ICON[m.medal + 1]} ${m.kind === 'time' ? fmtTime(t) : fmt(t)}</span>`); }
       }
-      lines.push(`<span class="rw">+${fmt(rw.xp)} XP</span><span class="rw money">+¥ ${fmt(rw.money)}</span>`);
+      lines.push(`<span class="rw">+${fmt(rw.xp)} XP</span><span class="rw money">+¥ ${fmt(rw.money)}</span>${rw.premiumBonus ? `<span class="rw prem">${T('Premium')} +¥ ${fmt(rw.premiumBonus)}</span>` : ''}`);
       if (rw.levelUps > 0) lines.push(`<span class="rw lvl">${T('LEVEL UP')} → ${rw.newLevel}</span>`);
       for (const m of rw.missions) lines.push(`<span class="rw ok">✔ ${T(m.text)} (+¥ ${fmt(m.reward)})</span>`);
       for (const d of rw.daily) lines.push(`<span class="rw ok">✔ ${T('Daily: {0} - claim in Events', dailyText(d))}</span>`);

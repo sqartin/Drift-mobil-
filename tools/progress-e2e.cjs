@@ -25,11 +25,10 @@ const { chromium, devices } = require('playwright');
   await shot('p04-cars-locked');
   console.log('lock', await p.textContent('#cars [data-m=lock]'));
   await p.tap('#cars .back'); await p.waitForTimeout(500);
-  // settings -> developer: money + unlock
+  // developer tools (dev server only - the game has no developer menu): money + unlock
+  await p.evaluate(() => { window.__app.dev.addMoney(100000); window.__app.dev.unlockAllCars(); });
   await p.tap('#menu nav button[data-go=settings]'); await p.waitForTimeout(500);
-  await p.tap('#settings .cats button[data-k=dev]'); await p.waitForTimeout(300);
-  await p.tap('#settings [data-dev=m100k]'); await p.tap('#settings [data-dev=cars]'); await p.waitForTimeout(300);
-  await shot('p05-dev');
+  await shot('p05-settings');
   // controls: layout editor
   await p.tap('#settings .cats button[data-k=controls]'); await p.waitForTimeout(300);
   await p.tap('#settings [data-m=editLayout]'); await p.waitForTimeout(500);

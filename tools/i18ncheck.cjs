@@ -14,13 +14,14 @@ const { chromium } = require('playwright');
   await tap('#menu nav button[data-go=events]');
   for (const k of ['daily', 'medals', 'weekly', 'missions', 'ach', 'records']) { await tap(`#events .cats button[data-k=${k}]`); await shot('ev-' + k); }
   await tap('#events .back');
+  await tap('#menu nav button[data-go=store]', 600); await shot('store'); await tap('#store .back');
   await tap('#menu nav button[data-go=online]', 600); await shot('online'); await tap('#online .back');
   await tap('#menu nav button[data-go=cars]', 1200); await shot('cars'); await tap('#cars .back', 500);
   await tap('#menu nav button[data-go=garage]', 1200);
   for (const k of ['paint', 'wheels', 'tune', 'specs']) { await tap(`#garage .tabs button[data-t=${k}]`); await shot('gar-' + k); }
   await tap('#garage [data-m=done]', 500);
   await tap('#menu nav button[data-go=settings]');
-  for (const k of ['controls', 'camera', 'graphics', 'audio', 'gameplay', 'dev', 'credits']) { await tap(`#settings .cats button[data-k=${k}]`); await shot('set-' + k); }
+  for (const k of ['controls', 'camera', 'graphics', 'audio', 'gameplay', 'credits']) { await tap(`#settings .cats button[data-k=${k}]`); await shot('set-' + k); }
   await tap('#settings .back');
   await tap('#menu nav button.primary', 800);
   for (const m of ['challenge', 'tandem', 'race', 'battle', 'free']) {
