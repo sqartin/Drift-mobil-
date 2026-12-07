@@ -15,7 +15,8 @@ ve AdMob'da sen yapacaksın.
 | `app-ads.txt` | AdMob için web sitene konacak dosya (yayıncı kimliğini yazınca). |
 | `kaze-upload.jks` + `UPLOAD-KEY.txt` | **Yükleme anahtarı ve şifresi.** Güvenli bir yerde sakla (bulut + yedek). Her güncellemede bu anahtar gerekir. |
 | `play-listing/` | Mağaza sayfası: tanıtım görseli 1024x500, 5 ekran görüntüsü 1920x1080. |
-| `docs/privacy-policy.md` | Gizlilik politikası metni (bir web adresinde yayınlanmalı). |
+| `site/` | Oyunun web sitesi: tanıtım sayfası, gizlilik politikası (`privacy.html`) ve `app-ads.txt`. https://sqartin.github.io adresinde yayınlanır. |
+| `docs/privacy-policy.md` | Gizlilik politikası metni (sitedeki `privacy.html` ile aynı). |
 
 Uygulama simgesi (512x512): `public/icons/icon-512.png`.
 
@@ -96,8 +97,10 @@ pasif kalır, oyun normal çalışır. Kurulum adımları:
 - **Ana mağaza girişi**: kısa açıklama (80 karakter), tam açıklama, simge 512x512, tanıtım görseli 1024x500,
   en az 2 telefon ekran görüntüsü (`play-listing/`). Hazır kısa açıklama önerisi:
   *"Japon dağ yollarında gerçekçi drift: yarış, drift düellosu ve arkadaşlarınla online."*
-- **Gizlilik politikası**: `docs/privacy-policy.md` metnini bir web sayfasında yayınla (GitHub Pages, Google Sites
-  vb.) ve adresini gir. Metindeki iletişim e-postasını kendi adresinle değiştir.
+- **Gizlilik politikası**: `https://sqartin.github.io/privacy.html` (site `site/` klasöründe; GitHub'daki
+  `sqartin.github.io` deposunda yayınlanır).
+- **Web sitesi** (Mağaza ayarları > İletişim bilgileri): `https://sqartin.github.io`. AdMob, `app-ads.txt`
+  dosyasını bu adresin kökünde arar: `https://sqartin.github.io/app-ads.txt`.
 - **Reklamlar**: "**Evet**, uygulamamda reklam var".
 - **Reklam kimliği** (Politika > Uygulama içeriği > Reklam kimliği): "Evet", amaç: **Reklam veya pazarlama**.
   (AdMob kütüphanesi `AD_ID` iznini ekliyor.)

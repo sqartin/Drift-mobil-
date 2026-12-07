@@ -983,3 +983,11 @@ APK (AD_ID permission, app id in the manifest) but was not run on a phone here.
 - `tools/release.sh` (new) builds both: `release/KAZE-Drift-v1.38-test-ads.apk / -test-ads-play.aab`
   (versionCode 39) and `release/KAZE-Drift-v1.38.apk / -play.aab` (versionCode 40, real ads). Checked in each
   package: the manifest app id and the two ad units belong to the right build. 118 tests pass.
+
+## Website (for Google Play and AdMob)
+- `site/`: a static site in the game's own look (ink, bone, signal red; Barlow Condensed, JetBrains Mono, served
+  from the site): the game's page (Turkish / English, follows the browser, remembers the choice), the privacy policy
+  (`privacy.html`, both languages, adds data deletion and changes), `app-ads.txt` for AdMob. Meant for the GitHub
+  Pages user site https://sqartin.github.io, whose root is where AdMob looks for app-ads.txt.
+- Hero picture from the game without the HUD (`tools/site-hero.cjs`), screenshots from the store listing as WebP.
+  Checked at 1440 px and on a 390 px phone: no sideways scroll, no console errors, no failed requests.
