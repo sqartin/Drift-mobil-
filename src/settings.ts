@@ -47,6 +47,9 @@ export interface Settings {
   camShake: number;        // 0..1.5 impact / speed shake
   vibration: boolean;
   volMaster: number; volEngine: number; volSfx: number; volAmbience: number; volMusic: number;
+  /** soundtrack: the menu theme, and the music on the road (one track, all shuffled, or none) */
+  musicMenu: 'kaze' | 'garage' | 'off';
+  musicDrive: 'shuffle' | 'rush' | 'wangan' | 'phonk' | 'off';
   car: string;
   map: string;
   playerName: string;
@@ -74,7 +77,7 @@ export const DEFAULTS: Settings = {
   fpsCap: 60, showFps: false,
   steering: 'wheel', steerSensitivity: 0.85, steerAssist: 0.7, autoShift: true, detailedInterior: true, controlsOpacity: 0.85, leftHanded: false, controlScale: 1, forceTouchControls: false, launchAssist: true, analogPedals: false, adaptiveRes: true, gfxVersion: 2, gpuSafe: 0, drivingMode: 'arcade', brakeAssist: true, guideLine: false,
   units: 'kmh', language: defaultLang(), camera: 'chase', camDistance: 1, camHeight: 1, camSensitivity: 1, camSmoothing: 1, camFov: 0, camRotation: 0.6, camDrift: 1, camShake: 1, vibration: true,
-  volMaster: 0.9, volEngine: 0.85, volSfx: 0.8, volAmbience: 0.5, volMusic: 0.6,
+  volMaster: 0.9, volEngine: 0.85, volSfx: 0.8, volAmbience: 0.5, volMusic: 0.6, musicMenu: 'kaze', musicDrive: 'shuffle',
   car: 's15', map: 'touge', playerName: 'Driver' + Math.floor(100 + Math.random() * 900), showGhost: true, playMode: 'free', raceDifficulty: 'easy', raceLength: 1, onlineMode: 'free', controlLayout: {}, paints: {}, rims: {}, liveries: {}, best: {},
 };
 

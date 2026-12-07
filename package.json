@@ -11,6 +11,7 @@
     "build:cars": "node tools/build-cars.mjs"
   },
   "dependencies": {
+    "@capacitor-community/admob": "^7.2.0",
     "@capacitor/android": "^7.6.11",
     "@capacitor/core": "^7.6.11",
     "@capacitor/filesystem": "^7.1.9",

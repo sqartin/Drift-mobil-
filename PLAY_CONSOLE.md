@@ -1,14 +1,16 @@
 # KAZE Drift: Google Play'e yükleme rehberi
 
-Oyun Google Play'e hazır: mağaza (uygulama içi satın almalar), Android 16 hedefi (API 36), Play'in istediği
-AAB paketi, yükleme anahtarı ve mağaza sayfası görselleri hazır. Aşağıdaki adımları Play Console'da sen yapacaksın.
+Oyun Google Play'e hazır: mağaza (uygulama içi satın almalar), reklamlar (AdMob), Android 16 hedefi (API 36),
+Play'in istediği AAB paketi, yükleme anahtarı ve mağaza sayfası görselleri hazır. Aşağıdaki adımları Play Console'da
+ve AdMob'da sen yapacaksın.
 
 ## Dosyalar
 
 | Dosya | Ne için |
 |---|---|
-| `KAZE-Drift-v1.34-play.aab` | **Play Console'a yüklenecek paket.** Yükleme anahtarıyla imzalı. |
-| `KAZE-Drift-v1.34.apk` | Telefona elle kurmak için (eski APK'larla aynı imzalı, üstüne kurulur). Play'e **yüklenmez**. |
+| `KAZE-Drift-v1.35-play.aab` | **Play Console'a yüklenecek paket.** Yükleme anahtarıyla imzalı. |
+| `KAZE-Drift-v1.35.apk` | Telefona elle kurmak için (eski APK'larla aynı imzalı, üstüne kurulur). Play'e **yüklenmez**. |
+| `app-ads.txt` | AdMob için web sitene konacak dosya (yayıncı kimliğini yazınca). |
 | `kaze-upload.jks` + `UPLOAD-KEY.txt` | **Yükleme anahtarı ve şifresi.** Güvenli bir yerde sakla (bulut + yedek). Her güncellemede bu anahtar gerekir. |
 | `play-listing/` | Mağaza sayfası: tanıtım görseli 1024x500, 5 ekran görüntüsü 1920x1080. |
 | `docs/privacy-policy.md` | Gizlilik politikası metni (bir web adresinde yayınlanmalı). |
@@ -30,7 +32,7 @@ Uygulama simgesi (512x512): `public/icons/icon-512.png`.
   `SHA-256 0D:8E:4C:25:F6:A3:F5:5A:33:A8:EA:E7:A3:5A:B0:31:29:11:23:D4:0B:99:C5:A1:0A:A1:98:BC:E7:6C:5B:56`
 
 ## 3. İlk paketi yükle (dahili test)
-1. Test ve yayınlama > **Dahili test** > Yeni sürüm > `KAZE-Drift-v1.34-play.aab` yükle.
+1. Test ve yayınlama > **Dahili test** > Yeni sürüm > `KAZE-Drift-v1.35-play.aab` yükle.
 2. Test kullanıcılarına kendi Gmail adresini ekle, sürümü yayınla, katılım linkini telefonda aç ve oyunu
    **Play Store'dan** kur. Elle kurulan APK varsa önce onu kaldır: imzalar farklı olduğu için üstüne kurulmaz.
    Not: Kaldırınca o telefondaki oyun ilerlemesi silinir.
@@ -45,7 +47,7 @@ diğer para birimlerine kendi çevirir, Türkiye fiyatını ayrıca ayarlayabili
 | Ürün kimliği | Ad | Önerilen fiyat | Oyunda ne yapar |
 |---|---|---|---|
 | `kaze_premium` | KAZE Premium | 4,99 $ | Reklam yok, sürüşlerden %50 fazla para ve XP, tüm arabalar 1. seviyeden açık (¥ ile alınır), iki kat günlük giriş ödülü, PREMIUM rozeti |
-| `kaze_no_ads` | Reklamları kaldır | 2,99 $ | Reklam yok (Premium'da da var) |
+| `kaze_no_ads` | Reklamları kaldır | 2,99 $ | Sürüşler arasındaki reklamlar kalkar (Premium'da da var). Ödüllü reklamlar isteğe bağlı kalır |
 | `kaze_starter` | Başlangıç paketi | 1,99 $ | ¥ 75.000 + Mazda RX-7 FD3S, oyuncu başına bir kez |
 | `kaze_yen_50k` | ¥ 50.000 | 0,99 $ | ¥ 50.000 (tekrar alınabilir) |
 | `kaze_yen_150k` | ¥ 150.000 | 2,49 $ | ¥ 150.000 (tekrar alınabilir) |
@@ -55,10 +57,31 @@ diğer para birimlerine kendi çevirir, Türkiye fiyatını ayrıca ayarlayabili
 Ürünleri **Etkin** yap. Birkaç saat içinde oyundaki mağazada gerçek fiyatlar görünür. O zamana kadar mağaza
 "ürünler henüz yayında değil" der.
 
-**Oyunda şu an reklam yok.** "Reklamları kaldır" ürünü bu yüzden kartında "oyunda şu an reklam yok, bununla
-sana hiç gösterilmeyecek" diyor. Reklam (AdMob) eklendiğinde `src/store/catalog.ts` içindeki `ADS_LIVE = true`
-yapılacak; reklamlar da yalnızca `adsRemoved()` yanlış olan oyunculara gösterilecek. İstersen reklam gelene
-kadar bu ürünü Play Console'da etkinleştirme.
+## 4b. Reklamlar (AdMob)
+Oyunda iki tür reklam var:
+- **Geçiş reklamı (Interstitial)**: sürüş bittikten sonra sonuç ekranından çıkarken, en fazla 3 sürüşte bir ve
+  en az 3 dakika arayla. İlk 3 sürüşte hiç çıkmaz, sürerken asla çıkmaz, online odada çıkmaz. **Premium veya
+  Reklamları kaldır** alan oyuncuya hiç çıkmaz.
+- **Ödüllü reklam (Rewarded)**, oyuncu isterse: sonuç ekranında "Reklam izle: +¥ …" (sürüşün parasını bir kez
+  daha verir, en fazla ¥ 60.000) ve mağazada "Ücretsiz ¥ 5.000" (günde 5 kez). Herkese açık (Premium'a da).
+
+Şu an oyunda **Google'ın test reklam kimlikleri** var: telefonda "Test Ad" yazan reklamlar çıkar, para kazanmaz.
+Gerçek reklam için:
+1. https://admob.google.com adresinde AdMob hesabı aç (aynı Google hesabıyla), **Ödemeler**'de banka/vergi bilgisi gir.
+2. **Uygulamalar > Uygulama ekle** > Android > "Uygulama Google Play'de yayında mı?": yayınlandıysa ara ve bağla,
+   değilse "Hayır" deyip sonra bağla. Adı: KAZE Drift. Çıkan **Uygulama kimliği** `ca-app-pub-XXXX~YYYY` biçimindedir.
+3. Bu uygulamada iki **reklam birimi** oluştur: **Geçiş reklamı** ("Sürüş arası") ve **Ödüllü** ("Ödül").
+   Her birinin kimliği `ca-app-pub-XXXX/ZZZZ` biçimindedir.
+4. Bu üç kimliği bana gönder (gizli değiller), oyuna yazıp yeni APK/AAB derleyeyim. Kendin yapmak istersen:
+   uygulama kimliği `android/app/build.gradle` içinde `admobAppId`, iki birim kimliği `src/ads/config.ts` içinde.
+5. **Gizlilik ve mesajlaşma > GDPR (Avrupa düzenlemeleri)**: bir onay mesajı oluştur ve yayınla. Avrupa / İngiltere'deki
+   oyuncular ilk açılışta Google'ın onay formunu görür; oyun bunu kendisi gösterir (Ayarlar > Oyun & Dil >
+   "Reklam gizlilik seçenekleri" ile sonradan değiştirilebilir). Bu mesaj olmadan Avrupa'da reklam çıkmaz.
+6. **app-ads.txt**: Play Console'daki mağaza girişinde bir **web sitesi** adresi olmalı (GitHub Pages olur).
+   `app-ads.txt` dosyasındaki `pub-XXXXXXXXXXXXXXXX` yerine AdMob yayıncı kimliğini yaz (AdMob > Ayarlar >
+   Hesap bilgileri) ve dosyayı sitenin köküne koy (`https://siten/app-ads.txt`).
+7. Kendi gerçek reklamlarına **tıklama**: AdMob hesabı kapatılabilir. Test için AdMob > Ayarlar > Test cihazları'na
+   telefonunu ekle.
 
 ## 5. Mağaza sayfası ve beyanlar (Politika > Uygulama içeriği)
 - **Ana mağaza girişi**: kısa açıklama (80 karakter), tam açıklama, simge 512x512, tanıtım görseli 1024x500,
@@ -66,24 +89,35 @@ kadar bu ürünü Play Console'da etkinleştirme.
   *"Japon dağ yollarında gerçekçi drift: yarış, drift düellosu ve arkadaşlarınla online."*
 - **Gizlilik politikası**: `docs/privacy-policy.md` metnini bir web sayfasında yayınla (GitHub Pages, Google Sites
   vb.) ve adresini gir. Metindeki iletişim e-postasını kendi adresinle değiştir.
-- **Reklamlar**: "Hayır, uygulamamda reklam yok" (reklam eklenene kadar).
+- **Reklamlar**: "**Evet**, uygulamamda reklam var".
+- **Reklam kimliği** (Politika > Uygulama içeriği > Reklam kimliği): "Evet", amaç: **Reklam veya pazarlama**.
+  (AdMob kütüphanesi `AD_ID` iznini ekliyor.)
 - **Uygulama erişimi**: tüm özellikler kısıtlamasız.
 - **İçerik derecelendirmesi (IARC anketi)**: Oyun; şiddet yok; kullanıcılar etkileşime geçebilir mi: online modda
   yalnızca oda kodunu paylaşan arkadaşlar birlikte sürer, sohbet yok; **dijital ürün satın alma: evet**.
 - **Hedef kitle**: 13 yaş ve üzeri (uygulama içi satın almalar ve online mod yüzünden çocuklara yönelik
   "Aileler" programına girmemek için).
-- **Veri güvenliği**: Geliştiriciye veri gönderilmiyor; ilerleme yalnızca telefonda. Satın almaları Google Play
-  işler. Online modda telefonlar birbirine doğrudan (WebRTC) bağlanır; bağlantı kurulurken PeerJS eşleştirme
-  sunucusu ve Google STUN sunucuları IP adresini görür (kaydedilmez, oyun tarafından toplanmaz). Önerilen
-  cevap: "Veri toplanmıyor / paylaşılmıyor", aktarım şifreli (WebRTC DTLS).
+- **Veri güvenliği**: Oyun geliştiriciye veri göndermez; ilerleme yalnızca telefonda. Satın almaları Google Play
+  işler. **AdMob (Google Mobile Ads SDK)** ise reklam için veri toplar ve Google'a gönderir; Google'ın AdMob için
+  önerdiği cevaplar (https://developers.google.com/admob/android/privacy/play-data-disclosure):
+  - **Toplanan ve paylaşılan**: Konum > *Yaklaşık konum* (IP adresinden); Uygulama etkinliği > *Uygulama
+    etkileşimleri*; Uygulama bilgileri ve performansı > *Kilitlenme günlükleri*, *Teşhis*; Cihaz veya diğer
+    kimlikler > *Cihaz veya diğer kimlikler* (reklam kimliği).
+  - Amaçlar: **Reklam veya pazarlama**, **Analiz**, **Sahtekarlık önleme, güvenlik ve uyumluluk**.
+  - Veriler aktarım sırasında şifrelenir: **Evet**. Kullanıcı verilerin silinmesini isteyebilir mi: reklam kimliği
+    telefonun ayarlarından sıfırlanabilir.
+  - Online mod: telefonlar birbirine doğrudan (WebRTC, şifreli) bağlanır; PeerJS eşleştirme sunucusu ve Google
+    STUN sunucuları bağlantı sırasında IP adresini görür (oyun toplamaz, kaydetmez).
 
-## 6. Satın almayı dene
+## 6. Satın almayı ve reklamları dene
 Dahili test sürümünü Play'den kurduktan sonra: Ana menü > **04 Mağaza**. Lisans testi hesabıyla "Test kartı,
 her zaman onaylar" ve "yavaş test kartı" (bekleyen ödeme) seçeneklerini dene. Yen paketi parayı bir kez eklemeli;
 Premium "Sahipsin" olmalı; oyunu silip tekrar kurunca **Geri yükle** Premium'u geri getirmeli.
+Reklamlar: mağazada "Ücretsiz ¥ 5.000 > İzle" bir test reklamı açmalı, kapatınca para eklenmeli. 3 sürüşten sonra
+sonuç ekranından çıkarken geçiş reklamı çıkmalı; "Reklamları kaldır" alındıktan sonra çıkmamalı.
 
 ## 7. Sonraki güncellemeler
-- Her sürümde `android/app/build.gradle` içindeki `versionCode` bir artar (şu an 35).
+- Her sürümde `android/app/build.gradle` içindeki `versionCode` bir artar (şu an 36).
 - AAB yeniden derlemek için `android/kaze-upload.jks` dosyası ve `android/keystore.properties` gerekir:
   ```
   storeFile=kaze-upload.jks
@@ -103,3 +137,6 @@ Premium "Sahipsin" olmalı; oyunu silip tekrar kurunca **Geri yükle** Premium'u
   İleride sunucu tarafında Google Play Developer API ile satın alma doğrulaması eklenebilir.
 - Tarayıcıda/geliştirme sunucusunda mağaza "test mağazası" olarak çalışır (`?iap=mock`): satın almalar
   ücretsiz ve anında olur. `tools/store-e2e.cjs` bunu test eder.
+- Reklamlar: `src/ads/ads.ts` (@capacitor-community/admob 7.2: onay formu, geçiş + ödüllü reklam, önceden yükleme),
+  kurallar ve kimlikler `src/ads/config.ts`. Geliştirme sunucusunda (`?ads=mock`) "TEST AD" ekranı çıkar;
+  `tools/ads-music-e2e.cjs` bunu test eder. `ADS_LIVE = false` (`src/store/catalog.ts`) bütün reklamları kapatır.

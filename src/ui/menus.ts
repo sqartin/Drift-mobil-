@@ -1,8 +1,10 @@
 // Menu screens: main menu, map select, car select, garage, settings, pause, results.
 import { type NetSession, MAX_PLAYERS, PLAYER_COLORS } from '../net/session';
 import { CAR_SPECS, specById } from '../sim/specs';
-import { profile, CAR_SHOP, owns, canBuyCar, buyCar, PARTS, partLevel, buyPart, tunedSpec, xpForLevel, MAP_MISSIONS, ACHIEVEMENTS, ACHIEVEMENT_REWARD, weeklyChallenge, claimDaily, RunRewards, RunResult, carLevel, isPremium, ownsProduct, Grant } from '../game/profile';
+import { profile, CAR_SHOP, owns, canBuyCar, buyCar, PARTS, partLevel, buyPart, tunedSpec, xpForLevel, MAP_MISSIONS, ACHIEVEMENTS, ACHIEVEMENT_REWARD, weeklyChallenge, claimDaily, RunRewards, RunResult, carLevel, isPremium, ownsProduct, Grant, adFreeLeft, grantAdYen, adDoubleAmount, grantAdDouble, AD_FREE_YEN } from '../game/profile';
 import { store, BuyOutcome } from '../store/billing';
+import { ads } from '../ads/ads';
+import { TRACKS } from '../audio/tracks';
 import { PRODUCTS, Product, ADS_LIVE } from '../store/catalog';
 import { MAPS, MAP_TYPE_NAME } from '../world/maps';
 import { LAYOUTS } from '../world/maps/layouts';
@@ -34,6 +36,10 @@ export interface MenuApi {
   settingsChanged(prev: Settings): void;
   ui(kind: 'click' | 'confirm' | 'back'): void;
   revEngine(on: boolean): void;
+  /** settings: listen to a soundtrack track (null: back to the music of the moment) */
+  previewMusic(id: string | null): void;
+  /** the track playing now */
+  musicNow(): string | null;
 }
 
 const h = (html: string) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild as HTMLElement; };
@@ -60,6 +66,11 @@ export class Menus {
       if (ev.type === 'pending') this.toast(T('Payment pending - it is added as soon as Google Play confirms it'));
       if (this.current === 'store') this.renderStore();
       if (this.current === 'menu') this.refreshMenu();
+    });
+    // an ad finished loading (or one is showing): the reward buttons follow
+    ads.on(() => {
+      if (this.current === 'store') this.renderStore();
+      if (this.current === 'results') this.renderAdDouble();
     });
   }
 
@@ -235,8 +246,18 @@ export class Menus {
       <ul>${perks.map((k) => `<li>${T(k)}</li>`).join('')}</ul>${price(prem)}`;
     el.querySelector('[data-m=prem]')!.classList.toggle('on', ownsProduct(prem.id));
     const desc = (pr: Product) => pr.kind === 'noads' && !ADS_LIVE ? T('The game has no ads today - with this it never will, for you') : T(pr.desc);
-    el.querySelector('[data-m=grid]')!.innerHTML = PRODUCTS.filter((p) => p.kind !== 'premium').map((pr) => `<div class="shop-card ${pr.kind}">
+    // free yen for a watched ad, a few times a day
+    const left = adFreeLeft();
+    const free = ads.mode === 'none' ? '' : `<div class="shop-card free"><span class="tag">${T('Free')}</span><b class="nm">¥ ${fmt(AD_FREE_YEN)}</b><span class="d">${left ? T('Watch a short ad · {0} left today', left) : T('Come back tomorrow for more')}</span>
+      <button class="btn sm adbtn" data-m="freeyen" ${left && ads.canReward() ? '' : 'disabled'}><i>▶</i>${T('Watch')}</button></div>`;
+    el.querySelector('[data-m=grid]')!.classList.toggle('free', !!free);
+    el.querySelector('[data-m=grid]')!.innerHTML = free + PRODUCTS.filter((p) => p.kind !== 'premium').map((pr) => `<div class="shop-card ${pr.kind}">
       ${pr.tag ? `<span class="tag">${T(pr.tag)}</span>` : ''}<b class="nm">${T(pr.name)}</b><span class="d">${desc(pr)}</span>${price(pr)}</div>`).join('');
+    el.querySelector('[data-m=freeyen]')?.addEventListener('click', async () => {
+      this.api.ui('confirm');
+      if (await ads.reward()) { const got = grantAdYen(); if (got) this.toast(T('+¥ {0} added to your wallet', fmt(got)), true); }
+      this.renderStore();
+    });
     const note = el.querySelector('[data-m=note]')!;
     note.textContent = store.mode === 'none' ? T('Purchases work in the Google Play version of the game.')
       : store.state === 'loading' ? T('Connecting to Google Play…')
@@ -725,7 +746,7 @@ export class Menus {
       <div class="topbar"><button class="back">${BACK}${T('Back')}</button><div class="title">${T('Settings')}${hanko('設定')}</div><div class="spacer"></div></div>
       <div class="wrap"><div class="cats" data-m="cats"></div><div class="pane" data-m="pane"></div></div>
     </div>`));
-    el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.show(this.returnTo === 'settings' ? 'menu' : this.returnTo); });
+    el.querySelector('.back')!.addEventListener('click', () => { this.api.ui('back'); this.api.previewMusic(null); this.show(this.returnTo === 'settings' ? 'menu' : this.returnTo); });
   }
   openSettingsFrom(from: ScreenId) { this.returnTo = from; this.show('settings'); }
   private renderSettings() {
@@ -772,10 +793,17 @@ export class Menus {
         break;
       case 'audio':
         slider('volMaster', 'Master volume', 0, 1, 0.05); slider('volEngine', 'Engine', 0, 1, 0.05); slider('volSfx', 'Effects', 0, 1, 0.05); slider('volAmbience', 'Ambience', 0, 1, 0.05); slider('volMusic', 'Music', 0, 1, 0.05);
+        seg('musicMenu', 'Menu music', [['kaze', 'Koto'], ['garage', 'Lo-fi'], ['off', 'Off']]);
+        seg('musicDrive', 'Music while driving', [['shuffle', 'All'], ['rush', 'Rush'], ['wangan', 'Wangan'], ['phonk', 'Phonk'], ['off', 'Off']], 'All = a new track every few minutes');
+        {
+          const now = this.api.musicNow();
+          rows.push(`<div class="row col"><div><label>${T('Soundtrack')}</label><div class="hint">${T('Original music made for KAZE. Tap to listen')}</div></div><div class="tracks">${TRACKS.map((tr) => `<button class="${tr.id === now ? 'on' : ''}" data-listen="${tr.id}"><i>${tr.id === now ? '♪' : '▶'}</i><b>${tr.title}</b><span>${T(tr.style)}</span></button>`).join('')}</div></div>`);
+        }
         break;
       case 'gameplay':
         rows.push(`<div class="row"><div><label>${T('Language')} · ${lang() === 'tr' ? 'Language' : 'Dil'}</label><div class="hint">${T('The menus reload in the new language')}</div></div><div class="seg">${LANGS.map((l) => `<button class="${s.language === l.id ? 'on' : ''}" data-lang="${l.id}">${l.name}</button>`).join('')}</div></div>`);
         seg('units', 'Speed units', [['kmh', 'km/h'], ['mph', 'mph']]);
+        if (ads.privacyOptions) rows.push(`<div class="row"><div><label>${T('Ad privacy choices')}</label><div class="hint">${T('Change what you agreed to for ads')}</div></div><button class="btn ghost" data-m="adPrivacy" style="height:36px">${T('Open')}</button></div>`);
         rows.push(`<div class="row"><div><label>${T('Reset progress')}</label><div class="hint">${T('Clears best scores and car customisation')}</div></div><button class="btn ghost" data-m="resetAll" style="height:36px">${T('Reset')}</button></div>`);
         break;
       case 'camera':
@@ -795,7 +823,7 @@ export class Menus {
           <p>S15: "Nissan Silvia Drift Tuned (S15)" by VuckyZ123 · R34: "Nissan Skyline R34 GT-R" by Lexyc16 · AE86: "Toyota Corolla AE86 Trueno" by Lexyc16 · FD3S: "Mazda RX-7 FD" by Lexyc16 · JZA80: "Toyota Supra MK4 (LowPoly)" by MikeFarrant · S13: "1992 Nissan Silvia S13" by lstance · 180SX: "Nissan 180SX Game Ready" by losson · FC3S: "Mazda RX-7 FC" by Lexyc16 · Z33: "Nissan 350Z" by Blueberry12. Licensed CC BY 4.0. Vehicle names are trademarks of their owners; no affiliation or endorsement (Nissan, Toyota, Mazda).</p>
           <h3 class="eyebrow">${T('Environment')}</h3><p>${(envCredits as any[]).map((c) => `${c.title} — ${c.author} (${c.license})`).join(' · ')}</p>
           <h3 class="eyebrow">${T('Audio')}</h3><p>${(audioCredits as any[]).map((c) => `${c.title} — ${c.author} (${c.license})`).join(' · ')}</p>
-          <h3 class="eyebrow">${T('Software')}</h3><p>three.js (MIT), postprocessing (Zlib), three-mesh-bvh (MIT), N8AO (CC0), Barlow Condensed / JetBrains Mono / M PLUS 1p (OFL). ${T('Engine sound is synthesised in real time.')}</p></div>`);
+          <h3 class="eyebrow">${T('Software')}</h3><p>three.js (MIT), postprocessing (Zlib), three-mesh-bvh (MIT), N8AO (CC0), Barlow Condensed / JetBrains Mono / M PLUS 1p (OFL). ${T('Engine sound is synthesised in real time.')} ${T('Music: original pieces made for KAZE, synthesised by the game.')}</p></div>`);
     }
     pane.innerHTML = rows.join('');
     pane.querySelectorAll<HTMLElement>('[data-toggle]').forEach((b) => b.addEventListener('click', () => this.apply({ [b.dataset.toggle!]: !(settings() as any)[b.dataset.toggle!] } as any)));
@@ -808,6 +836,14 @@ export class Menus {
     pane.querySelectorAll<HTMLElement>('[data-lang]').forEach((b) => b.addEventListener('click', () => this.setLanguage(b.dataset.lang as Lang)));
     pane.querySelector('[data-m=editLayout]')?.addEventListener('click', () => { this.api.ui('confirm'); this.api.editControls(); });
     pane.querySelector('[data-m=camReset]')?.addEventListener('click', () => this.apply({ camDistance: 1, camHeight: 1, camSensitivity: 1, camSmoothing: 1, camFov: 0, camRotation: 0.6, camDrift: 1, camShake: 1 }));
+    pane.querySelectorAll<HTMLElement>('[data-listen]').forEach((b) => b.addEventListener('click', () => {
+      this.api.ui('click');
+      const id = b.dataset.listen!;
+      this.api.previewMusic(this.api.musicNow() === id ? null : id);
+      // the track starts once it is ready (rendered the first time): mark the choice now
+      pane.querySelectorAll<HTMLElement>('[data-listen]').forEach((x) => { const on = x === b && !x.classList.contains('on'); x.classList.toggle('on', on); x.querySelector('i')!.textContent = on ? '♪' : '▶'; });
+    }));
+    pane.querySelector('[data-m=adPrivacy]')?.addEventListener('click', () => { this.api.ui('click'); void ads.privacyForm(); });
     pane.querySelector('[data-m=resetAll]')?.addEventListener('click', () => { if (confirm(T('Reset best scores and customisation?'))) this.apply({ best: {}, paints: {}, rims: {}, liveries: {} }); this.api.refreshLook(); });
   }
   private apply(patch: Partial<Settings>, rerender = true) {
@@ -881,19 +917,56 @@ export class Menus {
         <div class="big tnum" data-m="score">0</div>
         <div class="rewards" data-m="rewards"></div>
         <div class="rprog" data-m="prog"></div>
+        <div class="rad" data-m="addouble"></div>
         <div class="rbtns"><button class="btn ghost" data-a="menu">${T('Main menu')}</button><button class="btn red" data-a="again">${T('Drive again')}</button></div>
       </div>
       <div class="rright" data-m="rows"></div>
     </div></div></div>`));
-    el.querySelector('[data-a=menu]')!.addEventListener('click', () => { this.api.ui('back'); this.show(this.afterResults()); });
-    el.querySelector('[data-a=again]')!.addEventListener('click', () => {
+    el.querySelector('[data-a=menu]')!.addEventListener('click', async () => {
+      this.api.ui('back');
+      if (!(await this.adBreak())) return;
+      this.show(this.afterResults());
+    });
+    el.querySelector('[data-a=again]')!.addEventListener('click', async () => {
       this.api.ui('confirm');
+      if (!(await this.adBreak())) return;
       if (this.net?.connectedNow && this.net.role === 'host') this.api.playOnline(settings().map);
       else if (this.net?.connectedNow) this.show('online'); // guest waits for the host
       else this.api.play(settings().map, settings().car);
     });
   }
   afterResults: () => ScreenId = () => 'menu';
+  /** results on screen: what the run paid (for the "double it" ad), and whether that ad was used */
+  private resultRw: RunRewards | null = null;
+  private adDoubled = false;
+  private leaving = false;
+  /** leaving the results: an interstitial if one is due (not in an online room: the others are waiting).
+   *  False when a tap is already being handled. */
+  private async adBreak() {
+    if (this.leaving) return false;
+    this.leaving = true;
+    try { if (!this.net?.connectedNow) await ads.adBreak(); } finally { this.leaving = false; }
+    return this.current === 'results';
+  }
+  private renderAdDouble() {
+    const box = this.screens.get('results')?.querySelector('[data-m=addouble]');
+    if (!box) return;
+    const rw = this.resultRw, n = rw ? adDoubleAmount(rw) : 0;
+    if (!rw || n <= 0 || ads.mode === 'none') { box.innerHTML = ''; return; }
+    if (this.adDoubled) { box.innerHTML = `<span class="rw money">✔ ${T('Ad bonus')} +¥ ${fmt(n)}</span>`; return; }
+    box.innerHTML = `<button class="btn sm adbtn" data-m="double" ${ads.canReward() ? '' : 'disabled'}><i>▶</i>${T('Watch an ad: +¥ {0}', fmt(n))}</button>`;
+    box.querySelector('[data-m=double]')!.addEventListener('click', async () => {
+      if (!this.resultRw || this.adDoubled) return;
+      this.api.ui('confirm');
+      if (await ads.reward()) {
+        const got = grantAdDouble(this.resultRw);
+        this.adDoubled = true;
+        if (got) this.toast(T('+¥ {0} added to your wallet', fmt(got)));
+        this.screens.get('results')!.querySelector('[data-m=prog]')!.innerHTML = this.progressBlock();
+      }
+      this.renderAdDouble();
+    });
+  }
   showResults(stats: { score: number; best: number; maxAngle: number; distance: number; time: number }, newBest: boolean, rw?: RunRewards, ghostSaved = false, run?: RunResult) {
     const el = this.screens.get('results')!;
     const lines: string[] = [];
@@ -922,6 +995,8 @@ export class Menus {
       if (ghostSaved) lines.push(`<span class="rw">${T('Ghost saved - race it next time')}</span>`);
     }
     el.querySelector('[data-m=rewards]')!.innerHTML = lines.join('');
+    this.resultRw = rw ?? null; this.adDoubled = false;
+    this.renderAdDouble();
     el.querySelector('[data-m=prog]')!.innerHTML = this.progressBlock();
     // a race is about the position, a time attack about the lap, everything else about the points
     const raced = rc?.kind === 'race';

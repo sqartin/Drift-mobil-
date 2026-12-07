@@ -14,9 +14,12 @@ android {
         applicationId "com.kazedrift.game"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 35
-        versionName "1.34"
+        versionCode 36
+        versionName "1.35"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        // AdMob app id (AdMob > Apps > App settings). This one is Google's sample app: test ads only.
+        // Replace it together with the ad unit ids in src/ads/config.ts - see PLAY_CONSOLE.md
+        manifestPlaceholders = [admobAppId: "ca-app-pub-3940256099942544~3347511713"]
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61

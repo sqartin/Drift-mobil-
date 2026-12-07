@@ -231,6 +231,14 @@ export class Hud {
     }
   }
 
+  /** "♪ title · style" under the top bar for a few seconds when a track starts on the road */
+  private npEl: HTMLElement | null = null;
+  private npTimer = 0;
+  nowPlaying(text: string) {
+    const el = (this.npEl ??= this.el.appendChild(h('<div class="nowplaying"></div>')));
+    el.textContent = '♪ ' + text; el.classList.add('on');
+    clearTimeout(this.npTimer); this.npTimer = window.setTimeout(() => el.classList.remove('on'), 4500);
+  }
   event(e: DriftEvent) {
     let cls = '', text = e.text;
     if (e.kind === 'start') return;

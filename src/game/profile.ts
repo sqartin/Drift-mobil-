@@ -200,6 +200,8 @@ export interface Profile {
   /** store purchases: what the player owns, and every purchase token already paid out (a purchase that
    *  comes back after a crash or a reinstall is never paid twice) */
   iap: { premium: boolean; noAds: boolean; starter: boolean; granted: string[] };
+  /** rewarded ads: free yen watched today */
+  ads: { day: string; free: number };
 }
 /** wins against the bots, optionally only one mode ('race' / 'battle') and / or one difficulty */
 export function raceWins(p: Profile, kind = '', difficulty = '', map = '') {
@@ -214,6 +216,7 @@ function fresh(): Profile {
     daily: { date: '', tasks: [], streak: 0, lastLogin: '', loginClaimed: false }, weekly: { week: 0, best: 0, claimed: [] },
     records: {}, medals: {}, stats: { runs: 0, driftKm: 0, cones: 0, tandemSec: 0, totalScore: 0, maps: [] }, race: { starts: 0, wins: {} }, tutorialDone: false,
     iap: { premium: false, noAds: false, starter: false, granted: [] },
+    ads: { day: '', free: 0 },
   };
 }
 // (declared before the load below: load() writes it)
@@ -224,7 +227,7 @@ let P: Profile = load();
  *  lacks a newer field (a stat, the race block) never leaves it undefined */
 export function mergeProfile(saved: any): Profile {
   const f = fresh() as any, out: any = { ...f, ...saved };
-  for (const k of ['daily', 'weekly', 'stats', 'race', 'iap']) out[k] = { ...f[k], ...(saved?.[k] && typeof saved[k] === 'object' ? saved[k] : {}) };
+  for (const k of ['daily', 'weekly', 'stats', 'race', 'iap', 'ads']) out[k] = { ...f[k], ...(saved?.[k] && typeof saved[k] === 'object' ? saved[k] : {}) };
   for (const k of ['upgrades', 'stars', 'missions', 'achievements', 'records', 'medals']) if (!out[k] || typeof out[k] !== 'object') out[k] = f[k];
   if (!Array.isArray(out.owned) || !out.owned.length) out.owned = f.owned;
   if (!Array.isArray(out.stats.maps)) out.stats.maps = [];
@@ -448,3 +451,24 @@ export const dev = {
   resetTutorial() { P.tutorialDone = false; saveProfile(); },
   reset() { P = fresh(); saveProfile(); },
 };
+
+// ---------------- rewarded ads (optional, the player chooses to watch) ----------------
+/** free yen for one ad in the store, a few times a day */
+export const AD_FREE_YEN = 5000, AD_FREE_PER_DAY = 5;
+/** the most a "double the run" ad pays */
+export const AD_DOUBLE_CAP = 60000;
+export function adFreeLeft() { return P.ads.day === today() ? Math.max(0, AD_FREE_PER_DAY - P.ads.free) : AD_FREE_PER_DAY; }
+/** pay the store's free yen after a watched ad; 0 when today's are used up */
+export function grantAdYen() {
+  if (adFreeLeft() <= 0) return 0;
+  if (P.ads.day !== today()) P.ads = { day: today(), free: 0 };
+  P.ads.free++; P.money += AD_FREE_YEN; saveProfile();
+  return AD_FREE_YEN;
+}
+/** what watching an ad on the results adds: the run's money again (without the Premium bonus), capped */
+export const adDoubleAmount = (rw: Pick<RunRewards, 'money' | 'premiumBonus'>) => Math.max(0, Math.min(AD_DOUBLE_CAP, rw.money - rw.premiumBonus));
+export function grantAdDouble(rw: Pick<RunRewards, 'money' | 'premiumBonus'>) {
+  const n = adDoubleAmount(rw);
+  if (n > 0) { P.money += n; checkAchievements(); saveProfile(); }
+  return n;
+}

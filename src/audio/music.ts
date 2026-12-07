@@ -5,6 +5,8 @@
 // The strings are Karplus-Strong plucks (a noise burst in a delay line with a gentle low-pass), tuned with
 // an all-pass so that every note is in tune at this sample rate.
 
+import { setRate, synth } from './synth';
+
 export const MUSIC_RATE = 22050;
 const BPM = 66, BEAT = 60 / BPM, BARS = 16;
 export const MUSIC_SECONDS = BARS * 4 * BEAT;
@@ -107,6 +109,16 @@ export function renderTheme(): { left: Float32Array; right: Float32Array } {
     pluck(L, R, (bar * 4 + 2) * BEAT, hz(b), 2 * BEAT, 0.3, 0.3, 0.3, 2.2, rand);
   });
   for (const [b, v] of DRUM) drum(L, R, b * BEAT, v * 0.5, rand);
+  // v1.35: a soft bowed pad under the strings, an open fifth / fourth on each bar's root (in the In scale)
+  setRate(sr);
+  const PAD: Record<number, number[]> = { [D2]: [A3, D4], [G2]: [G2 + 12, D4], [A2]: [A3, D4], [Bb2]: [Bb3, D4] };
+  BASS_BARS.forEach(([root], bar) => {
+    for (const m of PAD[root] ?? [A3, D4]) {
+      const [pl, pr] = synth(m, 4 * BEAT * 0.98, 0.07, { wave: 'tri', voices: 3, detune: 9, width: 0.9, a: 1.1, d: 1, s: 0.85, r: 1.4, cut: 1500, env: 0, seed: bar * 17 + m });
+      let o = Math.round(bar * 4 * BEAT * sr) % n;
+      for (let i = 0; i < pl.length; i++) { L[o] += pl[i]; R[o] += pr[i]; if (++o === n) o = 0; }
+    }
+  });
 
   // room: two cross-fed echoes, darker on each return; run twice around the loop so the tail of the end is
   // already under the start

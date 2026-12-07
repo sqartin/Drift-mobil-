@@ -921,3 +921,44 @@ money and so on - I will connect it to Play Console later, do what is needed for
   `progress-e2e` passes with the dev tools from the page; i18n check: nothing untranslated but numbers.
 - Not tested here: real purchases. They need the app installed from a Play test track with the products active
   in Play Console; the native code compiles against Billing 8.3 and SDK 36.
+
+## v1.35 — ads (AdMob) and a real soundtrack
+Player request: "now we need ads too, handle that; make the game's music good, and more of it".
+
+**Ads** (`src/ads/ads.ts`, rules and ids in `src/ads/config.ts`, `@capacitor-community/admob` 7.2):
+- Interstitial only at a natural break: leaving the results screen. Not in the first 3 runs, then at most one every
+  3 runs of 40 s or more and 3 minutes apart (a watched reward ad resets the clock). Never while driving, never in an
+  online room, never with Remove ads or Premium.
+- Rewarded, the player's choice: "Watch an ad: +¥ …" on the results (the run's money once more, without the Premium
+  part, capped at ¥ 60,000, once per result) and "Free ¥ 5,000" in the store (5 a day). Offered to everyone.
+- Consent: Google's UMP form where the law needs it (EEA / UK), "Ad privacy choices" in Settings > Game & language
+  when required. Teen content rating, not child-directed. Ads are loaded in advance; a failed load retries after a
+  minute; the game is silent while an ad plays.
+- Google's sample ids for now (test ads only). The app id is a manifest placeholder in `android/app/build.gradle`.
+  PLAY_CONSOLE.md has the AdMob steps (account, ad units, GDPR message, app-ads.txt) and the new Play declarations
+  (contains ads, advertising ID, Data safety for the AdMob SDK); the privacy policy describes AdMob.
+- Dev server / `?ads=mock`: a stand-in "TEST AD" screen. `ADS_LIVE = false` turns every ad off.
+
+**Music** - original pieces written as code and rendered by the game (`src/audio/synth.ts`, `tracks.ts`):
+- New synth kit: unison saw / square voices through a state-variable filter, FM electric piano, 808-style kick,
+  snare, clap, hats, crash, tuned cowbell and 808 bass, risers; Freeverb-style hall, ping-pong echo, sidechain pump,
+  tape wobble, record crackle. Effects run twice round the loop: no seam.
+- Tracks: *Kaze no Michi* (the koto menu theme, now with a soft pad under it), *Garage Lights* (lo-fi keys, 80 BPM),
+  *Touge Rush* (euro-style dance, 156 BPM, octave bass, off-beat stabs, a lead hook), *Midnight Wangan* (synthwave /
+  city-pop, 104 BPM), *Phonk Slide* (drift phonk, 130 BPM, cowbell riff, sliding 808).
+- Music on the road (new): Settings > Audio > "Music while driving": All (a new track every couple of loops, never
+  the same twice), one track, or off; "Menu music": koto, lo-fi or off; a list to listen to every track. The track's
+  name shows for a few seconds at the start of a run; the pause menu muffles the music; the menu music plays on over
+  the loading screen.
+- Mixed for phone speakers: the loudness is set from what is above 180 Hz, bass and kicks kept in check (the first
+  mix had 70-88 % of its energy below 120 Hz, which a phone cannot play), tracks evened out against each other.
+- Rendering takes 1-3.5 s per track on a desktop: done in a worker, then kept on the phone (IndexedDB, 16-bit,
+  `MUSIC_VERSION`) so it happens once; the driving tracks are prepared in the background a few seconds after start.
+- `release/music/`: 75-second MP3 previews of the five tracks.
+
+Tests: 14 new unit tests (ad rules: first runs, every few runs, short runs, the gap, never with Remove ads / Premium;
+free yen per day; the double capped; old saves; every track a clean loop - no clipping, no silent second, no seam,
+both sides) - 118 in all. `tools/ads-music-e2e.cjs` (new): free yen pays once, the double pays once, interstitial on
+leaving the results and not again right after nor with Remove ads, menu / driving music and the preview, the
+now-playing line - 0 errors. store-e2e, progress-e2e and the i18n check pass. The real AdMob SDK compiles into the
+APK (AD_ID permission, app id in the manifest) but was not run on a phone here.

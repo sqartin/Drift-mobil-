@@ -16,6 +16,8 @@ import { specById } from './sim/specs';
 import { NetSession, type RunPlan } from './net/session';
 import { profile, finishRun, dailyCheck, owns, completeTutorial, onProfile, onAchievements, loadedFrom, dev } from './game/profile';
 import { store } from './store/billing';
+import { ads } from './ads/ads';
+import { trackInfo, TrackId } from './audio/tracks';
 import { Tutorial } from './ui/tutorial';
 import { PhotoMode } from './ui/photo';
 import { t, num } from './i18n';
@@ -44,7 +46,10 @@ let mode: 'menu' | 'loading' | 'game' | 'paused' = 'menu';
 let revving = false;
 let revRpm = 0;
 
-function applyAudioVolumes(s: Settings) { audio.setVolumes({ master: s.volMaster, engine: s.volEngine, sfx: s.volSfx, ambience: s.volAmbience, ui: 0.7, music: s.volMusic }); }
+function applyAudioVolumes(s: Settings) {
+  audio.setVolumes({ master: s.volMaster, engine: s.volEngine, sfx: s.volSfx, ambience: s.volAmbience, ui: 0.7, music: s.volMusic });
+  audio.setMusicPrefs({ menu: s.musicMenu, drive: s.musicDrive });
+}
 applyAudioVolumes(settings());
 onSettings(applyAudioVolumes);
 
@@ -79,6 +84,8 @@ const menus = new Menus(ui, {
     if (s.steering === 'tilt' && prev.steering !== 'tilt') requestTilt();
   },
   ui: (k) => audio.ui(k),
+  previewMusic: (id) => audio.previewMusic(id as TrackId | null),
+  musicNow: () => audio.musicTrack,
   revEngine: (on) => { revving = on; audio.setEngineActive(on); },
   editControls: () => { const back = menus.current; menus.show('none'); controls.startEdit(() => menus.show(back)); },
   photo: () => startPhoto(),
@@ -184,7 +191,8 @@ async function startGame(mapId: string, carId: string, online: 'host' | 'guest' 
   bootBar.style.width = '0%';
   boot.querySelector('.tap-start')?.remove();
   showLoadCard(mapId);
-  audio.setEngineActive(false); audio.setMusic(false);
+  // the menu music plays on over the loading screen; the driving music takes over at the start
+  audio.setEngineActive(false);
   if (game) { game.dispose(); game = null; }
   renderer.prepareRace();
   const g = new Game(renderer, input, audio);
@@ -230,6 +238,7 @@ async function startGame(mapId: string, carId: string, online: 'host' | 'guest' 
   boot.classList.add('hide');
   hud.show(true); controls.show(true);
   mode = 'game';
+  audio.playMusic('drive');
   input.flushEdges(); input.recenterTilt(); keepAwake(true);
   // the drift lesson belongs to a free run (it used to cover the race board too)
   if (!profile().tutorialDone && !online && g.mode === 'free') tutorial.start();
@@ -281,6 +290,7 @@ function endRun() {
   if (!game) return;
   photoMode.stop(); tutorial.stop();
   const { st, newBest, rewards, ghostSaved, result } = bankRun();
+  ads.noteRun(result.time);
   if (net.role === 'host') net.runEnded();
   game.dispose(); game = null;
   hud.show(false); controls.show(false);
@@ -311,6 +321,11 @@ document.addEventListener('visibilitychange', () => {
   else if (store.mode === 'native' && store.state === 'ready') store.restore(true);
 });
 window.addEventListener('blur', autoPause);
+// an ad on screen: the game is silent until it is closed
+// the name of a track as it starts on the road
+audio.onTrack = (id) => { const tr = trackInfo(id); if (tr && mode === 'game' && tr.kind === 'drive') hud.nowPlaying(`${tr.title} · ${t(tr.style)}`); };
+ads.onAdOpen = () => audio.pause();
+ads.onAdClose = () => audio.resume();
 (window as any).__kazePause = autoPause;
 
 // ---------------- BACK (Android key / gesture, Esc in a browser) ----------------
@@ -411,12 +426,16 @@ requestAnimationFrame(loop);
     if (d) setTimeout(() => menus.toast(t('Daily login  +¥ {0}  ·  streak {1}', num(d.loginReward), d.streak)), 600);
     // the store: prices from Google Play, and purchases left open last time are paid out now
     store.start();
+    // ads: the consent form (EEA / UK only) and the first ads load a moment after the menu is up
+    setTimeout(() => void ads.start(), 1500);
+    // the soundtrack: rendered once in the background and kept on the phone, so the first run has its music
+    setTimeout(() => audio.warmMusic(), 4000);
   }, { once: true });
   (window as any).__ready = true;
 })();
 
 // expose for automated tests
-(window as any).__app = { get game() { return game; }, get mode() { return mode; }, menus, net, input, startGame, settings, updateSettings, audio, renderer, studio, endRun: () => endRun(), back: () => goBack(), setPaused, store, profile };
+(window as any).__app = { get game() { return game; }, get mode() { return mode; }, menus, net, input, startGame, settings, updateSettings, audio, renderer, studio, endRun: () => endRun(), back: () => goBack(), setPaused, store, ads, profile };
 // the developer tools (money, levels, cars) exist only on the dev server, for tests - the game has no developer menu
 if (import.meta.env.DEV) (window as any).__app.dev = dev;
 

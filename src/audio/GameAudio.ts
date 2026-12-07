@@ -11,7 +11,8 @@
 // one-shot events (Web Audio source nodes are single-use by design).
 
 import type { EngineSoundProfile } from '../sim/specs';
-import { renderTheme, MUSIC_RATE } from './music';
+import { Jukebox, MusicContext, MusicPrefs } from './jukebox';
+import type { TrackId } from './tracks';
 import workletUrl from './engine-worklet.js?url';
 
 export interface AudioFrame {
@@ -71,11 +72,11 @@ export class GameAudio {
   private sfxBus!: GainNode;
   private ambBus!: GainNode;
   private musicBus!: GainNode;
-  private musicGate!: GainNode;
-  private musicSrc: AudioBufferSourceNode | null = null;
-  private musicBuf: AudioBuffer | null = null;
-  private musicOn = false;
-  private musicStop: ReturnType<typeof setTimeout> | null = null;
+  private jukebox: Jukebox | null = null;
+  private musicCtx: MusicContext = null;
+  private musicPrefs: MusicPrefs = { menu: 'kaze', drive: 'shuffle' };
+  /** a new track started playing (the game shows its name) */
+  onTrack: (id: TrackId) => void = () => {};
   private uiBus!: GainNode;
   private engineGate!: GainNode;
 
@@ -322,50 +323,21 @@ export class GameAudio {
 
   getVolumes(): AudioVolumes { return { ...this.vol }; }
 
-  /** The menu theme (made at start-up, see music.ts): on in the menus and on the results, faded out for a
-   *  run - on the road the engine and the tyres are the soundtrack. */
-  setMusic(on: boolean): void {
-    this.musicOn = on;
-    const ctx = this.ctx;
-    if (!ctx) return;
-    const t = ctx.currentTime;
-    if (this.musicStop) { clearTimeout(this.musicStop); this.musicStop = null; }
-    this.musicGate.gain.cancelScheduledValues(t);
-    if (!on) {
-      this.musicGate.gain.setTargetAtTime(0, t, 0.25);
-      // silent after a second and a half: stop the loop instead of mixing zeros through the whole run
-      this.musicStop = setTimeout(() => { this.musicStop = null; try { this.musicSrc?.stop(); } catch { /* not started */ } this.musicSrc?.disconnect(); this.musicSrc = null; }, 1500);
-      return;
-    }
-    const start = () => {
-      if (!this.musicOn || this.musicSrc || !this.musicBuf) return;
-      const src = ctx.createBufferSource(); src.buffer = this.musicBuf; src.loop = true; src.connect(this.musicGate); src.start();
-      this.musicSrc = src;
-      this.musicGate.gain.setTargetAtTime(1, ctx.currentTime, 0.6);
-    };
-    if (this.musicBuf) { if (this.musicSrc) this.musicGate.gain.setTargetAtTime(1, t, 0.6); else start(); return; }
-    if (this.musicLoading) return;
-    this.musicLoading = true;
-    const ready = (left: Float32Array, right: Float32Array) => {
-      const b = ctx.createBuffer(2, left.length, MUSIC_RATE);
-      b.getChannelData(0).set(left); b.getChannelData(1).set(right);
-      this.musicBuf = b; start();
-    };
-    // last resort when the worker cannot be made: on the main thread, after the menu has appeared
-    const here = () => setTimeout(() => { try { const r = renderTheme(); ready(r.left, r.right); } catch (e) { console.warn('[audio] music', e); } }, 350);
-    // rendered in a worker (about a second of work on a phone), so the menu never stands still for it
-    try {
-      const w = new Worker(new URL('./music-worker.ts', import.meta.url), { type: 'module' });
-      w.onmessage = (e: MessageEvent<{ left: Float32Array; right: Float32Array }>) => { w.terminate(); ready(e.data.left, e.data.right); };
-      w.onerror = () => { w.terminate(); here(); };
-      w.postMessage(0);
-    } catch { here(); }
-  }
-  private musicLoading = false;
+  /** The soundtrack (see jukebox.ts / tracks.ts): 'menu' plays the chosen menu theme, 'drive' the driving
+   *  music, null silence. */
+  playMusic(c: MusicContext): void { this.musicCtx = c; this.jukebox?.setContext(c); this.applyVolumes(); }
+  /** the old switch: on = the menu theme */
+  setMusic(on: boolean): void { this.playMusic(on ? 'menu' : null); }
+  setMusicPrefs(p: MusicPrefs): void { this.musicPrefs = { ...p }; this.jukebox?.setPrefs(p); }
+  /** listen to a track from the settings; null = back to the menu theme */
+  previewMusic(id: TrackId | null): void { this.jukebox?.setPreview(id); }
+  get musicTrack(): TrackId | null { return this.jukebox?.current ?? null; }
+  /** render the tracks in the background, so the first run starts with its music */
+  warmMusic(): void { this.jukebox?.warm(); }
 
   /** the pause screen: the course ambience drops to a murmur (birds and gulls used to carry on at full level) */
   private pauseDuck = 1;
-  setPaused(p: boolean): void { this.pauseDuck = p ? 0.3 : 1; this.applyVolumes(); }
+  setPaused(p: boolean): void { this.pauseDuck = p ? 0.3 : 1; this.applyVolumes(); this.jukebox?.setPaused(p); }
 
   setMuted(m: boolean): void {
     this.muted = m;
@@ -411,7 +383,10 @@ export class GameAudio {
     this.ambBus = ctx.createGain(); this.ambBus.connect(this.master);
     this.uiBus = ctx.createGain(); this.uiBus.connect(this.master);
     this.musicBus = ctx.createGain(); this.musicBus.connect(this.master);
-    this.musicGate = ctx.createGain(); this.musicGate.gain.value = 0; this.musicGate.connect(this.musicBus);
+    this.jukebox = new Jukebox(ctx, this.musicBus);
+    this.jukebox.onTrack = (id) => this.onTrack(id);
+    this.jukebox.setPrefs(this.musicPrefs);
+    if (this.musicCtx) this.jukebox.setContext(this.musicCtx);
     this.engineGate = ctx.createGain(); this.engineGate.gain.value = this.engineOn ? 1 : 0; this.engineGate.connect(this.engineBus);
     this.applyVolumes();
 
@@ -569,7 +544,8 @@ export class GameAudio {
     this.sfxBus.gain.setTargetAtTime(v.sfx, t, 0.02);
     this.ambBus.gain.setTargetAtTime(v.ambience * this.pauseDuck, t, 0.08);
     this.uiBus.gain.setTargetAtTime(v.ui, t, 0.02);
-    this.musicBus.gain.setTargetAtTime(v.music * 0.8, t, 0.05);
+    // on the road the music sits a little under the engine and the tyres
+    this.musicBus.gain.setTargetAtTime(v.music * (this.musicCtx === 'drive' ? 0.75 : 0.85), t, 0.3);
   }
 
   private async loadOne(ctx: AudioContext, name: SampleName): Promise<void> {

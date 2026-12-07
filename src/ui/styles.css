@@ -746,3 +746,33 @@ button.chip.carchip { display: flex; align-items: center; gap: 4px; min-height: 
   .shop-card .btn { height: 32px; font-size: 14px; }
 }
 @media (max-width: 800px) { .shop-card .d { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } #store .topbar .pchip .xpbar { display: none; } }
+
+/* v1.35 ads: the free-yen card, the "watch an ad" buttons, the stand-in test ad */
+.shop-grid.free { grid-template-columns: repeat(4, 1fr); }
+.shop-card.free { border-color: rgba(103,224,255,.5); background: linear-gradient(160deg, rgba(103,224,255,.12), transparent 70%), var(--ink-2); }
+.shop-card.free .nm { color: var(--cyan); }
+.shop-card.free .tag { background: var(--cyan); }
+.btn.adbtn { gap: 8px; color: var(--ink); background: var(--cyan); border-color: var(--cyan); }
+.btn.adbtn i { font-style: normal; font-size: .8em; }
+.btn.adbtn:disabled { color: var(--bone-faint); background: transparent; border-color: var(--line-2); }
+#results .rad { margin-top: 10px; min-height: 0; }
+#results .rad:empty { display: none; }
+#results .rad .btn { height: 36px; font-size: 15px; padding: 0 14px; }
+.mock-ad { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: #1b1e24; color: #fff; font-family: var(--mono); }
+.mock-ad > div { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.mock-ad b { font-size: 34px; letter-spacing: .2em; }
+.mock-ad span { font-size: 12px; opacity: .6; }
+.mock-ad button { position: fixed; top: calc(14px + var(--safe-t)); right: calc(14px + var(--safe-r)); width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.4); background: rgba(0,0,0,.5); color: #fff; font: 600 16px var(--mono); }
+
+/* v1.35 soundtrack list (settings > audio) */
+.row.col { flex-direction: column; align-items: stretch; }
+.tracks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+.tracks button { display: grid; grid-template-columns: 22px 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; padding: 7px 10px; text-align: left; border: 1px solid var(--line-2); background: var(--ink-2); color: var(--bone); }
+.tracks button i { grid-row: span 2; font-style: normal; font-size: 14px; color: var(--bone-dim); text-align: center; }
+.tracks button b { font-size: 15px; font-weight: 700; line-height: 1.1; }
+.tracks button span { font-family: var(--mono); font-size: 10px; color: var(--bone-faint); letter-spacing: .06em; }
+.tracks button.on { border-color: var(--red); box-shadow: inset 3px 0 0 var(--red); }
+.tracks button.on i { color: var(--red); }
+/* "now playing" line at a run's start */
+.nowplaying { position: absolute; left: 50%; top: calc(54px + var(--safe-t)); transform: translateX(-50%); padding: 4px 12px; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; color: var(--bone); background: rgba(8,9,11,.55); border-left: 2px solid var(--red); white-space: nowrap; opacity: 0; transition: opacity .5s; pointer-events: none; z-index: 5; }
+.nowplaying.on { opacity: 1; }
