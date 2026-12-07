@@ -24,7 +24,7 @@ AdMob, aşağıda anlatılan verileri toplar.
 - **Reklamsız**: "Reklamları kaldır" veya "KAZE Premium" satın alındığında sürüşler arasında reklam gösterilmez.
 - **Analiz**: Oyunda ayrı bir analiz/izleme aracı yoktur.
 - **Çocuklar**: Oyun 13 yaş altındaki çocuklardan bilerek veri toplamaz.
-- **İletişim**: [e-posta adresin]
+- **İletişim**: rapstargamings@gmail.com
 
 ## English
 
@@ -48,4 +48,4 @@ game's ads, collects the data described below.
 - **Ad-free**: With "Remove ads" or "KAZE Premium" no ads are shown between runs.
 - **Analytics**: The game has no separate analytics or tracking tools.
 - **Children**: The game does not knowingly collect data from children under 13.
-- **Contact**: [your e-mail address]
+- **Contact**: rapstargamings@gmail.com
