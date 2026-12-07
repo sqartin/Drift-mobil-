@@ -975,3 +975,11 @@ APK (AD_ID permission, app id in the manifest) but was not run on a phone here.
 ## v1.37 — new interstitial unit
 - Interstitial unit changed to `ca-app-pub-9973251724023580/8786180218` (the rewarded unit and the app id stay).
   versionCode 38, versionName 1.37. Nothing else changed.
+
+## v1.38 — a test-ads build and a real-ads build from the same code
+- `src/ads/config.ts`: `VITE_ADS_TEST=1` at build time picks Google's sample units (test ads only), otherwise
+  KAZE Drift's own. `android/app/build.gradle`: `-PadsTest=true` picks Google's sample app id, versionCode one
+  below the live build and versionName `x-test`, so the real-ads build can always follow the test one on Play.
+- `tools/release.sh` (new) builds both: `release/KAZE-Drift-v1.38-test-ads.apk / -test-ads-play.aab`
+  (versionCode 39) and `release/KAZE-Drift-v1.38.apk / -play.aab` (versionCode 40, real ads). Checked in each
+  package: the manifest app id and the two ad units belong to the right build. 118 tests pass.

@@ -7,6 +7,12 @@ def keystoreProps = new Properties()
 def keystoreFile = rootProject.file('keystore.properties')
 if (keystoreFile.exists()) keystoreFile.withInputStream { keystoreProps.load(it) }
 
+// -PadsTest=true: the test-ads build (Google's sample AdMob app, "Test Ad" only), one versionCode below the live
+// build so the live one can always follow it on Google Play. tools/release.sh builds both.
+def adsTest = project.findProperty('adsTest') == 'true'
+def appVersionCode = 40
+def appVersionName = "1.38"
+
 android {
     namespace "com.kazedrift.game"
     compileSdk rootProject.ext.compileSdkVersion
@@ -14,12 +20,11 @@ android {
         applicationId "com.kazedrift.game"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 38
-        versionName "1.37"
+        versionCode adsTest ? appVersionCode - 1 : appVersionCode
+        versionName adsTest ? appVersionName + "-test" : appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // AdMob app id (AdMob > Apps > App settings), together with the ad unit ids in src/ads/config.ts.
-        // Google's sample app (test ads only) is ca-app-pub-3940256099942544~3347511713 - see PLAY_CONSOLE.md
-        manifestPlaceholders = [admobAppId: "ca-app-pub-9973251724023580~4759305291"]
+        manifestPlaceholders = [admobAppId: adsTest ? "ca-app-pub-3940256099942544~3347511713" : "ca-app-pub-9973251724023580~4759305291"]
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61

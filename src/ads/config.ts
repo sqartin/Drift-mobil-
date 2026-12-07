@@ -1,14 +1,20 @@
 // AdMob ad units and the rules for when the game shows an ad.
 //
-// KAZE Drift's own AdMob units (v1.37). The app id is in android/app/build.gradle (manifestPlaceholders admobAppId).
-// For a build with Google's test ads put back the sample units: interstitial ca-app-pub-3940256099942544/1033173712,
-// rewarded ca-app-pub-3940256099942544/5224354917, app ca-app-pub-3940256099942544~3347511713. PLAY_CONSOLE.md 4b.
-export const ADMOB_UNITS = {
+// Two builds from the same code (tools/release.sh):
+//  - live (default): KAZE Drift's own AdMob units. The app id is in android/app/build.gradle (admobAppId).
+//  - test ads: VITE_ADS_TEST=1 (and gradle -PadsTest=true for the app id): Google's sample units, which only ever
+//    serve "Test Ad" - safe to click, for testing on your own phone. PLAY_CONSOLE.md 4b.
+const LIVE_UNITS = {
   /** full-screen ad between runs (Interstitial) */
   interstitial: 'ca-app-pub-9973251724023580/8786180218',
   /** "watch an ad for a reward" (Rewarded) */
   rewarded: 'ca-app-pub-9973251724023580/1119443181',
 };
+const TEST_UNITS = {
+  interstitial: 'ca-app-pub-3940256099942544/1033173712',
+  rewarded: 'ca-app-pub-3940256099942544/5224354917',
+};
+export const ADMOB_UNITS = import.meta.env.VITE_ADS_TEST === '1' ? TEST_UNITS : LIVE_UNITS;
 /** Google's sample publisher: these units only ever serve test ads */
 export const SAMPLE_UNITS = ADMOB_UNITS.interstitial.startsWith('ca-app-pub-3940256099942544/');
 
