@@ -46,7 +46,7 @@ export class Minimap {
       // start / finish mark
       const a = path[0], b = path[1];
       const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L, hw = track.roadHalfWidth + 2;
-      g.strokeStyle = '#f0392b'; g.lineWidth = 3 * PPM;
+      g.strokeStyle = '#ff2238'; g.lineWidth = 3 * PPM;
       g.beginPath(); g.moveTo(X(a.x + nx * hw), Y(a.z + nz * hw)); g.lineTo(X(a.x - nx * hw), Y(a.z - nz * hw)); g.stroke();
     } else {
       // open area: barriers, containers, buildings

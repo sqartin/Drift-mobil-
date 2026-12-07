@@ -11,7 +11,6 @@ export type Difficulty = 'easy' | 'medium' | 'hard' | 'oni';
 export const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard', 'oni'];
 export const DIFF_NAME: Record<Difficulty, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard', oni: 'Oni' };
 /** the Japanese grades shown next to the names: beginner / intermediate / advanced / demon */
-export const DIFF_KANJI: Record<Difficulty, string> = { easy: '初級', medium: '中級', hard: '上級', oni: '鬼' };
 export const DIFF_COLOR: Record<Difficulty, string> = { easy: '#5fc46a', medium: '#ffb21a', hard: '#ff5a3c', oni: '#c77dff' };
 /** race length setting 1..3 -> laps (race) / seconds (drift battle) */
 export const RACE_LAPS = [1, 2, 3];

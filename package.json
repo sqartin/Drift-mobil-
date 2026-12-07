@@ -23,9 +23,9 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^7.6.11",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
     "@fontsource/m-plus-1p": "^5.3.0",
-    "@fontsource/reggae-one": "^5.3.1",
-    "@fontsource/yuji-boku": "^5.3.1",
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
     "@gltf-transform/functions": "^4.5.1",

@@ -22,5 +22,5 @@ const splash = { 'drawable': [480, 320], 'drawable-land-mdpi': [480, 320], 'draw
 for (const [d, [w, h]] of Object.entries(splash)) {
   const lw = Math.round(Math.min(w * 0.5, h * 0.9));
   const mark = await sharp(logo, { density: 400 }).resize({ width: lw }).png().toBuffer();
-  await sharp({ create: { width: w, height: h, channels: 3, background: '#0b0a0d' } }).composite([{ input: mark, gravity: 'centre' }]).png().toFile(`${res}/${d}/splash.png`);
+  await sharp({ create: { width: w, height: h, channels: 3, background: '#08090b' } }).composite([{ input: mark, gravity: 'centre' }]).png().toFile(`${res}/${d}/splash.png`);
 }

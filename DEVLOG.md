@@ -858,3 +858,27 @@ mode.
   0.1 s and the third 1.4 s later: with four 3D pages on one CPU a page's timers and messages run seconds
   late (the pings here are 250-1800 ms) - not measured on real phones. `online5-e2e` (five players, free run)
   and `online-e2e` (two players) still pass, 0 errors. 92 unit tests (4 new for races with friends).
+
+## v1.33 — back to the old look, a minimal logo
+Player report: "the old style of the game was better - I asked for a Japanese theme, but it came out badly;
+bring back the old lettering and make the logo something minimal".
+
+- **Type**: Barlow Condensed (words, titles, buttons, in its 500-800 weights and the italics) and JetBrains
+  Mono (small labels, figures) are back, bundled by `tools/make-fonts.py` with the Turkish letters. The few
+  kanji left are a plain gothic (M PLUS 1p Bold, cut to the 241 characters in use, 18 KB). Reggae One and
+  Yuji Boku are gone, with their packages. Colours: the old near-black, bone white and signal red.
+- **Logo** (`tools/make-logo.py`): KAZE in Barlow Condensed ExtraBold Italic, one thin red rule under it,
+  DRIFT spaced out in JetBrains Mono at its end. App icon: the K with the red rule on near-black (launcher,
+  round, adaptive and splash images regenerated). The boot screen carries the same SVG.
+- **What the v1.27 "Japanese look" added and is now gone**: the brush kanji banners on the mode page (now
+  five plain cards: an outlined number and the name), the red name seals beside the titles (a small red
+  kanji word again, as before v1.27), the kanji icons in the main menu (the numbered list 01-06 is back),
+  the wave pattern, the stamp on the result card, 発進 / the kanji seals in the countdown (the plain digit
+  and GO), 位 after the race position, 逆走 in the wrong-way banner, 初級 / 中級 / 上級 / 鬼 on the levels
+  (a coloured dot and the name; the win marks on the course cards are coloured squares), the 賞 prize seal
+  ("Prize"), the red sun behind the car in the showroom (one thin red line at the horizon). The course cards
+  show the course's kanji small in the corner, as before v1.27; the loading card the same.
+- Kept from v1.27: the full-screen mode page itself, the Oni level, the course card layout.
+- Checked as screenshots at 915x412 (Turkish) and 780x360 (English): boot, main menu, mode page, courses,
+  garage, cars, settings, events, online, countdown, HUD in a race, pause, results - nothing overflows.
+  92 unit tests (the font test now checks Barlow Condensed / JetBrains Mono / KAZE JP). Gameplay untouched.

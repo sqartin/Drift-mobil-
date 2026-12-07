@@ -29,10 +29,10 @@ texture; the game defaults to solid paint, which hides them.
 
 | Font | Use | Copyright |
 |---|---|---|
-| Reggae One | titles, buttons, labels | 2020 The Reggae Project Authors (https://github.com/fontworks-fonts/Reggae/) |
-| Yuji Boku | brush kanji (seals, mode banners, logo) | 2021 The Yuji Project Authors (https://github.com/Kinutafontfactory/Yuji) |
-| M PLUS 1p | sentences and figures | 2016 The M+ Project Authors |
+| Barlow Condensed | titles, buttons, words | 2017 The Barlow Project Authors (https://github.com/jpt/barlow) |
+| JetBrains Mono | small labels and figures | 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) |
+| M PLUS 1p | the few kanji and kana | 2016 The M+ Project Authors |
 
-The Japanese files are cut down to the characters the game shows (`tools/make-fonts.py`); the licence texts
-are in `src/ui/fonts/LICENSE-*.txt`. The logo and app icon use outlines of Yuji Boku and Reggae One glyphs
-(`tools/make-logo.py`).
+The Japanese file is cut down to the characters the game shows (`tools/make-fonts.py`); the licence texts
+are in `src/ui/fonts/LICENSE-*.txt`. The logo and app icon use outlines of Barlow Condensed and JetBrains Mono
+glyphs (`tools/make-logo.py`).

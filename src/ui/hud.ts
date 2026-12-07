@@ -49,7 +49,7 @@ export class Hud {
         <div class="zonebar" data-q="zonebar"><span class="zn" data-q="zn"></span><span class="zp tnum" data-q="zp"></span><span class="zs" data-q="zs"></span></div>
         <div class="tandembar" data-q="tandem"></div>
         </div>
-        <div class="wrongway" data-q="wrong"><span class="kanji" aria-hidden="true">逆走</span>${t('WRONG WAY')}</div>
+        <div class="wrongway" data-q="wrong">${t('WRONG WAY')}</div>
         <div class="popups" data-q="popups"></div>
       </div>
       <div class="raceboard" data-q="rboard"></div>
@@ -84,14 +84,14 @@ export class Hud {
     const cx = 105, cy = 105, r = 92;
     const a = (rpm: number) => ARC_START + ARC_SWEEP * rpm / max;
     let s = `<path d="${arcPath(cx, cy, r, ARC_START, ARC_START + ARC_SWEEP)}" stroke="rgba(255,255,255,.14)" stroke-width="7" fill="none"/>`;
-    s += `<path d="${arcPath(cx, cy, r, a(redline), ARC_START + ARC_SWEEP)}" stroke="#f0392b" stroke-width="7" fill="none" opacity=".85"/>`;
+    s += `<path d="${arcPath(cx, cy, r, a(redline), ARC_START + ARC_SWEEP)}" stroke="#ff2238" stroke-width="7" fill="none" opacity=".85"/>`;
     for (let k = 0; k <= max; k += 500) {
       const big = k % 1000 === 0;
       const [x0, y0] = polar(cx, cy, r - 10, a(k)), [x1, y1] = polar(cx, cy, r - (big ? 20 : 15), a(k));
-      s += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${k >= redline ? '#f0392b' : 'rgba(255,255,255,.55)'}" stroke-width="${big ? 2 : 1}"/>`;
-      if (big) { const [tx, ty] = polar(cx, cy, r - 31, a(k)); s += `<text x="${tx}" y="${ty + 4}" fill="rgba(255,255,255,.6)" font-family="M PLUS 1p, sans-serif" font-weight="700" font-size="10" text-anchor="middle">${k / 1000}</text>`; }
+      s += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${k >= redline ? '#ff2238' : 'rgba(255,255,255,.55)'}" stroke-width="${big ? 2 : 1}"/>`;
+      if (big) { const [tx, ty] = polar(cx, cy, r - 31, a(k)); s += `<text x="${tx}" y="${ty + 4}" fill="rgba(255,255,255,.6)" font-family="JetBrains Mono, monospace" font-weight="700" font-size="10" text-anchor="middle">${k / 1000}</text>`; }
     }
-    s += `<path data-q="tachFill" d="${arcPath(cx, cy, r, ARC_START, ARC_START + ARC_SWEEP)}" stroke="#f3ecdd" stroke-width="7" fill="none" stroke-dasharray="0 9999"/>`;
+    s += `<path data-q="tachFill" d="${arcPath(cx, cy, r, ARC_START, ARC_START + ARC_SWEEP)}" stroke="#ecebe6" stroke-width="7" fill="none" stroke-dasharray="0 9999"/>`;
     svg.innerHTML = s;
     this.q.tachFill = svg.querySelector('[data-q=tachFill]') as unknown as HTMLElement;
     this.tachLen = (this.q.tachFill as unknown as SVGPathElement).getTotalLength();
@@ -113,7 +113,7 @@ export class Hud {
     const f = Math.round(Math.min(1, s.rpm / this.tachMax) * 250);
     if (f !== w.tach) { w.tach = f; q.tachFill.setAttribute('stroke-dasharray', `${(f / 250 * this.tachLen).toFixed(1)} 9999`); }
     const red = s.rpm > this.redline;
-    if (red !== w.red) { w.red = red; q.tachFill.setAttribute('stroke', red ? '#f0392b' : '#f3ecdd'); }
+    if (red !== w.red) { w.red = red; q.tachFill.setAttribute('stroke', red ? '#ff2238' : '#ecebe6'); }
     const redl = s.rpm > this.redline * 0.97;
     if (redl !== w.redl) { w.redl = redl; q.tach.classList.toggle('redline', redl); }
     const g = s.gear === 0 ? 'N' : s.gear < 0 ? 'R' : String(s.gear);
@@ -130,8 +130,7 @@ export class Hud {
       el.classList.toggle('wait', cd === 'wait');
       if (cd === 'wait') { el.innerHTML = `<small>${t('Waiting for the other players…')}</small>`; el.classList.remove('go'); el.classList.add('on'); }
       else if (cd || w.cd) {
-        // the number with its kanji (三 二 一) in a red seal, then 発進 (hasshin: launch) over the word GO
-        el.innerHTML = cd ? `<span class="num">${cd}</span><i class="seal" aria-hidden="true">${['', '一', '二', '三'][+cd] ?? ''}</i>` : `<span class="kj" aria-hidden="true">発進</span><small>${t('GO!')}</small>`; el.classList.toggle('go', !cd);
+        el.textContent = cd || t('GO!'); el.classList.toggle('go', !cd);
         el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
         if (!cd) this.cdT = setTimeout(() => el.classList.remove('on'), 900);
       }
@@ -186,7 +185,7 @@ export class Hud {
     else {
       if (!w.rOn) { w.rOn = true; q.racebar.classList.add('on'); q.rboard.classList.add('on'); }
       const pos = rc.pos + '/' + rc.n;
-      if (pos !== w.rPos) { w.rPos = pos; q.rpos.innerHTML = `<b>${rc.pos}</b><i class="kanji">位</i>/${rc.n}`; q.rpos.classList.toggle('p1', rc.pos === 1); }
+      if (pos !== w.rPos) { w.rPos = pos; q.rpos.innerHTML = `<b>${rc.pos}</b>/${rc.n}`; q.rpos.classList.toggle('p1', rc.pos === 1); }
       const lap = rc.kind === 'race' ? t('LAP') + ' ' + rc.lap + '/' + rc.laps : t('DRIFT BATTLE');
       if (lap !== w.rLap) { w.rLap = lap; q.rlap.textContent = lap; }
       const cs = Math.ceil(rc.clock);
@@ -261,10 +260,10 @@ export class TouchControls {
         <svg viewBox="0 0 200 200"><defs><radialGradient id="wg" cx=".5" cy=".5" r=".5"><stop offset=".72" stop-color="rgba(8,9,11,0)"/><stop offset=".73" stop-color="rgba(8,9,11,.5)"/></radialGradient></defs>
           <circle cx="100" cy="100" r="92" fill="rgba(8,9,11,.35)" stroke="rgba(236,234,228,.55)" stroke-width="12"/>
           <circle cx="100" cy="100" r="92" fill="none" stroke="rgba(236,234,228,.9)" stroke-width="2"/>
-          <rect x="94" y="4" width="12" height="16" fill="#f0392b"/>
+          <rect x="94" y="4" width="12" height="16" fill="#ff2238"/>
           <path d="M14 104 L76 112 L86 140 L114 140 L124 112 L186 104" fill="none" stroke="rgba(236,234,228,.75)" stroke-width="12" stroke-linejoin="round"/>
           <circle cx="100" cy="112" r="20" fill="rgba(8,9,11,.7)" stroke="rgba(236,234,228,.75)" stroke-width="3"/>
-          <text x="100" y="117" fill="#f3ecdd" font-size="13" font-family="Yuji Boku, serif" text-anchor="middle" font-weight="700">風</text>
+          <text x="100" y="117" fill="#ecebe6" font-size="13" font-family="KAZE JP, sans-serif" text-anchor="middle" font-weight="700">風</text>
         </svg>
       </div>
       <div class="ctl steer-btns" data-c="steerBtns">

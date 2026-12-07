@@ -1,5 +1,5 @@
 // App controller: boot, screen flow, main loop.
-// Reggae One (display, with a Japanese hand), M PLUS 1p (small text, figures), Yuji Boku (brush kanji):
+// Barlow Condensed (words, titles), JetBrains Mono (labels, figures), M PLUS 1p (the few kanji/kana):
 // Latin incl. Turkish + the kana and kanji the UI shows, bundled by tools/make-fonts.py
 import './ui/fonts/fonts.css';
 import './ui/styles.css';
@@ -147,7 +147,7 @@ const TIPS = [
   'The ghost is your best run on this course - switch it off on the course screen',
 ];
 let tipNo = Math.floor(Math.random() * TIPS.length);
-/** the course's name in brush kanji and a driving tip while it loads (it used to be the bare logo) */
+/** the course's name (its kanji small above it) and a driving tip while it loads (it used to be the bare logo) */
 function showLoadCard(mapId: string) {
   const m = MAPS.find((x) => x.id === mapId);
   let card = boot.querySelector('.loadcard') as HTMLElement | null;

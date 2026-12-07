@@ -30,6 +30,6 @@ describe('bundled fonts', () => {
     const files = [...css.matchAll(/url\(['"]?\.\/([^'")]+)['"]?\)/g)].map((m) => m[1]);
     expect(files.length).toBeGreaterThanOrEqual(6);
     for (const f of files) expect(existsSync(join(ROOT, 'src', 'ui', 'fonts', f)), f).toBe(true);
-    for (const fam of ['Reggae One', 'M PLUS 1p', 'Yuji Boku']) expect(css).toContain(fam);
+    for (const fam of ['Barlow Condensed', 'JetBrains Mono', 'KAZE JP']) expect(css).toContain(fam);
   });
 });
