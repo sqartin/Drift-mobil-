@@ -16,7 +16,6 @@ MUSIC_FROM = 18 * BAR                    # bar 18: the break before the second d
 PLAN = json.load(open(sys.argv[2])) if len(sys.argv) > 2 else [
     ['touge', 2, 'hook', 'drift'],
     ['touge', 1, 'cap-touge', 'drift2'],
-    ['close', 1, 'cap-cine', 'drift'],
     ['night', 1, 'cap-night', 'start'],
     ['rally', 1, 'cap-rally', 40],
     ['race', 1, 'cap-race', 'start'],
