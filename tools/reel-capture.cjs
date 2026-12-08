@@ -38,7 +38,7 @@ const fs = require('fs');
     await p.evaluate(() => window.__app.menus.clearToasts());
   }
   if (!shot.ui) await p.addStyleTag({ content: `body *:not(canvas){visibility:hidden!important} canvas{visibility:visible!important} canvas.minimap,#hud canvas{visibility:hidden!important}` });
-  else await p.addStyleTag({ content: shot.uiCss || '' });
+  else if (shot.uiCss) await p.addStyleTag({ content: shot.uiCss });
   await p.evaluate((s) => {
     window.__virt();
     if (s.menu) return;

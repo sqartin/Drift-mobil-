@@ -35,7 +35,7 @@ const T = {
   .hook h1 span{display:block}
   .hook h1 span:last-child{border-bottom:14px solid #ff2238;width:max-content;padding-bottom:14px}
   .hook p{margin:36px 0 0;font:400 40px/1.2 M;color:#ecebe6;opacity:.9;text-shadow:0 2px 16px rgba(0,0,0,.8)}
-  .cap{position:absolute;left:80px;bottom:330px;display:flex;flex-direction:column;align-items:flex-start;gap:18px}
+  .cap{position:absolute;left:80px;top:290px;display:flex;flex-direction:column;align-items:flex-start;gap:18px}
   .cap b{display:block;font:italic 800 104px/0.95 B;text-shadow:0 4px 30px rgba(0,0,0,.6);max-width:920px}
   .cap i{display:block;width:150px;height:12px;background:#ff2238}
   .end{position:absolute;inset:0;background:#08090b;display:flex;flex-direction:column;justify-content:center;padding:0 90px}
@@ -60,7 +60,7 @@ const T = {
     console.log(name);
   };
   await render('hook', `<div class="shade" style="background:linear-gradient(180deg,rgba(8,9,11,.75) 0%,rgba(8,9,11,0) 45%)"></div><div class="hook"><h1><span>${t.hook[0]}</span><span>${t.hook[1]}</span></h1><p>${t.hookSub}</p></div>`);
-  for (const [k, v] of Object.entries(t.caps)) await render('cap-' + k, `<div class="shade" style="background:linear-gradient(0deg,rgba(8,9,11,.7) 0%,rgba(8,9,11,0) 38%)"></div><div class="cap"><i></i><b>${v}</b></div>`);
+  for (const [k, v] of Object.entries(t.caps)) await render('cap-' + k, `<div class="shade" style="background:linear-gradient(180deg,rgba(8,9,11,.6) 0%,rgba(8,9,11,0) 34%)"></div><div class="cap"><i></i><b>${v}</b></div>`);
   await render('logo', `<div class="logo"><img src="file://${icon}">KAZE</div>`);
   await render('end', `<div class="end"><img src="file://${icon}"><div class="wm">KAZE</div><div class="dr">DRIFT</div><h2>${t.end[0]}<br>${t.end[1]}</h2><div class="btn"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M5 3.2v17.6c0 .8.9 1.3 1.6.9l14.8-8.8c.7-.4.7-1.4 0-1.8L6.6 2.3C5.9 1.9 5 2.4 5 3.2z"/></svg>${t.btn}</div><p>${t.endSub}</p></div>`);
   fs.unlinkSync(path.resolve(out, '_card.html'));
