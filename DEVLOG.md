@@ -1011,3 +1011,11 @@ APK (AD_ID permission, app id in the manifest) but was not run on a phone here.
   minSdkVersion 23 -> 24 (Android 6.0 phones can no longer install the game; WebGL 2 and the game's load need
   newer phones anyway). Checked in both APKs and both AABs: minSdkVersion 24, targetSdk 36.
 - versionCode 44 (`1.40`, real ads) and 43 (`1.40-test`, test ads). 120 tests pass.
+
+## v1.41 — package name com.rapstargaming.kazedrift
+- The app in Play Console was created as `com.rapstargaming.kazedrift`: `applicationId` (android/app/build.gradle),
+  Capacitor `appId`, `package_name` / `custom_url_scheme` changed. The Java package / namespace stays
+  `com.kazedrift.game` (internal, Play does not see it). Website: the Play link and the privacy page follow.
+- Checked in both APKs and AABs: package com.rapstargaming.kazedrift, minSdk 24, the right AdMob ids.
+  versionCode 46 (`1.41`) / 45 (`1.41-test`). 120 tests pass.
+- A side-loaded copy of an earlier version is a different app now (old package): it stays next to the new one.

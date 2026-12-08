@@ -8,10 +8,10 @@ ve AdMob'da sen yapacaksın.
 
 | Dosya | Ne için |
 |---|---|
-| `KAZE-Drift-v1.40-play.aab` | **Gerçek reklamlı, yayına çıkacak paket** (sürüm kodu 44). Yükleme anahtarıyla imzalı. |
-| `KAZE-Drift-v1.40-test-ads-play.aab` | **Test reklamlı paket** (sürüm kodu 43): sadece Google'ın "Test Ad" reklamları, tıklamak serbest. Dahili/kapalı test için. |
-| `KAZE-Drift-v1.40-test-ads.apk` | Test reklamlı, telefona elle kurmak için. Play'e **yüklenmez**. |
-| `KAZE-Drift-v1.40.apk` | Gerçek reklamlı, telefona elle kurmak için. Play'e **yüklenmez**. |
+| `KAZE-Drift-v1.41-play.aab` | **Gerçek reklamlı, yayına çıkacak paket** (sürüm kodu 46). Yükleme anahtarıyla imzalı. |
+| `KAZE-Drift-v1.41-test-ads-play.aab` | **Test reklamlı paket** (sürüm kodu 45): sadece Google'ın "Test Ad" reklamları, tıklamak serbest. Dahili/kapalı test için. |
+| `KAZE-Drift-v1.41-test-ads.apk` | Test reklamlı, telefona elle kurmak için. Play'e **yüklenmez**. |
+| `KAZE-Drift-v1.41.apk` | Gerçek reklamlı, telefona elle kurmak için. Play'e **yüklenmez**. |
 | `app-ads.txt` | AdMob için web sitene konacak dosya (yayıncı kimliğini yazınca). |
 | `kaze-upload.jks` + `UPLOAD-KEY.txt` | **Yükleme anahtarı ve şifresi.** Güvenli bir yerde sakla (bulut + yedek). Her güncellemede bu anahtar gerekir. |
 | `play-listing/` | Mağaza sayfası: tanıtım görseli 1024x500, 5 ekran görüntüsü 1920x1080. |
@@ -28,15 +28,15 @@ Uygulama simgesi (512x512): `public/icons/icon-512.png`.
 
 ## 2. Uygulamayı oluştur
 - Uygulama adı: **KAZE Drift** · Varsayılan dil: Türkçe · Uygulama/Oyun: **Oyun** · Ücretsiz.
-- Paket adı (AAB'nin içinde): **`com.kazedrift.game`**. İlk yüklemeden sonra **değişmez**.
+- Paket adı (AAB'nin içinde): **`com.rapstargaming.kazedrift`** (Java kodunun iç adı `com.kazedrift.game` olarak kaldı, Play'i etkilemez). İlk yüklemeden sonra **değişmez**.
 - **Play Uygulama İmzalama**'yı kabul et (varsayılan). Google uygulamayı kendi anahtarıyla imzalar; bizim
   anahtarımız sadece *yükleme anahtarı*. Kaybolursa Play Console'dan sıfırlatılabilir (birkaç gün sürer).
 - Yükleme anahtarının parmak izi (Play Console > Uygulama bütünlüğü'nde görünür):
   `SHA-256 0D:8E:4C:25:F6:A3:F5:5A:33:A8:EA:E7:A3:5A:B0:31:29:11:23:D4:0B:99:C5:A1:0A:A1:98:BC:E7:6C:5B:56`
 
 ## 3. İlk paketi yükle (dahili test)
-1. Test ve yayınlama > **Dahili test** > Yeni sürüm > `KAZE-Drift-v1.40-test-ads-play.aab` (test reklamlı) yükle.
-   Herkese açmadan önce aynı yere `KAZE-Drift-v1.40-play.aab` (gerçek reklamlı) yüklenir: sürüm kodu daha büyük
+1. Test ve yayınlama > **Dahili test** > Yeni sürüm > `KAZE-Drift-v1.41-test-ads-play.aab` (test reklamlı) yükle.
+   Herkese açmadan önce aynı yere `KAZE-Drift-v1.41-play.aab` (gerçek reklamlı) yüklenir: sürüm kodu daha büyük
    olduğu için test sürümünün üstüne güncelleme olarak gelir. Tersi olmaz (küçük sürüm kodu kabul edilmez).
 2. Test kullanıcılarına kendi Gmail adresini ekle, sürümü yayınla, katılım linkini telefonda aç ve oyunu
    **Play Store'dan** kur. Elle kurulan APK varsa önce onu kaldır: imzalar farklı olduğu için üstüne kurulmaz.
@@ -129,7 +129,7 @@ Reklamlar: mağazada "Ücretsiz ¥ 5.000 > İzle" bir test reklamı açmalı, ka
 sonuç ekranından çıkarken geçiş reklamı çıkmalı; "Reklamları kaldır" alındıktan sonra çıkmamalı.
 
 ## 7. Sonraki güncellemeler
-- Her sürümde `android/app/build.gradle` içindeki `versionCode` bir artar (`appVersionCode`, şu an 44; test paketi 43).
+- Her sürümde `android/app/build.gradle` içindeki `versionCode` bir artar (`appVersionCode`, şu an 46; test paketi 45).
 - AAB yeniden derlemek için `android/kaze-upload.jks` dosyası ve `android/keystore.properties` gerekir:
   ```
   storeFile=kaze-upload.jks
