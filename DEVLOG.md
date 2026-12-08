@@ -991,3 +991,5 @@ APK (AD_ID permission, app id in the manifest) but was not run on a phone here.
   Pages user site https://sqartin.github.io, whose root is where AdMob looks for app-ads.txt.
 - Hero picture from the game without the HUD (`tools/site-hero.cjs`), screenshots from the store listing as WebP.
   Checked at 1440 px and on a 390 px phone: no sideways scroll, no console errors, no failed requests.
+- Published to the `sqartin/sqartin.github.io` repository (main): GitHub Pages deployment succeeded,
+  https://sqartin.github.io/ (privacy.html, app-ads.txt). Contact: rapstargamings@gmail.com.
