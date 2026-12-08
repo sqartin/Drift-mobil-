@@ -33,6 +33,9 @@ const fs = require('fs');
   if (shot.menu) {
     // a menu screen (the garage studio): the virtual clock turns the car
     await p.evaluate((m) => window.__app.menus.show(m), shot.menu); await p.waitForTimeout(3000);
+    // the start-up flow can put the main menu back on a slow machine: make sure the screen asked for is up
+    if (await p.evaluate((m) => window.__app.menus.current !== m, shot.menu)) { await p.evaluate((m) => window.__app.menus.show(m), shot.menu); await p.waitForTimeout(2500); }
+    console.log('screen', await p.evaluate(() => window.__app.menus.current));
   } else {
     await p.evaluate(([m, c]) => window.__app.startGame(m, c), [shot.map, shot.car]);
     await p.waitForFunction(() => window.__app.mode === 'game' && window.__app.game && window.__app.game.countdown <= 0, null, { timeout: 300000, polling: 500 });
