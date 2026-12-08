@@ -21,7 +21,7 @@ const { chromium } = require('playwright');
     return p;
   };
   const shot = async (p, n) => { await p.evaluate(() => window.__app.menus.clearToasts()); await p.waitForTimeout(300); await p.screenshot({ path: `${out}/${n}.png` }); console.log(lang, n); };
-  const drive = async (p, map, { auto = true, slide = true, wait = 4500 } = {}) => {
+  const drive = async (p, map, { auto = true, slide = true, kmh = 60 } = {}) => {
     await p.evaluate((m) => window.__app.startGame(m, 's15'), map);
     await p.waitForFunction(() => window.__app.mode === 'game' && window.__app.game && window.__app.game.countdown <= 0, null, { timeout: 240000 });
     await p.evaluate(() => window.__app.menus.clearToasts());
@@ -37,11 +37,15 @@ const { chromium } = require('playwright');
         inp.touch.steer = Math.max(-1, Math.min(1, d * 2.2)); inp.touch.throttle = 1;
       }, 16);
     });
-    await p.waitForTimeout(wait);
+    await p.keyboard.down('w');
+    // the headless browser runs slower than real time: wait for a speed, not a time
+    await p.waitForFunction((k) => Math.abs(window.__app.game.vehicle.speed) * 3.6 > k, kmh, { timeout: 120000 }).catch(() => {});
     if (slide) { await p.keyboard.down('Space'); await p.waitForTimeout(300); await p.keyboard.up('Space'); await p.waitForTimeout(600); }
   };
 
-  let p = await open();
+  let p;
+  if (!process.env.ONLY) {
+  p = await open();
   await shot(p, '1-menu');
   await p.tap('#menu nav button.primary'); await p.waitForTimeout(800); await shot(p, '2-modes');
   await p.tap('#modes [data-m=next]'); await p.waitForTimeout(900); await shot(p, '3-roads');
@@ -55,9 +59,11 @@ const { chromium } = require('playwright');
   await shot(p, '5-drift');
   await p.keyboard.up('d'); await p.keyboard.up('w');
   await p.close();
+  }
 
-  p = await open({ playMode: 'race' }); await drive(p, 'usui', { slide: false, wait: 2600 }); await shot(p, '6-race'); await p.close();
-  p = await open(); await drive(p, 'night', { wait: 5000 }); await shot(p, '7-night'); await p.close();
-  p = await open(); await drive(p, 'akagi', { wait: 5000 }); await shot(p, '8-rally'); await p.close();
+  const only = process.env.ONLY ? process.env.ONLY.split(',') : null, want = (n) => !only || only.includes(n);
+  if (want('race')) { p = await open({ playMode: 'race' }); await drive(p, 'usui', { slide: false, kmh: 45 }); await shot(p, '6-race'); await p.close(); }
+  if (want('night')) { p = await open(); await drive(p, 'night', { kmh: 65 }); await shot(p, '7-night'); await p.close(); }
+  if (want('rally')) { p = await open(); await drive(p, 'akagi', { kmh: 65 }); await shot(p, '8-rally'); await p.close(); }
   await b.close();
 })();
