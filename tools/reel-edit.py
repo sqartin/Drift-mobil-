@@ -16,9 +16,9 @@ MUSIC_FROM = 18 * BAR                    # bar 18: the break before the second d
 PLAN = json.load(open(sys.argv[2])) if len(sys.argv) > 2 else [
     ['touge', 2, 'hook', 'drift'],
     ['touge', 1, 'cap-touge', 'drift2'],
-    ['cine', 1, 'cap-cine', 'drift'],
-    ['night', 1, 'cap-night', 'drift'],
-    ['rally', 1, 'cap-rally', 'drift'],
+    ['close', 1, 'cap-cine', 'drift'],
+    ['night', 1, 'cap-night', 'start'],
+    ['rally', 1, 'cap-rally', 40],
     ['race', 1, 'cap-race', 'start'],
     ['tandem', 1, 'cap-tandem', 'drift'],
     ['garage', 1, 'cap-garage', 'start'],
@@ -33,6 +33,8 @@ def pick(clip, n, how, used):
     """first frame of the n-frame window: the start, or where the car is most sideways (avoiding the
     window already used from the same clip)"""
     total = len(frames(clip))
+    if isinstance(how, int):
+        return how
     if how == 'start' or not os.path.exists(f'{RAW}/{clip}/log.json'):
         return 0
     log = json.load(open(f'{RAW}/{clip}/log.json'))
