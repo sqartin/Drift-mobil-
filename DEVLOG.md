@@ -1005,3 +1005,9 @@ APK (AD_ID permission, app id in the manifest) but was not run on a phone here.
 - New `src/ads/ads-native.test.ts` (the Android path with a mocked AdMob): a consent error still loads both ads; an
   EEA player without consent gets none requested. 120 tests pass.
 - versionCode 42 (`1.39`, real ads) and 41 (`1.39-test`, test ads), built with tools/release.sh.
+
+## v1.40 — minimum Android 7.0 (API 24)
+- Google Play refused the bundle: its automatic protection needs minSdkVersion 24 or higher. `android/variables.gradle`
+  minSdkVersion 23 -> 24 (Android 6.0 phones can no longer install the game; WebGL 2 and the game's load need
+  newer phones anyway). Checked in both APKs and both AABs: minSdkVersion 24, targetSdk 36.
+- versionCode 44 (`1.40`, real ads) and 43 (`1.40-test`, test ads). 120 tests pass.
