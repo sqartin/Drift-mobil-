@@ -88,7 +88,7 @@ with open(f'{ROOT}/seg/{REEL}-{LANG}.txt', 'w') as f:
 final = f'{ROOT}/KAZE-Drift-reel-{REEL}-{LANG}.mp4'
 run(['ffmpeg', '-y', '-f', 'concat', '-safe', '0', '-i', f'{ROOT}/seg/{REEL}-{LANG}.txt',
      '-ss', f'{MUSIC_FROM:.4f}', '-t', f'{total:.4f}', '-i', f"{ROOT}/{CFG['music']}.wav",
-     '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-crf', '18', '-preset', 'slow', '-profile:v', 'high',
+     '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-crf', '21', '-preset', 'slow', '-profile:v', 'high',
      '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
      '-af', f'aresample=48000,loudnorm=I=-14:TP=-1.5:LRA=9,afade=out:st={total - 1.6:.3f}:d=1.6',
      '-c:a', 'aac', '-b:a', '192k', '-shortest', final])

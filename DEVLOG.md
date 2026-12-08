@@ -5,7 +5,9 @@
 - `tools/reel-capture.cjs`: vertical 9:16 gameplay clips. The page's clock (performance.now + requestAnimationFrame) is taken over once the run starts, so every frame advances the game by exactly 1/30 s however slow the software renderer is: smooth footage from a headless browser. A small driver follows the road on full throttle and pulls the handbrake into tight corners. Menus can be filmed in landscape with their real UI.
 - `tools/reel-cards.cjs`: text cards in the game's look (hook, scene captions, logo, end card with a Play button), TR and EN.
 - `tools/reel-edit.py`: an 18.5 s cut on the game's own "Phonk Slide" track (130 BPM): two bars of the drift under the hook, the second drop on the cut, one bar per scene (Kuroyama drift, night run, gravel rally, race, tandem, garage), two bars of end card. Captions sit at the top, clear of the Reels UI.
-- Output (not in git): `release/reel/KAZE-Drift-reel-{tr,en}.mp4`, 1080x1920, H.264 + AAC, loudness -14 LUFS.
+- Four reels, each in TR and EN, described in `tools/reels.json` (music, start bar, scenes, in-points, text): `main`, `cockpit` (square cockpit/hood clips framed in the vertical video, so the A-pillar does not fill a narrow portrait view), `night` (Midnight Wangan) and `cars` (Touge Rush, the five cars). `tools/render-music.ts` renders the tracks to WAV.
+- The capture driver also handles open areas (car park, port yard): a straight run-up, a handbrake pull, then the slide is held in a wide circle; `probe` mode prints speed and angle at low quality to tune it in seconds.
+- Output (not in git): `release/reel/KAZE-Drift-reel-<reel>-{tr,en}.mp4`, 1080x1920, H.264 + AAC, loudness -14 LUFS.
 
 ## Phase 1 — Research & project inspection
 - Repository was empty (no engine, no assets). The container has no Unity/Godot editor or mobile SDKs, so

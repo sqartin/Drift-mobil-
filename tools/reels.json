@@ -150,7 +150,7 @@
           "Direksiyon",
           "senin elinde."
         ],
-        "hookSub": "Kokpit kamerası, gerçek eller.",
+        "hookSub": "İçeriden sür, kontra kır.",
         "caps": {
           "tandem": "Öndeki araba yapay zekâ",
           "hood": "Kaput kamerası",
@@ -168,7 +168,7 @@
           "Your hands",
           "on the wheel."
         ],
-        "hookSub": "Cockpit view, real hands.",
+        "hookSub": "Drive it from the cockpit.",
         "caps": {
           "tandem": "The car ahead is the AI",
           "hood": "Hood camera",
@@ -282,10 +282,10 @@
         "drift"
       ],
       [
-        "car-s13",
+        "rally",
         2,
         "cap-s13",
-        "drift"
+        35
       ],
       [
         "car-s15",
@@ -326,7 +326,7 @@
           ],
           "s13": [
             "S13",
-            "Kagami Canyon"
+            "Akagi Forest Stage"
           ],
           "s15": [
             "S15",
@@ -359,7 +359,7 @@
           ],
           "s13": [
             "S13",
-            "Kagami Canyon"
+            "Akagi Forest Stage"
           ],
           "s15": [
             "S15",
