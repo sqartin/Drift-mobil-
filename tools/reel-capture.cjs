@@ -1,6 +1,7 @@
 // Vertical (9:16) gameplay clips for social video, frame by frame on a virtual clock (dev server on :5173):
 //   node tools/reel-capture.cjs '<json shot>' [outdir]
-// shot: { map, car, playMode, camera, warm (s before recording), secs, fps, drift (auto handbrake entries), w, h, ui }
+// shot: { map, car, playMode, camera, warm (s before recording), secs, fps, drift (auto handbrake entries), w, h, ui,
+//         slow (slow motion factor), actions ([[frame, js], ...] on a menu), probe (print speed/angle while warming) }
 // The page's clock (performance.now + requestAnimationFrame) is taken over once the run has started, so every
 // frame advances the game by exactly 1/fps whatever the (slow, software) renderer manages: smooth footage.
 const { chromium } = require('playwright');
@@ -74,7 +75,8 @@ const fs = require('fs');
       inp.touch.steer = Math.max(-1, Math.min(1, st));
     };
   }, shot);
-  const dtMs = 1000 / shot.fps;
+  // slow: the game runs `slow` times slower than the video (smooth slow motion: the clock is ours)
+  const dtMs = 1000 / shot.fps / (shot.slow || 1);
   const t0 = Date.now();
   // getting there: bigger steps (the physics sub-steps them), every one still drawn
   for (let f = 0; f < shot.warm * 20; f++) {
@@ -84,7 +86,10 @@ const fs = require('fs');
   console.log('warm', ((Date.now() - t0) / 1000).toFixed(1) + 's');
   const N = Math.round(shot.secs * shot.fps), t1 = Date.now();
   const log = [];
+  const actions = shot.actions || [];
   for (let f = 0; f < N; f++) {
+    // scripted taps on a menu: [frame, js]
+    for (const [at, js] of actions) if (at === f) await p.evaluate(js).catch((e) => console.log('action', at, e.message));
     const info = await p.evaluate((ms) => { window.__step(ms); const g = window.__app.game; return g ? { kmh: Math.round(Math.abs(g.vehicle.speed) * 3.6), slip: +(g.vehicle.slipAngle * 57.3).toFixed(0), score: g.scorer?.total ?? 0 } : {}; }, dtMs);
     await p.screenshot({ path: `${out}/f${String(f).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 92 });
     log.push(info);

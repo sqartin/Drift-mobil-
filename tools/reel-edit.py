@@ -14,7 +14,7 @@ RAW, CARDS = f'{ROOT}/raw', f'{ROOT}/cards-{REEL}-{LANG}'
 FPS, BPM = 30, CFG['bpm']
 BAR = 4 * 60 / BPM
 MUSIC_FROM = CFG['fromBar'] * BAR        # a bar or two before a drop: the drop lands on the first cut
-# (clip, bars, caption card or None, in-point: 'start' | 'drift' (most sideways window) | frame number)
+# (clip, bars, caption card or None, in-point: 'start' | 'drift' (most sideways window) | 'cont' | frame number)
 PLAN = CFG['segments']
 
 def frames(clip):
@@ -27,6 +27,8 @@ def pick(clip, n, how, used):
     total = len(frames(clip))
     if isinstance(how, int):
         return how
+    if how == 'cont':  # carry on where the last segment of this clip stopped (one take under several captions)
+        return ends.get(clip, 0)
     if how == 'start' or not os.path.exists(f'{RAW}/{clip}/log.json'):
         return 0
     log = json.load(open(f'{RAW}/{clip}/log.json'))
@@ -44,7 +46,7 @@ def run(cmd):
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
 os.makedirs(f'{ROOT}/seg', exist_ok=True)
-segs, t, used = [], 0.0, {}
+segs, t, used, ends = [], 0.0, {}, {}
 for k, (clip, bars, card, how) in enumerate(PLAN):
     a, b = round(t * FPS), round((t + bars * BAR) * FPS)
     n = b - a
@@ -57,6 +59,7 @@ for k, (clip, bars, card, how) in enumerate(PLAN):
     else:
         s = pick(clip, n, how, used)
         used.setdefault(clip, []).append(s)
+        ends[clip] = s + n
         inputs = ['-framerate', str(FPS), '-start_number', str(s), '-i', f'{RAW}/{clip}/f%04d.jpg']
         w, h = map(int, subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', f'{RAW}/{clip}/f0000.jpg'], capture_output=True, text=True).stdout.strip().split(','))
         if abs(w / h - 9 / 16) > 0.02:  # landscape menus, square cockpit: framed in the middle, a blurred copy behind

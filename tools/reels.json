@@ -380,5 +380,606 @@
         ]
       }
     }
+  },
+  "yollar": {
+    "music": "rush",
+    "bpm": 156,
+    "fromBar": 2,
+    "flash": 1,
+    "segments": [
+      [
+        "onetake",
+        2,
+        "hook",
+        270
+      ],
+      [
+        "car-r34",
+        1,
+        "cap-touge",
+        "drift"
+      ],
+      [
+        "night",
+        1,
+        "cap-night",
+        30
+      ],
+      [
+        "close",
+        1,
+        "cap-usui",
+        100
+      ],
+      [
+        "rally",
+        1,
+        "cap-akagi",
+        40
+      ],
+      [
+        "rl-canyon",
+        1,
+        "cap-canyon",
+        "drift"
+      ],
+      [
+        "car-fd",
+        1,
+        "cap-circuit",
+        "drift"
+      ],
+      [
+        "nt-industrial",
+        1,
+        "cap-industrial",
+        "drift"
+      ],
+      [
+        "nt-parking",
+        1,
+        "cap-parking",
+        "drift"
+      ],
+      [
+        "end",
+        2,
+        "end",
+        null
+      ]
+    ],
+    "text": {
+      "tr": {
+        "hook": [
+          "Sekiz yol.",
+          "Hangisi senin?"
+        ],
+        "hookSub": "Dağ, ralli, pist, otopark.",
+        "caps": {
+          "touge": [
+            "Kuroyama Pass",
+            "Dağ yolu · firketeler"
+          ],
+          "night": [
+            "Hakuro",
+            "Gece yolu"
+          ],
+          "usui": [
+            "Usui",
+            "Sisli sabah inişi"
+          ],
+          "akagi": [
+            "Akagi",
+            "Orman ralisi · çakıl"
+          ],
+          "canyon": [
+            "Kagami Canyon",
+            "Kanyon ralisi · gün batımı"
+          ],
+          "circuit": [
+            "Minami",
+            "Drift pisti"
+          ],
+          "industrial": [
+            "Wangan",
+            "Liman sahası"
+          ],
+          "parking": [
+            "Daikoku",
+            "Gece otoparkı"
+          ]
+        },
+        "end": [
+          "Sekiz yol,",
+          "tek oyun."
+        ]
+      }
+    }
+  },
+  "kameralar": {
+    "music": "phonk",
+    "bpm": 130,
+    "fromBar": 18,
+    "flash": 1,
+    "segments": [
+      [
+        "touge",
+        2,
+        "hook",
+        100
+      ],
+      [
+        "touge",
+        1,
+        "cap-chase",
+        56
+      ],
+      [
+        "cam-close",
+        1,
+        "cap-close",
+        56
+      ],
+      [
+        "cam-far",
+        1,
+        "cap-far",
+        56
+      ],
+      [
+        "cam-hood",
+        1,
+        "cap-hood",
+        56
+      ],
+      [
+        "ck-touge",
+        1,
+        "cap-cockpit",
+        56
+      ],
+      [
+        "end",
+        2,
+        "end",
+        null
+      ]
+    ],
+    "text": {
+      "tr": {
+        "hook": [
+          "Aynı viraj,",
+          "beş kamera."
+        ],
+        "hookSub": "Sen hangisiyle sürersin?",
+        "caps": {
+          "chase": [
+            "1 · Takip",
+            "Standart kamera"
+          ],
+          "close": [
+            "2 · Yakın takip",
+            "Arabanın hemen arkası"
+          ],
+          "far": [
+            "3 · Uzak takip",
+            "Yolun tamamı"
+          ],
+          "hood": [
+            "4 · Kaput",
+            "Asfalta en yakın"
+          ],
+          "cockpit": [
+            "5 · Kokpit",
+            "Direksiyon, eller, gösterge"
+          ]
+        },
+        "end": [
+          "Kameranı seç,",
+          "viraja gir."
+        ]
+      }
+    }
+  },
+  "agir-cekim": {
+    "music": "kaze",
+    "bpm": 66,
+    "fromBar": 0,
+    "flash": -1,
+    "segments": [
+      [
+        "slow-touge",
+        1,
+        "hook",
+        0
+      ],
+      [
+        "slow-touge",
+        1,
+        "cap-entry",
+        "cont"
+      ],
+      [
+        "slow-parking",
+        1,
+        "cap-parking",
+        10
+      ],
+      [
+        "slow-tandem",
+        1,
+        "cap-tandem",
+        10
+      ],
+      [
+        "slow-rally",
+        1,
+        "cap-rally",
+        10
+      ],
+      [
+        "end",
+        1,
+        "end",
+        null
+      ]
+    ],
+    "text": {
+      "tr": {
+        "hook": [
+          "Ağır çekim.",
+          "Dört kat yavaş."
+        ],
+        "hookSub": "Lastik, duman, açı.",
+        "caps": {
+          "entry": [
+            "El freni girişi",
+            "Kuroyama Pass"
+          ],
+          "parking": [
+            "Otoparkta çember",
+            "Daikoku"
+          ],
+          "tandem": [
+            "Tandem",
+            "İki araba, tek viraj"
+          ],
+          "rally": [
+            "Çakılda savrulma",
+            "Akagi"
+          ]
+        },
+        "end": [
+          "Saniyede 240",
+          "fizik adımı."
+        ]
+      }
+    }
+  },
+  "ralli": {
+    "music": "rush",
+    "bpm": 156,
+    "fromBar": 14,
+    "flash": 1,
+    "segments": [
+      [
+        "rally",
+        2,
+        "hook",
+        3
+      ],
+      [
+        "ck-rally",
+        1,
+        "cap-cockpit",
+        45
+      ],
+      [
+        "rl-canyon",
+        1,
+        "cap-canyon",
+        "drift"
+      ],
+      [
+        "ck-hood",
+        1,
+        "cap-hood",
+        100
+      ],
+      [
+        "car-s13",
+        1,
+        "cap-fast",
+        120
+      ],
+      [
+        "rl-canyon",
+        1,
+        "cap-canyon2",
+        "drift2"
+      ],
+      [
+        "slow-rally",
+        1,
+        "cap-slow",
+        30
+      ],
+      [
+        "end",
+        2,
+        "end",
+        null
+      ]
+    ],
+    "text": {
+      "tr": {
+        "hook": [
+          "Asfalt bitti.",
+          "Çakıl başladı."
+        ],
+        "hookSub": "İki ralli etabı.",
+        "caps": {
+          "cockpit": [
+            "Kokpitten çakıl",
+            "Akagi orman etabı"
+          ],
+          "canyon": [
+            "Kagami kanyonu",
+            "Gün batımında etap"
+          ],
+          "hood": [
+            "Kaput kamerası",
+            "100 km/s üstü"
+          ],
+          "fast": [
+            "Hızlı kanyon",
+            "S13"
+          ],
+          "canyon2": [
+            "AE86",
+            "Çakılda yan"
+          ],
+          "slow": [
+            "Ağır çekim",
+            "Akagi"
+          ]
+        },
+        "end": [
+          "Tozu dumana",
+          "kat."
+        ]
+      }
+    }
+  },
+  "yaris": {
+    "music": "phonk",
+    "bpm": 130,
+    "fromBar": 2,
+    "flash": 1,
+    "segments": [
+      [
+        "race",
+        2,
+        "hook",
+        0
+      ],
+      [
+        "rc-cockpit",
+        1,
+        "cap-cockpit",
+        30
+      ],
+      [
+        "rc-battle",
+        1,
+        "cap-battle",
+        "drift"
+      ],
+      [
+        "rc-circuit",
+        1,
+        "cap-circuit",
+        "drift"
+      ],
+      [
+        "race",
+        1,
+        "cap-chase",
+        95
+      ],
+      [
+        "rc-battle",
+        1,
+        "cap-battle2",
+        "drift2"
+      ],
+      [
+        "end",
+        2,
+        "end",
+        null
+      ]
+    ],
+    "text": {
+      "tr": {
+        "hook": [
+          "Dört araba.",
+          "Tek viraj."
+        ],
+        "hookSub": "Yapay zekâya karşı yarış.",
+        "caps": {
+          "cockpit": [
+            "Start",
+            "Kokpitten"
+          ],
+          "battle": [
+            "Drift düellosu",
+            "Puanı açı ve hız verir"
+          ],
+          "circuit": [
+            "Pist yarışı",
+            "Minami"
+          ],
+          "chase": [
+            "Öndekini yakala",
+            "Kuroyama Pass"
+          ],
+          "battle2": [
+            "Yan yana",
+            "Rakip de drift atıyor"
+          ]
+        },
+        "end": [
+          "Birinci ol,",
+          "yan giderek."
+        ]
+      }
+    }
+  },
+  "garaj": {
+    "music": "garage",
+    "bpm": 80,
+    "fromBar": 4,
+    "flash": -1,
+    "segments": [
+      [
+        "gr-paint",
+        1,
+        "hook",
+        0
+      ],
+      [
+        "gr-paint",
+        1,
+        "cap-paint",
+        "cont"
+      ],
+      [
+        "gr-wheels",
+        1,
+        "cap-wheels",
+        0
+      ],
+      [
+        "gr-tune",
+        1,
+        "cap-tune",
+        0
+      ],
+      [
+        "gr-cars",
+        1,
+        "cap-cars",
+        0
+      ],
+      [
+        "end",
+        1,
+        "end",
+        null
+      ]
+    ],
+    "text": {
+      "tr": {
+        "hook": [
+          "Arabanı",
+          "kendin yap."
+        ],
+        "hookSub": "Renk, jant, parça.",
+        "caps": {
+          "paint": [
+            "Renk seç",
+            "Hazır renkler ya da kendi rengin"
+          ],
+          "wheels": [
+            "Jant kaplaması",
+            "Tek dokunuş"
+          ],
+          "tune": [
+            "Parça yükselt",
+            "Motor, turbo, lastik"
+          ],
+          "cars": [
+            "Beş araba",
+            "AE86, S13, S15, FD, R34"
+          ]
+        },
+        "end": [
+          "Garaj senin.",
+          "Yol da."
+        ]
+      }
+    }
+  },
+  "tek-cekim": {
+    "music": "wangan",
+    "bpm": 104,
+    "fromBar": 14,
+    "flash": -1,
+    "segments": [
+      [
+        "onetake",
+        2,
+        "hook",
+        0
+      ],
+      [
+        "onetake",
+        1,
+        "cap-1",
+        "cont"
+      ],
+      [
+        "onetake",
+        1,
+        "cap-2",
+        "cont"
+      ],
+      [
+        "onetake",
+        1,
+        null,
+        "cont"
+      ],
+      [
+        "onetake",
+        1,
+        "cap-3",
+        "cont"
+      ],
+      [
+        "end",
+        2,
+        "end",
+        null
+      ]
+    ],
+    "text": {
+      "tr": {
+        "hook": [
+          "Kesme yok.",
+          "Tek çekim."
+        ],
+        "hookSub": "Kuroyama Pass, 14 saniye.",
+        "caps": {
+          "1": [
+            "Düzlükte tam gaz",
+            "Sonraki viraja hazırlık"
+          ],
+          "2": [
+            "El freni",
+            "Viraja yan giriş"
+          ],
+          "3": [
+            "Hâlâ aynı sürüş",
+            "Kesme yok"
+          ]
+        },
+        "end": [
+          "Sıra sende.",
+          "Direksiyona geç."
+        ]
+      }
+    }
   }
 }
