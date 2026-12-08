@@ -65,7 +65,12 @@ for k, (clip, bars, card, how) in enumerate(PLAN):
         s = pick(clip, n, how, used)
         used.setdefault(clip, []).append(s)
         inputs = ['-framerate', str(FPS), '-start_number', str(s), '-i', f'{RAW}/{clip}/f%04d.jpg']
-        fc = f"[0]scale=1080:1920,setsar=1,trim=end_frame={n}[v];"
+        w, h = map(int, subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', f'{RAW}/{clip}/f0000.jpg'], capture_output=True, text=True).stdout.strip().split(','))
+        if w > h:  # a landscape screen (menus): the real screen in the middle, a blurred copy behind it
+            fc = (f"[0]trim=end_frame={n},split[a][b];[a]scale=-2:1920,crop=1080:1920,gblur=sigma=40,eq=brightness=-0.18[bg];"
+                  f"[b]scale=1020:-2,pad=iw+6:ih+6:3:3:color=0x3a3b3e[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2-60,setsar=1[v];")
+        else:
+            fc = f"[0]scale=1080:1920,setsar=1,trim=end_frame={n}[v];"
         if card:
             inputs += ['-loop', '1', '-framerate', str(FPS), '-i', f'{CARDS}/{card}.png']
             fc += vf_card + ';'
