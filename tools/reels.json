@@ -403,13 +403,13 @@
         "night",
         1,
         "cap-night",
-        30
+        "drift"
       ],
       [
         "close",
         1,
         "cap-usui",
-        100
+        "drift"
       ],
       [
         "rally",
@@ -613,13 +613,13 @@
       ],
       [
         "slow-rally",
-        1,
+        0.75,
         "cap-rally",
-        10
+        0
       ],
       [
         "end",
-        1,
+        1.25,
         "end",
         null
       ]
@@ -754,16 +754,16 @@
         0
       ],
       [
+        "rc-battle",
+        1,
+        "cap-battle",
+        0
+      ],
+      [
         "rc-cockpit",
         1,
         "cap-cockpit",
         30
-      ],
-      [
-        "rc-battle",
-        1,
-        "cap-battle",
-        "drift"
       ],
       [
         "rc-circuit",
@@ -781,7 +781,7 @@
         "rc-battle",
         1,
         "cap-battle2",
-        "drift2"
+        49
       ],
       [
         "end",
@@ -804,7 +804,7 @@
           ],
           "battle": [
             "Drift düellosu",
-            "Puanı açı ve hız verir"
+            "Rakip de drift atıyor"
           ],
           "circuit": [
             "Pist yarışı",
@@ -816,7 +816,7 @@
           ],
           "battle2": [
             "Yan yana",
-            "Rakip de drift atıyor"
+            "Puanı açı ve hız verir"
           ]
         },
         "end": [
@@ -831,6 +831,12 @@
     "bpm": 80,
     "fromBar": 4,
     "flash": -1,
+    "closeup": [
+      0,
+      400,
+      1080,
+      550
+    ],
     "segments": [
       [
         "gr-paint",
@@ -890,8 +896,8 @@
             "Motor, turbo, lastik"
           ],
           "cars": [
-            "Beş araba",
-            "AE86, S13, S15, FD, R34"
+            "Araba değiştir",
+            "Garajda beş araba"
           ]
         },
         "end": [

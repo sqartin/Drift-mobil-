@@ -65,8 +65,14 @@ for k, (clip, bars, card, how) in enumerate(PLAN):
         if abs(w / h - 9 / 16) > 0.02:  # landscape menus, square cockpit: framed in the middle, a blurred copy behind
             fw = 1080 if w <= h * 1.2 else 1020
             border = '' if fw == 1080 else ',pad=iw+6:ih+6:3:3:color=0x3a3b3e'
-            fc = (f"[0]trim=end_frame={n},split[a][b];[a]scale=-2:1920,crop=1080:1920,gblur=sigma=40,eq=brightness=-0.18[bg];"
-                  f"[b]scale={fw}:-2{border}[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2+60,setsar=1[v];")
+            cu = CFG.get('closeup') if fw == 1020 else None
+            if cu:  # a menu screen plus a close-up cut out of it (source pixels x, y, w, h) underneath: fills the frame
+                fc = (f"[0]trim=end_frame={n},split=3[a][b][c];[a]scale=-2:1920,crop=1080:1920,gblur=sigma=40,eq=brightness=-0.3[bg];"
+                      f"[b]scale={fw}:-2{border}[fg];[c]crop={cu[2]}:{cu[3]}:{cu[0]}:{cu[1]},scale={fw}:-2{border}[cu];"
+                      f"[bg][fg]overlay=(W-w)/2:700[m];[m][cu]overlay=(W-w)/2:1300,setsar=1[v];")
+            else:
+                fc = (f"[0]trim=end_frame={n},split[a][b];[a]scale=-2:1920,crop=1080:1920,gblur=sigma=40,eq=brightness=-0.18[bg];"
+                      f"[b]scale={fw}:-2{border}[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2+60,setsar=1[v];")
         else:
             fc = f"[0]scale=1080:1920,setsar=1,trim=end_frame={n}[v];"
         if card:
@@ -93,6 +99,6 @@ run(['ffmpeg', '-y', '-f', 'concat', '-safe', '0', '-i', f'{ROOT}/seg/{REEL}-{LA
      '-ss', f'{MUSIC_FROM:.4f}', '-t', f'{total:.4f}', '-i', f"{ROOT}/{CFG['music']}.wav",
      '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-crf', '21', '-preset', 'slow', '-profile:v', 'high',
      '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
-     '-af', f'aresample=48000,loudnorm=I=-14:TP=-1.5:LRA=9,afade=out:st={total - 1.6:.3f}:d=1.6',
+     '-af', f'aresample=48000,loudnorm=I=-14:TP=-1.5:LRA=9,alimiter=limit=0.84:level=false,afade=out:st={total - 1.6:.3f}:d=1.6',
      '-c:a', 'aac', '-b:a', '192k', '-shortest', final])
 print(final, f'{total:.2f}s')
