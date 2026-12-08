@@ -10,7 +10,7 @@ Real drifting on Japanese mountain roads. Race, battle and drift with friends.
 Throttle, handbrake, hairpin. KAZE Drift is a drift game built around how a real rear-wheel-drive car slides, made to be played on your phone.
 
 REAL CAR FEEL
-Every car is simulated 240 times a second: tyres that grip, slide and recover, a welded differential, turbo spool, a clutch you can kick and a handbrake that breaks the rear loose. Hold an angle, link the corners, feel the weight move.
+Every car is simulated 240 times a second: tyres that grip, slide and recover, a locking differential, turbo spool, a clutch you can kick and a handbrake that breaks the rear loose. Hold an angle, link the corners, feel the weight move.
 
 EIGHT ROADS
 • Kuroyama Pass and Usui Downhill: mountain touge with hairpin ladders and flowing esses
@@ -46,6 +46,6 @@ Engine sound synthesised in real time for each car, from the four-cylinder to th
 
 Your progress stays on your phone. No account needed.
 
-KAZE Drift is free to play. It contains ads between runs and optional in-app purchases: KAZE Premium (no ads, more money and XP), Remove ads, a starter pack and yen packs. Everything in the game can be earned by driving.
+KAZE Drift is free to play. It contains ads between runs and optional in-app purchases: KAZE Premium (no ads, more money and XP), Remove ads, a starter pack and yen packs. Every car and part can also be bought with the money you win by driving.
 
 Languages: English and Turkish.
