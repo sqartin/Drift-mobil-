@@ -44,18 +44,20 @@ const fs = require('fs');
     if (s.menu) return;
     // the driver: full gas along the road; tight corners get a handbrake entry and the drift is held on throttle
     const g = window.__app.game, inp = window.__app.input, P = g.track.path, n = P.length;
-    let hbT = -9;
+    let hbT = -9, tRun = 0, sliding = false;
     const ang = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
     const hd = (i, k) => { const a = P[(i + n) % n], c = P[(i + k + n) % n]; return Math.atan2(c.x - a.x, c.z - a.z); };
     window.__drive = (dt) => {
       if (!window.__app.game || window.__app.mode !== 'game') return;
       if (!n) {
-        // open area (car park, port yard): a held drift in circles, opened with a handbrake pull
-        const v = g.vehicle, kmh = Math.abs(v.speed) * 3.6;
-        hbT -= dt;
-        if (kmh > (s.minKmh ?? 38) && Math.abs(v.rearSlip) < 0.12 && hbT < -1.5) hbT = s.hb ?? 0.4;
+        // open area (car park, port yard): a straight run-up, a handbrake pull into the turn, then the slide is
+        // held in a wide circle on the throttle (re-entered whenever it grips up)
+        const v = g.vehicle, kmh = Math.abs(v.speed) * 3.6, dir = s.dir ?? 1;
+        hbT -= dt; tRun += dt;
+        if (!sliding && (kmh > (s.entry ?? 75) || tRun > (s.runUp ?? 5))) { sliding = true; hbT = s.hb ?? 0.45; }
+        if (sliding && kmh > 30 && Math.abs(v.slipAngle) < 0.12 && hbT < -1.0) hbT = 0.3;
         inp.touch.throttle = 1; inp.touch.handbrake = hbT > 0 ? 1 : 0;
-        inp.touch.steer = s.circle ?? 0.85;
+        inp.touch.steer = !sliding ? 0 : hbT > 0 ? dir : dir * (s.hold ?? 0);
         return;
       }
       g.distanceToRoad();
@@ -75,7 +77,10 @@ const fs = require('fs');
   const dtMs = 1000 / shot.fps;
   const t0 = Date.now();
   // getting there: bigger steps (the physics sub-steps them), every one still drawn
-  for (let f = 0; f < shot.warm * 20; f++) await p.evaluate((ms) => window.__step(ms), 50);
+  for (let f = 0; f < shot.warm * 20; f++) {
+    const i = await p.evaluate((ms) => { window.__step(ms); const g = window.__app.game; return g ? { t: +(g.sessionTime ?? 0).toFixed(1), kmh: Math.round(Math.abs(g.vehicle.speed) * 3.6), slip: +(g.vehicle.slipAngle * 57.3).toFixed(0) } : {}; }, 50);
+    if (shot.probe && f % 5 === 0) console.log('P', JSON.stringify(i));
+  }
   console.log('warm', ((Date.now() - t0) / 1000).toFixed(1) + 's');
   const N = Math.round(shot.secs * shot.fps), t1 = Date.now();
   const log = [];
