@@ -1,28 +1,21 @@
 #!/usr/bin/env python3
-"""Cuts the vertical promo video from the captured clips (tools/reel-capture.cjs), the text cards
-(tools/reel-cards.cjs) and the game's own 'Phonk Slide' track, every cut on the beat:
-    python3 tools/reel-edit.py <lang tr|en> [plan.json]
-Output: release/reel/KAZE-Drift-reel-<lang>.mp4 (1080x1920, 30 fps, H.264 + AAC)."""
+"""Cuts a vertical promo video from the captured clips (tools/reel-capture.cjs), the text cards
+(tools/reel-cards.cjs) and one of the game's own tracks, every cut on the beat; the reels (music, scenes,
+text) are described in tools/reels.json:
+    python3 tools/reel-edit.py <reel> <lang tr|en>
+Output: release/reel/KAZE-Drift-reel-<reel>-<lang>.mp4 (1080x1920, 30 fps, H.264 + AAC)."""
 import json, os, subprocess, sys
 
-LANG = sys.argv[1] if len(sys.argv) > 1 else 'tr'
+REEL = sys.argv[1] if len(sys.argv) > 1 else 'main'
+LANG = sys.argv[2] if len(sys.argv) > 2 else 'tr'
+CFG = json.load(open(os.path.join(os.path.dirname(__file__), 'reels.json')))[REEL]
 ROOT = 'release/reel'
-RAW, CARDS = f'{ROOT}/raw', f'{ROOT}/cards-{LANG}'
-FPS, BPM = 30, 130
-BAR = 4 * 60 / BPM                       # 1.846 s
-MUSIC_FROM = 18 * BAR                    # bar 18: the break before the second drop (bar 20)
-
-# (clip, bars, caption card or None, how to choose the in-point)
-PLAN = json.load(open(sys.argv[2])) if len(sys.argv) > 2 else [
-    ['touge', 2, 'hook', 'drift'],
-    ['touge', 1, 'cap-touge', 'drift2'],
-    ['night', 1, 'cap-night', 30],
-    ['rally', 1, 'cap-rally', 40],
-    ['race', 1, 'cap-race', 'start'],
-    ['tandem', 1, 'cap-tandem', 'drift'],
-    ['garage', 1, 'cap-garage', 'start'],
-    ['end', 2, 'end', None],
-]
+RAW, CARDS = f'{ROOT}/raw', f'{ROOT}/cards-{REEL}-{LANG}'
+FPS, BPM = 30, CFG['bpm']
+BAR = 4 * 60 / BPM
+MUSIC_FROM = CFG['fromBar'] * BAR        # a bar or two before a drop: the drop lands on the first cut
+# (clip, bars, caption card or None, in-point: 'start' | 'drift' (most sideways window) | frame number)
+PLAN = CFG['segments']
 
 def frames(clip):
     d = f'{RAW}/{clip}'
@@ -56,7 +49,7 @@ for k, (clip, bars, card, how) in enumerate(PLAN):
     a, b = round(t * FPS), round((t + bars * BAR) * FPS)
     n = b - a
     t += bars * BAR
-    out = f'{ROOT}/seg/{LANG}-{k:02d}.mp4'
+    out = f'{ROOT}/seg/{REEL}-{LANG}-{k:02d}.mp4'
     vf_card = f"[1]format=rgba,fade=in:st=0:d=0.18:alpha=1[c];[v][c]overlay=0:0[w]"
     if clip == 'end':
         run(['ffmpeg', '-y', '-loop', '1', '-framerate', str(FPS), '-i', f'{CARDS}/end.png', '-frames:v', str(n),
@@ -79,7 +72,7 @@ for k, (clip, bars, card, how) in enumerate(PLAN):
         inputs += ['-loop', '1', '-framerate', str(FPS), '-i', f'{CARDS}/logo.png']
         li = 2 if card else 1
         fc += f"[w][{li}]overlay=0:0:shortest=1"
-        if k == 1:  # the drop: a short white flash on the cut
+        if k == CFG.get('flash', 1):  # the drop: a short white flash on the cut
             fc += ",fade=in:st=0:d=0.2:color=white"
         fc += ',format=yuv420p'
         run(['ffmpeg', '-y', *inputs, '-filter_complex', fc, '-frames:v', str(n),
@@ -88,11 +81,11 @@ for k, (clip, bars, card, how) in enumerate(PLAN):
     segs.append(out)
 
 total = t
-with open(f'{ROOT}/seg/{LANG}.txt', 'w') as f:
+with open(f'{ROOT}/seg/{REEL}-{LANG}.txt', 'w') as f:
     f.write(''.join(f"file '{os.path.basename(s)}'\n" for s in segs))
-final = f'{ROOT}/KAZE-Drift-reel-{LANG}.mp4'
-run(['ffmpeg', '-y', '-f', 'concat', '-safe', '0', '-i', f'{ROOT}/seg/{LANG}.txt',
-     '-ss', f'{MUSIC_FROM:.4f}', '-t', f'{total:.4f}', '-i', f'{ROOT}/phonk.wav',
+final = f'{ROOT}/KAZE-Drift-reel-{REEL}-{LANG}.mp4'
+run(['ffmpeg', '-y', '-f', 'concat', '-safe', '0', '-i', f'{ROOT}/seg/{REEL}-{LANG}.txt',
+     '-ss', f'{MUSIC_FROM:.4f}', '-t', f'{total:.4f}', '-i', f"{ROOT}/{CFG['music']}.wav",
      '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-crf', '18', '-preset', 'slow', '-profile:v', 'high',
      '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
      '-af', f'aresample=48000,loudnorm=I=-14:TP=-1.5:LRA=9,afade=out:st={total - 1.6:.3f}:d=1.6',

@@ -1,23 +1,17 @@
 // Text overlays for the vertical promo video: transparent 1080x1920 PNGs in the game's look
 // (ink, bone, signal red; Barlow Condensed + JetBrains Mono from site/assets/fonts):
-//   node tools/reel-cards.cjs <lang tr|en> [outdir=release/reel/cards-<lang>]
+//   node tools/reel-cards.cjs <reel (tools/reels.json)> <lang tr|en> [outdir=release/reel/cards-<reel>-<lang>]
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
-const T = {
-  tr: {
-    hook: ['Telefonda', 'gerçek drift.'], hookSub: 'Bu bir mobil oyun.',
-    caps: { touge: 'Japon dağ yolları', night: 'Gece koşusu', rally: 'Çakıl ralisi', race: 'Yarış', tandem: 'Tandem drift', garage: 'Garaj ve parçalar', cine: 'Saniyede 240 fizik adımı' },
-    end: ['Japon dağlarında', 'drift at.'], btn: 'Google Play\'den indir', endSub: 'Android · Ücretsiz',
-  },
-  en: {
-    hook: ['Real drifting', 'on your phone.'], hookSub: 'Yes, this is a mobile game.',
-    caps: { touge: 'Japanese mountain passes', night: 'The night run', rally: 'Gravel rally', race: 'Race', tandem: 'Tandem drift', garage: 'Garage and parts', cine: '240 physics steps a second' },
-    end: ['Drift the', 'mountain roads.'], btn: 'Get it on Google Play', endSub: 'Android · Free',
-  },
+const REELS = JSON.parse(fs.readFileSync(path.join(__dirname, 'reels.json'), 'utf8'));
+const COMMON = {
+  tr: { btn: 'Google Play\'den indir', endSub: 'Android · Ücretsiz' },
+  en: { btn: 'Get it on Google Play', endSub: 'Android · Free' },
 };
 (async () => {
-  const lang = process.argv[2] || 'tr', t = T[lang];
-  const out = process.argv[3] || `release/reel/cards-${lang}`;
+  const reel = process.argv[2] || 'main', lang = process.argv[3] || 'tr';
+  const t = { ...COMMON[lang], ...REELS[reel].text[lang] };
+  const out = process.argv[4] || `release/reel/cards-${reel}-${lang}`;
   fs.mkdirSync(out, { recursive: true });
   const fonts = path.resolve('site/assets/fonts'), icon = path.resolve('site/assets/img/icon-192.png');
   const css = `
@@ -38,6 +32,7 @@ const T = {
   .cap{position:absolute;left:80px;top:290px;display:flex;flex-direction:column;align-items:flex-start;gap:18px}
   .cap b{display:block;font:italic 800 104px/0.95 B;text-shadow:0 4px 30px rgba(0,0,0,.6);max-width:920px}
   .cap i{display:block;width:150px;height:12px;background:#ff2238}
+  .cap em{display:block;font:400 40px/1.2 M;font-style:normal;opacity:.9;text-shadow:0 2px 16px rgba(0,0,0,.8)}
   .end{position:absolute;inset:0;background:#08090b;display:flex;flex-direction:column;justify-content:center;padding:0 90px}
   .end img{width:200px;height:200px;border-radius:44px;box-shadow:0 0 0 3px rgba(236,234,228,.18)}
   .end .wm{margin-top:70px;font:italic 900 300px/0.8 B;letter-spacing:-3px;border-bottom:20px solid #ff2238;width:max-content;padding-bottom:22px}
@@ -60,7 +55,7 @@ const T = {
     console.log(name);
   };
   await render('hook', `<div class="shade" style="background:linear-gradient(180deg,rgba(8,9,11,.75) 0%,rgba(8,9,11,0) 45%)"></div><div class="hook"><h1><span>${t.hook[0]}</span><span>${t.hook[1]}</span></h1><p>${t.hookSub}</p></div>`);
-  for (const [k, v] of Object.entries(t.caps)) await render('cap-' + k, `<div class="shade" style="background:linear-gradient(180deg,rgba(8,9,11,.6) 0%,rgba(8,9,11,0) 34%)"></div><div class="cap"><i></i><b>${v}</b></div>`);
+  for (const [k, v] of Object.entries(t.caps)) await render('cap-' + k, `<div class="shade" style="background:linear-gradient(180deg,rgba(8,9,11,.6) 0%,rgba(8,9,11,0) 34%)"></div><div class="cap"><i></i><b>${Array.isArray(v) ? v[0] : v}</b>${Array.isArray(v) ? `<em>${v[1]}</em>` : ''}</div>`);
   await render('logo', `<div class="logo"><img src="file://${icon}">KAZE</div>`);
   await render('end', `<div class="end"><img src="file://${icon}"><div class="wm">KAZE</div><div class="dr">DRIFT</div><h2>${t.end[0]}<br>${t.end[1]}</h2><div class="btn"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M5 3.2v17.6c0 .8.9 1.3 1.6.9l14.8-8.8c.7-.4.7-1.4 0-1.8L6.6 2.3C5.9 1.9 5 2.4 5 3.2z"/></svg>${t.btn}</div><p>${t.endSub}</p></div>`);
   fs.unlinkSync(path.resolve(out, '_card.html'));

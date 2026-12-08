@@ -49,6 +49,15 @@ const fs = require('fs');
     const hd = (i, k) => { const a = P[(i + n) % n], c = P[(i + k + n) % n]; return Math.atan2(c.x - a.x, c.z - a.z); };
     window.__drive = (dt) => {
       if (!window.__app.game || window.__app.mode !== 'game') return;
+      if (!n) {
+        // open area (car park, port yard): a held drift in circles, opened with a handbrake pull
+        const v = g.vehicle, kmh = Math.abs(v.speed) * 3.6;
+        hbT -= dt;
+        if (kmh > (s.minKmh ?? 38) && Math.abs(v.rearSlip) < 0.12 && hbT < -1.5) hbT = s.hb ?? 0.4;
+        inp.touch.throttle = 1; inp.touch.handbrake = hbT > 0 ? 1 : 0;
+        inp.touch.steer = s.circle ?? 0.85;
+        return;
+      }
       g.distanceToRoad();
       const v = g.vehicle, spd = Math.abs(v.speed), kmh = spd * 3.6, i = g.pathIdx;
       const la = Math.round((7 + spd * 0.45) / 2), t = P[(i + la) % n];

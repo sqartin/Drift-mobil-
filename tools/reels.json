@@ -1,0 +1,98 @@
+{
+  "main": {
+    "music": "phonk", "bpm": 130, "fromBar": 18, "flash": 1,
+    "segments": [
+      ["touge", 2, "hook", "drift"],
+      ["touge", 1, "cap-touge", "drift2"],
+      ["night", 1, "cap-night", 30],
+      ["rally", 1, "cap-rally", 40],
+      ["race", 1, "cap-race", "start"],
+      ["tandem", 1, "cap-tandem", "drift"],
+      ["garage", 1, "cap-garage", "start"],
+      ["end", 2, "end", null]
+    ],
+    "text": {
+      "tr": {
+        "hook": ["Telefonda", "gerçek drift."], "hookSub": "Bu bir mobil oyun.",
+        "caps": { "touge": "Japon dağ yolları", "night": "Gece koşusu", "rally": "Çakıl ralisi", "race": "Yarış", "tandem": "Tandem drift", "garage": "Garaj ve parçalar" },
+        "end": ["Japon dağlarında", "drift at."]
+      },
+      "en": {
+        "hook": ["Real drifting", "on your phone."], "hookSub": "Yes, this is a mobile game.",
+        "caps": { "touge": "Japanese mountain passes", "night": "The night run", "rally": "Gravel rally", "race": "Race", "tandem": "Tandem drift", "garage": "Garage and parts" },
+        "end": ["Drift the", "mountain roads."]
+      }
+    }
+  },
+  "cockpit": {
+    "music": "phonk", "bpm": 130, "fromBar": 2, "flash": 1,
+    "segments": [
+      ["ck-touge", 2, "hook", "drift"],
+      ["ck-tandem", 1, "cap-tandem", "drift"],
+      ["ck-hood", 1, "cap-hood", "drift"],
+      ["ck-night", 1, "cap-night", "drift"],
+      ["ck-rally", 1, "cap-rally", "drift"],
+      ["ck-touge", 1, "cap-touge", "drift2"],
+      ["end", 2, "end", null]
+    ],
+    "text": {
+      "tr": {
+        "hook": ["Direksiyon", "senin elinde."], "hookSub": "Kokpit kamerası, gerçek eller.",
+        "caps": { "tandem": "Öndeki araba yapay zekâ", "hood": "Kaput kamerası", "night": "Gece, içeriden", "rally": "Çakılda kokpit", "touge": "Kontra direksiyon" },
+        "end": ["Koltuğa otur,", "viraja yan gir."]
+      },
+      "en": {
+        "hook": ["Your hands", "on the wheel."], "hookSub": "Cockpit view, real hands.",
+        "caps": { "tandem": "The car ahead is the AI", "hood": "Hood camera", "night": "Night, from inside", "rally": "Cockpit on gravel", "touge": "Counter-steer" },
+        "end": ["Take the seat.", "Go sideways."]
+      }
+    }
+  },
+  "night": {
+    "music": "wangan", "bpm": 104, "fromBar": 14, "flash": 1,
+    "segments": [
+      ["ck-night", 2, "hook", "drift"],
+      ["night", 1, "cap-night", 30],
+      ["nt-parking", 1, "cap-parking", "drift"],
+      ["nt-industrial", 1, "cap-industrial", "drift"],
+      ["car-s15", 1, "cap-circuit", "drift"],
+      ["end", 2, "end", null]
+    ],
+    "text": {
+      "tr": {
+        "hook": ["Gece yarısı", "dağ yolu."], "hookSub": "Farlar açık, yol boş.",
+        "caps": { "night": "Hakuro gece yolu", "parking": "Daikoku otoparkı", "industrial": "Liman sahası", "circuit": "Minami pisti" },
+        "end": ["Gece de", "drift atılır."]
+      },
+      "en": {
+        "hook": ["Midnight", "mountain road."], "hookSub": "Lights on, road empty.",
+        "caps": { "night": "Hakuro night run", "parking": "Daikoku car park", "industrial": "The port yard", "circuit": "Minami circuit" },
+        "end": ["Drift", "after dark."]
+      }
+    }
+  },
+  "cars": {
+    "music": "rush", "bpm": 156, "fromBar": 14, "flash": 1,
+    "segments": [
+      ["tandem", 2, "hook", "drift"],
+      ["car-ae86", 2, "cap-ae86", "drift"],
+      ["car-s13", 2, "cap-s13", "drift"],
+      ["car-s15", 2, "cap-s15", "drift"],
+      ["car-fd", 2, "cap-fd", "drift"],
+      ["car-r34", 2, "cap-r34", "drift"],
+      ["end", 2, "end", null]
+    ],
+    "text": {
+      "tr": {
+        "hook": ["Beş araba.", "Sekiz yol."], "hookSub": "Hepsi yan gider.",
+        "caps": { "ae86": ["AE86", "Kuroyama Pass"], "s13": ["S13", "Kagami Canyon"], "s15": ["S15", "Minami Circuit"], "fd": ["FD", "Minami Circuit"], "r34": ["R34", "Kuroyama Pass"] },
+        "end": ["Arabanı seç,", "yolunu seç."]
+      },
+      "en": {
+        "hook": ["Five cars.", "Eight roads."], "hookSub": "All of them go sideways.",
+        "caps": { "ae86": ["AE86", "Kuroyama Pass"], "s13": ["S13", "Kagami Canyon"], "s15": ["S15", "Minami Circuit"], "fd": ["FD", "Minami Circuit"], "r34": ["R34", "Kuroyama Pass"] },
+        "end": ["Pick a car.", "Pick a road."]
+      }
+    }
+  }
+}
