@@ -26,6 +26,9 @@ class Ads {
   privacyOptions = false;
   /** an ad is on screen */
   showing = false;
+  /** where the ads are at, for the test build's settings line: off, starting, loading, ready, or the last error */
+  status = 'off';
+  lastError = '';
   /** game audio off while an ad plays, back after */
   onAdOpen: () => void = () => {};
   onAdClose: () => void = () => {};
@@ -49,24 +52,34 @@ class Ads {
 
   /** at start-up (after the first frame): consent, SDK, first ads */
   async start() {
-    if (this.mode === 'mock') { this.ready = this.interReady = this.rewardReady = true; this.emit(); return; }
+    if (this.mode === 'mock') { this.ready = this.interReady = this.rewardReady = true; this.status = 'ready'; this.emit(); return; }
     if (this.mode !== 'native') return;
+    this.status = 'starting'; this.emit();
     try {
       const m = this.admob = await import('@capacitor-community/admob');
       const { AdMob } = m;
       await AdMob.initialize({ initializeForTesting: SAMPLE_UNITS, tagForChildDirectedTreatment: false, tagForUnderAgeOfConsent: false, maxAdContentRating: m.MaxAdContentRating.Teen });
-      // consent (GDPR): the form only appears where it is required, and only until the player has answered
-      let info = await AdMob.requestConsentInfo();
-      if (!info.canRequestAds && info.isConsentFormAvailable && info.status === m.AdmobConsentStatus.REQUIRED) info = await AdMob.showConsentForm();
-      this.privacyOptions = String(info.privacyOptionsRequirementStatus) === 'REQUIRED';
-      this.ready = info.canRequestAds;
       AdMob.addListener(m.InterstitialAdPluginEvents.Dismissed, () => this.closed('inter'));
       AdMob.addListener(m.InterstitialAdPluginEvents.FailedToShow, () => this.closed('inter'));
       AdMob.addListener(m.RewardAdPluginEvents.Rewarded, () => { this.earned = true; });
       AdMob.addListener(m.RewardAdPluginEvents.Dismissed, () => this.closed('reward'));
       AdMob.addListener(m.RewardAdPluginEvents.FailedToShow, () => this.closed('reward'));
+      // consent (GDPR): the form only appears where it is required, and only until the player has answered.
+      // A consent error must not switch the ads off: Google's consent service always fails for Google's sample
+      // app id (the test-ads build: "publisher misconfiguration"), and can fail offline. The ads are then
+      // requested anyway - the Mobile Ads SDK itself serves only what the player's consent state allows.
+      let canRequest = true;
+      try {
+        let info = await AdMob.requestConsentInfo();
+        if (!info.canRequestAds && info.isConsentFormAvailable && info.status === m.AdmobConsentStatus.REQUIRED) info = await AdMob.showConsentForm();
+        this.privacyOptions = String(info.privacyOptionsRequirementStatus) === 'REQUIRED';
+        // hold back only where consent is required and was not given (EEA / UK player who closed the form)
+        canRequest = info.canRequestAds || SAMPLE_UNITS || info.status !== m.AdmobConsentStatus.REQUIRED;
+      } catch (e) { this.fail('consent', e); }
+      this.ready = canRequest;
+      this.status = canRequest ? 'loading' : 'no consent';
       this.preload();
-    } catch (e) { console.warn('[ads] start', e); }
+    } catch (e) { this.fail('start', e); }
     this.emit();
   }
 
@@ -140,6 +153,12 @@ class Ads {
     });
   }
 
+  private fail(where: string, e: unknown) {
+    const msg = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e);
+    console.warn('[ads] ' + where, e);
+    this.lastError = `${where}: ${msg}`.slice(0, 160);
+  }
+
   private closed(kind: 'inter' | 'reward') { if (this.waiting?.kind === kind) this.waiting.done(true); }
 
   /** keep one ad of each kind loaded; failures retry after a minute (no network, no fill) */
@@ -149,18 +168,18 @@ class Ads {
     if (this.mode !== 'native' || !this.ready || !this.admob) return;
     const A = this.admob.AdMob;
     const fail = (e: unknown) => {
-      console.warn('[ads] load', e);
+      this.fail('load', e); this.status = 'retry in 1 min';
       clearTimeout(this.retryTimer); this.retryTimer = window.setTimeout(() => this.preload(), 60000);
     };
     if (!this.interReady && !this.loadingInter && !adsRemoved()) {
       this.loadingInter = true;
       A.prepareInterstitial({ adId: ADMOB_UNITS.interstitial, isTesting: SAMPLE_UNITS, immersiveMode: true })
-        .then(() => { this.interReady = true; }, fail).finally(() => { this.loadingInter = false; this.emit(); });
+        .then(() => { this.interReady = true; this.status = 'ready'; }, fail).finally(() => { this.loadingInter = false; this.emit(); });
     }
     if (!this.rewardReady && !this.loadingReward) {
       this.loadingReward = true;
       A.prepareRewardVideoAd({ adId: ADMOB_UNITS.rewarded, isTesting: SAMPLE_UNITS, immersiveMode: true })
-        .then(() => { this.rewardReady = true; }, fail).finally(() => { this.loadingReward = false; this.emit(); });
+        .then(() => { this.rewardReady = true; this.status = 'ready'; }, fail).finally(() => { this.loadingReward = false; this.emit(); });
     }
   }
 }

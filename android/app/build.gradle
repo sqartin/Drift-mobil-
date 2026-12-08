@@ -10,8 +10,8 @@ if (keystoreFile.exists()) keystoreFile.withInputStream { keystoreProps.load(it)
 // -PadsTest=true: the test-ads build (Google's sample AdMob app, "Test Ad" only), one versionCode below the live
 // build so the live one can always follow it on Google Play. tools/release.sh builds both.
 def adsTest = project.findProperty('adsTest') == 'true'
-def appVersionCode = 40
-def appVersionName = "1.38"
+def appVersionCode = 42
+def appVersionName = "1.39"
 
 android {
     namespace "com.kazedrift.game"

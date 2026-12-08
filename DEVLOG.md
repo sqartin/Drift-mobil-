@@ -993,3 +993,15 @@ APK (AD_ID permission, app id in the manifest) but was not run on a phone here.
   Checked at 1440 px and on a 390 px phone: no sideways scroll, no console errors, no failed requests.
 - Published to the `sqartin/sqartin.github.io` repository (main): GitHub Pages deployment succeeded,
   https://sqartin.github.io/ (privacy.html, app-ads.txt). Contact: rapstargamings@gmail.com.
+
+## v1.39 — the test ads did not come: consent errors no longer switch the ads off
+- On the phone the test-ads build showed no ads. Cause: `ads.start()` asked Google's consent service (UMP) first and
+  gave up on any error - and UMP always fails for Google's sample app id ("publisher misconfiguration"), so the ads
+  were never loaded. Now a consent error is noted and the ads are loaded anyway (the Mobile Ads SDK serves only what
+  the player's consent state allows); they are held back only where consent is required and was not given. The
+  listeners are added before the consent step. Same fix in the real-ads build (a consent error offline).
+- Test-ads build only: Settings > Game & language shows where the ads are at (starting / loading / ready, which ad is
+  loaded, the last error), to see on the phone why an ad does not come.
+- New `src/ads/ads-native.test.ts` (the Android path with a mocked AdMob): a consent error still loads both ads; an
+  EEA player without consent gets none requested. 120 tests pass.
+- versionCode 42 (`1.39`, real ads) and 41 (`1.39-test`, test ads), built with tools/release.sh.

@@ -4,6 +4,7 @@ import { CAR_SPECS, specById } from '../sim/specs';
 import { profile, CAR_SHOP, owns, canBuyCar, buyCar, PARTS, partLevel, buyPart, tunedSpec, xpForLevel, MAP_MISSIONS, ACHIEVEMENTS, ACHIEVEMENT_REWARD, weeklyChallenge, claimDaily, RunRewards, RunResult, carLevel, isPremium, ownsProduct, Grant, adFreeLeft, grantAdYen, adDoubleAmount, grantAdDouble, AD_FREE_YEN } from '../game/profile';
 import { store, BuyOutcome } from '../store/billing';
 import { ads } from '../ads/ads';
+import { SAMPLE_UNITS } from '../ads/config';
 import { TRACKS } from '../audio/tracks';
 import { PRODUCTS, Product, ADS_LIVE } from '../store/catalog';
 import { MAPS, MAP_TYPE_NAME } from '../world/maps';
@@ -71,6 +72,7 @@ export class Menus {
     ads.on(() => {
       if (this.current === 'store') this.renderStore();
       if (this.current === 'results') this.renderAdDouble();
+      if (SAMPLE_UNITS && this.current === 'settings' && this.settingsTab === 'gameplay') this.renderSettings();
     });
   }
 
@@ -804,6 +806,11 @@ export class Menus {
         rows.push(`<div class="row"><div><label>${T('Language')} · ${lang() === 'tr' ? 'Language' : 'Dil'}</label><div class="hint">${T('The menus reload in the new language')}</div></div><div class="seg">${LANGS.map((l) => `<button class="${s.language === l.id ? 'on' : ''}" data-lang="${l.id}">${l.name}</button>`).join('')}</div></div>`);
         seg('units', 'Speed units', [['kmh', 'km/h'], ['mph', 'mph']]);
         if (ads.privacyOptions) rows.push(`<div class="row"><div><label>${T('Ad privacy choices')}</label><div class="hint">${T('Change what you agreed to for ads')}</div></div><button class="btn ghost" data-m="adPrivacy" style="height:36px">${T('Open')}</button></div>`);
+        // test-ads build only: where the ads are at, to see on the phone why an ad does not come
+        if (SAMPLE_UNITS && ads.mode !== 'none') {
+          const esc = (x: string) => x.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+          rows.push(`<div class="row"><div><label>Test ads · ${esc(ads.status)}</label><div class="hint">interstitial ${ads.interReady ? 'ready' : '-'} · rewarded ${ads.rewardReady ? 'ready' : '-'}${ads.lastError ? ' · ' + esc(ads.lastError) : ''}</div></div></div>`);
+        }
         rows.push(`<div class="row"><div><label>${T('Reset progress')}</label><div class="hint">${T('Clears best scores and car customisation')}</div></div><button class="btn ghost" data-m="resetAll" style="height:36px">${T('Reset')}</button></div>`);
         break;
       case 'camera':
