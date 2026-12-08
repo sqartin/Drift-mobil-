@@ -37,7 +37,7 @@ const fs = require('fs');
     await p.waitForFunction(() => window.__app.mode === 'game' && window.__app.game && window.__app.game.countdown <= 0, null, { timeout: 300000, polling: 500 });
     await p.evaluate(() => window.__app.menus.clearToasts());
   }
-  if (!shot.ui) await p.addStyleTag({ content: `body *:not(canvas){visibility:hidden!important} canvas{visibility:visible!important}` });
+  if (!shot.ui) await p.addStyleTag({ content: `body *:not(canvas){visibility:hidden!important} canvas{visibility:visible!important} canvas.minimap,#hud canvas{visibility:hidden!important}` });
   else await p.addStyleTag({ content: shot.uiCss || '' });
   await p.evaluate((s) => {
     window.__virt();
@@ -65,7 +65,8 @@ const fs = require('fs');
   }, shot);
   const dtMs = 1000 / shot.fps;
   const t0 = Date.now();
-  for (let f = 0; f < shot.warm * shot.fps; f++) await p.evaluate((ms) => window.__step(ms), dtMs);
+  // getting there: bigger steps (the physics sub-steps them), every one still drawn
+  for (let f = 0; f < shot.warm * 20; f++) await p.evaluate((ms) => window.__step(ms), 50);
   console.log('warm', ((Date.now() - t0) / 1000).toFixed(1) + 's');
   const N = Math.round(shot.secs * shot.fps), t1 = Date.now();
   const log = [];

@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Cuts the vertical promo video from the captured clips (tools/reel-capture.cjs), the text cards
+(tools/reel-cards.cjs) and the game's own 'Phonk Slide' track, every cut on the beat:
+    python3 tools/reel-edit.py <lang tr|en> [plan.json]
+Output: release/reel/KAZE-Drift-reel-<lang>.mp4 (1080x1920, 30 fps, H.264 + AAC)."""
+import json, os, subprocess, sys
+
+LANG = sys.argv[1] if len(sys.argv) > 1 else 'tr'
+ROOT = 'release/reel'
+RAW, CARDS = f'{ROOT}/raw', f'{ROOT}/cards-{LANG}'
+FPS, BPM = 30, 130
+BAR = 4 * 60 / BPM                       # 1.846 s
+MUSIC_FROM = 18 * BAR                    # bar 18: the break before the second drop (bar 20)
+
+# (clip, bars, caption card or None, how to choose the in-point)
+PLAN = json.load(open(sys.argv[2])) if len(sys.argv) > 2 else [
+    ['touge', 2, 'hook', 'drift'],
+    ['touge', 1, 'cap-touge', 'drift2'],
+    ['cine', 1, 'cap-cine', 'drift'],
+    ['night', 1, 'cap-night', 'drift'],
+    ['rally', 1, 'cap-rally', 'drift'],
+    ['race', 1, 'cap-race', 'start'],
+    ['tandem', 1, 'cap-tandem', 'drift'],
+    ['garage', 1, 'cap-garage', 'start'],
+    ['end', 2, 'end', None],
+]
+
+def frames(clip):
+    d = f'{RAW}/{clip}'
+    return sorted(f for f in os.listdir(d) if f.endswith('.jpg'))
+
+def pick(clip, n, how, used):
+    """first frame of the n-frame window: the start, or where the car is most sideways (avoiding the
+    window already used from the same clip)"""
+    total = len(frames(clip))
+    if how == 'start' or not os.path.exists(f'{RAW}/{clip}/log.json'):
+        return 0
+    log = json.load(open(f'{RAW}/{clip}/log.json'))
+    slip = [min(abs(x.get('slip', 0)), 60) if x.get('kmh', 0) > 25 else 0 for x in log]
+    best, bi = -1, 0
+    for s in range(0, max(1, total - n)):
+        if any(abs(s - u) < n for u in used.get(clip, [])):
+            continue
+        v = sum(slip[s:s + n]) / n
+        if v > best:
+            best, bi = v, s
+    return bi
+
+def run(cmd):
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+
+os.makedirs(f'{ROOT}/seg', exist_ok=True)
+segs, t, used = [], 0.0, {}
+for k, (clip, bars, card, how) in enumerate(PLAN):
+    a, b = round(t * FPS), round((t + bars * BAR) * FPS)
+    n = b - a
+    t += bars * BAR
+    out = f'{ROOT}/seg/{LANG}-{k:02d}.mp4'
+    vf_card = f"[1]format=rgba,fade=in:st=0:d=0.18:alpha=1[c];[v][c]overlay=0:0[w]"
+    if clip == 'end':
+        run(['ffmpeg', '-y', '-loop', '1', '-framerate', str(FPS), '-i', f'{CARDS}/end.png', '-frames:v', str(n),
+             '-vf', 'format=yuv420p', '-c:v', 'libx264', '-crf', '16', '-preset', 'medium', '-r', str(FPS), out])
+    else:
+        s = pick(clip, n, how, used)
+        used.setdefault(clip, []).append(s)
+        inputs = ['-framerate', str(FPS), '-start_number', str(s), '-i', f'{RAW}/{clip}/f%04d.jpg']
+        fc = f"[0]scale=1080:1920,setsar=1,trim=end_frame={n}[v];"
+        if card:
+            inputs += ['-loop', '1', '-framerate', str(FPS), '-i', f'{CARDS}/{card}.png']
+            fc += vf_card + ';'
+        else:
+            fc += '[v]null[w];'
+        inputs += ['-loop', '1', '-framerate', str(FPS), '-i', f'{CARDS}/logo.png']
+        li = 2 if card else 1
+        fc += f"[w][{li}]overlay=0:0:shortest=1"
+        if k == 1:  # the drop: a short white flash on the cut
+            fc += ",fade=in:st=0:d=0.2:color=white"
+        fc += ',format=yuv420p'
+        run(['ffmpeg', '-y', *inputs, '-filter_complex', fc, '-frames:v', str(n),
+             '-c:v', 'libx264', '-crf', '16', '-preset', 'medium', '-r', str(FPS), out])
+        print(f'{k:2d} {clip:7s} from frame {s:3d}  {n} frames')
+    segs.append(out)
+
+total = t
+with open(f'{ROOT}/seg/{LANG}.txt', 'w') as f:
+    f.write(''.join(f"file '{os.path.basename(s)}'\n" for s in segs))
+final = f'{ROOT}/KAZE-Drift-reel-{LANG}.mp4'
+run(['ffmpeg', '-y', '-f', 'concat', '-safe', '0', '-i', f'{ROOT}/seg/{LANG}.txt',
+     '-ss', f'{MUSIC_FROM:.4f}', '-t', f'{total:.4f}', '-i', f'{ROOT}/phonk.wav',
+     '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-crf', '18', '-preset', 'slow', '-profile:v', 'high',
+     '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
+     '-af', f'aresample=48000,loudnorm=I=-14:TP=-1.5:LRA=9,afade=out:st={total - 1.6:.3f}:d=1.6',
+     '-c:a', 'aac', '-b:a', '192k', '-shortest', final])
+print(final, f'{total:.2f}s')
