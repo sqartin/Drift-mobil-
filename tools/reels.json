@@ -421,7 +421,7 @@
         "rl-canyon",
         1,
         "cap-canyon",
-        "drift"
+        0
       ],
       [
         "car-fd",
@@ -678,7 +678,7 @@
         "rl-canyon",
         1,
         "cap-canyon",
-        "drift"
+        0
       ],
       [
         "ck-hood",
@@ -691,12 +691,6 @@
         1,
         "cap-fast",
         120
-      ],
-      [
-        "rl-canyon",
-        1,
-        "cap-canyon2",
-        "drift2"
       ],
       [
         "slow-rally",
@@ -725,7 +719,7 @@
           ],
           "canyon": [
             "Kagami kanyonu",
-            "Gün batımında etap"
+            "AE86 · çakılda yan"
           ],
           "hood": [
             "Kaput kamerası",
@@ -734,10 +728,6 @@
           "fast": [
             "Hızlı kanyon",
             "S13"
-          ],
-          "canyon2": [
-            "AE86",
-            "Çakılda yan"
           ],
           "slow": [
             "Ağır çekim",
